@@ -1,0 +1,20 @@
+# MOD test: one player picks the eighth character on the coin screen (left once from the first), then joins
+700 press coin1
+720 press left1 2
+760 press jump1
+900 hold right1
+1160 press attack1 2
+1184 press attack1 2
+1208 press attack1 2
+1232 press attack1 2
+1256 press attack1 2
+1280 press attack1 2
+1304 press attack1 2
+1328 press attack1 2
+1352 press attack1 2
+1376 press attack1 2
+1400 press attack1 2
+1424 press attack1 2
+1448 press attack1 2
+1472 press attack1 2
+1496 press attack1 2

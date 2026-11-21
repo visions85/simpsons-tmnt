@@ -1,0 +1,1139 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 29895b3..0a2b96e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -36,6 +36,8 @@ add_library(tmnt_runtime STATIC
+ 	runtime/src/assets.c
+ 	runtime/src/music.c
+ 	runtime/src/png.c
++	runtime/src/mod_characters.c
++	runtime/src/mod_sound.c
+ )
+ target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
+ 
+diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
+index a0895c2..5b32ee9 100644
+--- a/runtime/include/game/data.h
++++ b/runtime/include/game/data.h
+@@ -41,6 +41,32 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+ extern uint8_t game_speech[GAME_SPEECH_SIZE];
+ extern uint8_t game_title[GAME_TITLE_SIZE];
+ 
++/* MOD: the extra characters (runtime/src/mod_characters.c). Their sprites are a second bank of cells, for the
++   sprite codes from GAME_SPRITES_SIZE / 128 on; their colours are palette rows of their own, from
++   MOD_PALETTE_ROW on, which the board's palette RAM has no use for; their data is a piece at MOD_DATA */
++#define MOD_DATA            0x200000u
++#define MOD_PALETTE_ROW     48
++#define MOD_PALETTE_ROWS    16
++extern uint8_t mod_sprites[GAME_SPRITES_SIZE];
++extern uint8_t mod_palette[MOD_PALETTE_ROWS * 16 * 2];
++extern int mod_palette_rows;
++extern uint8_t mod_player_character[4];
++int mod_characters_available(void);
++int mod_character_count(void);
++void mod_set_player_character(unsigned player, unsigned character);
++uint32_t mod_turtle_of(uint32_t player);
++uint32_t mod_animation(uint32_t player, uint32_t animation);
++uint32_t mod_portrait(unsigned character, unsigned *count);
++uint32_t mod_icon(unsigned character, unsigned *row);
++/* their voices (runtime/src/mod_sound.c): MOD_VOICES a character */
++enum { MOD_VOICE_ATTACK, MOD_VOICE_HURT, MOD_VOICE_DEFEATED, MOD_VOICE_SCREAM, MOD_VOICE_STUNNED, MOD_VOICE_EATING,
++	MOD_VOICES };
++void mod_sound_load(const char *folder);
++void mod_sound_play(unsigned sample);
++void mod_voice(unsigned player, unsigned voice);
++float mod_sound_next(uint32_t rate);
++void mod_characters_from_environment(void);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/runtime/include/game/support.h b/runtime/include/game/support.h
+index 3d37b09..52bab80 100644
+--- a/runtime/include/game/support.h
++++ b/runtime/include/game/support.h
+@@ -27,6 +27,7 @@
+ #define GAME_SUPPORT_H
+ 
+ #include "game/assets.h"
++#include "game/data.h"
+ #include "m68000/ops.h"
+ #include "tmnt/machine.h"
+ 
+diff --git a/runtime/src/assets.c b/runtime/src/assets.c
+index ec2045b..8ad6f73 100644
+--- a/runtime/src/assets.c
++++ b/runtime/src/assets.c
+@@ -474,6 +474,45 @@ static int read_program_data(const char *folder)
+ 		ok = read_sections(&g_program, text, path);
+ 		free(text);
+ 	}
++	/* MOD: the extra characters' data, one piece at MOD_DATA, their cells and their palette rows; all optional */
++	if (ok)
++	{
++		char full[1024];
++		size_t size = 0;
++		uint8_t *data;
++
++		snprintf(full, sizeof(full), "%s/simpsons/data.bin", folder);
++		if ((data = (uint8_t *)read_file(full, &size)) != NULL)
++		{
++			piece *extra;
++
++			g_program.pieces = realloc(g_program.pieces, (g_program.count + 1) * sizeof(*g_program.pieces));
++			extra = &g_program.pieces[g_program.count++];
++			memset(extra, 0, sizeof(*extra));
++			extra->name = "simpsons_data";
++			extra->group = "simpsons";
++			extra->address = MOD_DATA;
++			extra->data = data;
++			extra->size = size;
++			extra->texted = 1;
++			mod_sound_load(folder);
++			snprintf(full, sizeof(full), "%s/simpsons/sprites.bin", folder);
++			if ((data = (uint8_t *)read_file(full, &size)) != NULL)
++			{
++				memcpy(mod_sprites, data, size < sizeof(mod_sprites) ? size : sizeof(mod_sprites));
++				free(data);
++			}
++			snprintf(full, sizeof(full), "%s/simpsons/palette.bin", folder);
++			if ((data = (uint8_t *)read_file(full, &size)) != NULL)
++			{
++				if (size > sizeof(mod_palette))
++					size = sizeof(mod_palette);
++				memcpy(mod_palette, data, size);
++				mod_palette_rows = (int)(size / 32u);
++				free(data);
++			}
++		}
++	}
+ 	qsort(g_program.pieces, g_program.count, sizeof(*g_program.pieces), by_address);
+ 	/* the pieces the other way round: a big-endian value of the program's is a value of the host's there */
+ 	for (size_t index = 0; index < g_program.count && ok; index++)
+diff --git a/runtime/src/game.c b/runtime/src/game.c
+index a384dbc..78e8b43 100644
+--- a/runtime/src/game.c
++++ b/runtime/src/game.c
+@@ -12,6 +12,7 @@
+ #include "game/game.h"
+ 
+ #include "game/assets.h"
++#include "game/data.h"
+ #include "tmnt/machine.h"
+ #include "tmnt/program.h"
+ #include "tmnt/sound_board.h"
+@@ -45,7 +46,11 @@ static void vblank_start(void)
+ 
+ const char *game_load(const char *folder)
+ {
+-	return assets_load(folder);
++	const char *problem = assets_load(folder);
++
++	if (!problem)
++		mod_characters_from_environment();    /* MOD */
++	return problem;
+ }
+ 
+ const char *game_reset(bool service, bool draw)
+diff --git a/runtime/src/game_data.c b/runtime/src/game_data.c
+index 996f6f0..867b085 100644
+--- a/runtime/src/game_data.c
++++ b/runtime/src/game_data.c
+@@ -14,6 +14,9 @@ uint8_t game_program[GAME_PROGRAM_SIZE];
+ uint8_t game_sound[GAME_SOUND_SIZE];
+ uint8_t game_tiles[GAME_TILES_SIZE];
+ uint8_t game_sprites[GAME_SPRITES_SIZE];
++uint8_t mod_sprites[GAME_SPRITES_SIZE];
++uint8_t mod_palette[MOD_PALETTE_ROWS * 16 * 2];
++int mod_palette_rows;
+ uint8_t game_proms[GAME_PROMS_SIZE];
+ uint8_t game_pcm[GAME_PCM_SIZE];
+ uint8_t game_speech[GAME_SPEECH_SIZE];
+diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
+new file mode 100644
+index 0000000..5e0ba2f
+--- /dev/null
++++ b/runtime/src/mod_characters.c
+@@ -0,0 +1,105 @@
++/**
++ *    Name:        mod_characters.c
++ *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
++ *                 animations in place of a turtle's
++ *
++ *    A character is 0-3 (the four turtles) or 4-7 (the extra ones, built by mod/tools/build_simpsons.py into
++ *    assets/simpsons/). An extra character plays with a turtle's moves, timing and boxes (character & 3) and
++ *    shows its own sprites: its animation set is a copy of that turtle's, at MOD_DATA, whose frames point at
++ *    its own sprite lists, so an address in the turtle's set becomes one in the copy by adding a constant.
++ *    MOD_DATA starts with a record a character (RECORD bytes): the copy, the turtle's set's start and end in
++ *    the program, the character's portrait, a sprite list's address and its count, and its icon (the palette
++ *    row in the high word, the code of a sprite of two cells across in the low one).
++ */
++#include "game/assets.h"
++#include "game/data.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define RECORD 24u
++
++uint8_t mod_player_character[4] = { 0, 1, 2, 3 };
++
++static uint32_t read32(uint32_t address)
++{
++	const uint8_t *data = assets_data_at(address);
++
++	return data ? (uint32_t)data[0] << 24 | (uint32_t)data[1] << 16 | (uint32_t)data[2] << 8 | data[3] : 0u;
++}
++
++int mod_characters_available(void)
++{
++	return assets_data_at(MOD_DATA) != NULL;
++}
++
++/* How many characters there are to choose from */
++int mod_character_count(void)
++{
++	return mod_characters_available() ? 8 : 4;
++}
++
++void mod_set_player_character(unsigned player, unsigned character)
++{
++	if (player < 4u && (int)character < mod_character_count())
++		mod_player_character[player] = (uint8_t)character;
++}
++
++/* The turtle whose moves the player's character has */
++uint32_t mod_turtle_of(uint32_t player)
++{
++	return mod_player_character[player & 3u] & 3u;
++}
++
++/* The animation a player's character shows where its turtle would show 'animation' */
++uint32_t mod_animation(uint32_t player, uint32_t animation)
++{
++	const unsigned character = mod_player_character[player & 3u];
++	uint32_t record, copy, start, end;
++
++	if (character < 4u || !mod_characters_available())
++		return animation;
++	record = MOD_DATA + RECORD * (character - 4u);
++	copy = read32(record);
++	start = read32(record + 4u);
++	end = read32(record + 8u);
++	return animation >= start && animation < end ? animation - start + copy : animation;
++}
++
++/* An extra character's portrait: its sprite list (entries as the game's, from the middle of the picture's bottom
++   edge) and how many sprites it has; 0 for a turtle */
++uint32_t mod_portrait(unsigned character, unsigned *count)
++{
++	*count = 0;
++	if (character < 4u || character >= 8u || !mod_characters_available())
++		return 0u;
++	*count = read32(MOD_DATA + RECORD * (character - 4u) + 16u);
++	return read32(MOD_DATA + RECORD * (character - 4u) + 12u);
++}
++
++/* An extra character's icon for its player's box: the code of its two cells and their palette row; 0 for a turtle */
++uint32_t mod_icon(unsigned character, unsigned *row)
++{
++	uint32_t icon;
++
++	*row = 0;
++	if (character < 4u || character >= 8u || !mod_characters_available())
++		return 0u;
++	icon = read32(MOD_DATA + RECORD * (character - 4u) + 20u);
++	*row = icon >> 16;
++	return icon & 0xFFFFu;
++}
++
++/* The characters the players start with, from the environment (TMNT_CHARACTERS=4,5,6,7): for tests */
++void mod_characters_from_environment(void)
++{
++	const char *text = getenv("TMNT_CHARACTERS");
++
++	for (unsigned player = 0; text && *text && player < 4u; player++)
++	{
++		mod_set_player_character(player, (unsigned)strtoul(text, (char **)&text, 10));
++		if (*text == ',')
++			text++;
++	}
++}
+diff --git a/runtime/src/mod_sound.c b/runtime/src/mod_sound.c
+new file mode 100644
+index 0000000..315dc4d
+--- /dev/null
++++ b/runtime/src/mod_sound.c
+@@ -0,0 +1,151 @@
++/**
++ *    Name:        mod_sound.c
++ *    Description: MOD: the extra characters' voices, samples of their own mixed into the board's sound
++ *
++ *    assets/simpsons/sounds.bin (mod/tools/build_simpsons.py): a count, then a record a sample (its offset in
++ *    the file, its length and its rate, 32 bits each, big endian), then the samples, 8 bits unsigned. A sample is
++ *    a character's voice: MOD_VOICES of them a character, in the order of the extra characters.
++ */
++#include "game/data.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define PLAYING 8
++#define GAIN    0.35f
++
++typedef struct
++{
++	const uint8_t *data;    /* NULL: free */
++	size_t length;
++	double position, step;  /* in the sample, and what a sample of the mix moves it by (0: not set yet) */
++	uint32_t rate;
++	unsigned sample;
++	uint64_t started;
++} playing;
++
++static uint8_t *g_file;
++static size_t g_size;
++static uint32_t g_count;
++static playing g_playing[PLAYING];
++static uint64_t g_starts;
++
++static uint32_t read32(size_t at)
++{
++	return at + 4u <= g_size ? (uint32_t)g_file[at] << 24 | (uint32_t)g_file[at + 1] << 16
++		| (uint32_t)g_file[at + 2] << 8 | g_file[at + 3] : 0u;
++}
++
++void mod_sound_load(const char *folder)
++{
++	char path[1024];
++	FILE *file;
++	long length;
++
++	snprintf(path, sizeof(path), "%s/simpsons/sounds.bin", folder);
++	if (!(file = fopen(path, "rb")))
++		return;
++	fseek(file, 0, SEEK_END);
++	length = ftell(file);
++	fseek(file, 0, SEEK_SET);
++	free(g_file);
++	g_file = length > 4 ? malloc((size_t)length) : NULL;
++	if (g_file && fread(g_file, 1, (size_t)length, file) == (size_t)length)
++	{
++		g_size = (size_t)length;
++		g_count = read32(0);
++	}
++	else
++		g_count = 0;
++	fclose(file);
++	memset(g_playing, 0, sizeof(g_playing));
++}
++
++/* A sample starts: again from its start when it is playing, else in a free place or the oldest one's */
++void mod_sound_play(unsigned sample)
++{
++	playing *chosen = &g_playing[0];
++	uint32_t offset, length;
++
++	if (sample >= g_count)
++		return;
++	offset = read32(4u + 12u * sample);
++	length = read32(8u + 12u * sample);
++	if (!length || (size_t)offset + length > g_size)
++		return;
++	for (int index = 0; index < PLAYING; index++)
++	{
++		playing *each = &g_playing[index];
++
++		if (each->data && each->sample == sample)
++		{
++			chosen = each;
++			break;
++		}
++		if (!each->data ? chosen->data != NULL || index == 0 : chosen->data && each->started < chosen->started)
++			chosen = each;
++	}
++	chosen->data = g_file + offset;
++	chosen->length = length;
++	chosen->position = 0.0;
++	chosen->step = 0.0;
++	chosen->rate = read32(12u + 12u * sample);
++	chosen->sample = sample;
++	chosen->started = ++g_starts;
++	if (getenv("TMNT_MOD_VOICES"))
++		fprintf(stderr, "voice %u\n", sample);
++}
++
++/* The voice of a player's character: nothing for a turtle */
++void mod_voice(unsigned player, unsigned voice)
++{
++	const unsigned character = mod_player_character[player & 3u];
++
++	if (character >= 4u && voice < MOD_VOICES)
++		mod_sound_play((character - 4u) * MOD_VOICES + voice);
++}
++
++/* The samples playing, for the mix's next sample at 'rate' */
++float mod_sound_next(uint32_t rate)
++{
++	float mixed = 0.0f;
++
++	for (int index = 0; index < PLAYING; index++)
++	{
++		playing *each = &g_playing[index];
++
++		if (!each->data)
++			continue;
++		if (each->step == 0.0)
++			each->step = rate ? (double)each->rate / (double)rate : 1.0;
++		if ((size_t)each->position >= each->length)
++		{
++			each->data = NULL;
++			continue;
++		}
++		mixed += ((float)each->data[(size_t)each->position] - 128.0f) / 128.0f;
++		each->position += each->step;
++	}
++	/* for tests: the voices alone, 16 bits at the mix's rate, into the file TMNT_MOD_VOICES names */
++	{
++		static FILE *dump;
++		static int asked;
++
++		if (!asked)
++		{
++			const char *path = getenv("TMNT_MOD_VOICES");
++
++			asked = 1;
++			dump = path ? fopen(path, "wb") : NULL;
++		}
++		if (dump)
++		{
++			const int16_t value = (int16_t)(mixed * GAIN * 32767.0f > 32767.0f ? 32767 : mixed * GAIN * 32767.0f < -32768.0f ? -32768
++				: mixed * GAIN * 32767.0f);
++
++			fwrite(&value, sizeof(value), 1, dump);
++		}
++	}
++	return mixed * GAIN;
++}
+diff --git a/runtime/src/sound_board.c b/runtime/src/sound_board.c
+index 45098b8..421d57b 100644
+--- a/runtime/src/sound_board.c
++++ b/runtime/src/sound_board.c
+@@ -463,7 +463,8 @@ void tmnt_sound_end_frame(uint64_t time)
+ 		const float mixed = 0.40f * (g_fm_samples.taken[index * 2] + g_fm_samples.taken[index * 2 + 1])
+ 			+ 0.15f * (value_at(&g_pcm_samples, pcm_first, pcm, 0) + value_at(&g_pcm_samples, pcm_first, pcm, 1))
+ 			+ 0.30f * value_at(&g_speech_samples, speech_first, sample_at(at, SPEECH_RATE), 0)
+-			+ 0.25f * value_at(&g_title_samples, title_first, sample_at(at, TITLE_RATE), 0);
++			+ 0.25f * value_at(&g_title_samples, title_first, sample_at(at, TITLE_RATE), 0)
++			+ mod_sound_next(tmnt_sound_mix_rate());    /* MOD: the extra characters' voices */
+ 
+ 		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
+ 	}
+diff --git a/runtime/src/video.c b/runtime/src/video.c
+index 7f83bcc..ccf23fd 100644
+--- a/runtime/src/video.c
++++ b/runtime/src/video.c
+@@ -73,6 +73,11 @@ typedef struct
+ static const int k_colour_base[3] = { 0, 32, 40 };     /* tmnt.cpp's layer_colorbase */
+ static const int k_sprite_colour_base = 16;
+ 
++/* MOD: the turtle's head in the first player's box, in the fixed layer: its first tile's code, row and column */
++#define MOD_HEAD_TILE   0x92
++#define MOD_HEAD_ROW    4
++#define MOD_HEAD_COLUMN 19
++
+ /* A bit plane's byte of a row (its leftmost pixel in bit 7) with its bits a nibble apart, the leftmost pixel's the
+    lowest: the four planes' put together are the row's 8 pens, pixel n's in bits 4n to 4n + 3 (row_pens) */
+ #define SPREAD(byte)    ((uint32_t)(((byte) >> 7 & 1) | ((byte) >> 6 & 1) << 4 | ((byte) >> 5 & 1) << 8 \
+@@ -234,6 +239,16 @@ static void take_tile(int map, int index, tile *into)
+ 	int bank = tmnt_board.char_rom_bank[(attribute & 0x0C) >> 2];
+ 	uint64_t rows[4];
+ 
++	/* MOD: the turtle's head in a player's box has its seat's colour (the fixed layer's colours 1 to 4 are the
++	   four turtles', in their order): the colour of the turtle the player chose instead */
++	if (map == 0 && (index >> 6 == MOD_HEAD_ROW || index >> 6 == MOD_HEAD_ROW + 1))
++	{
++		const int column = (index & 63) - MOD_HEAD_COLUMN, first = MOD_HEAD_TILE + 0x10 * ((index >> 6) - MOD_HEAD_ROW);
++
++		if (column >= 0 && column < 36 && column % 9 < 4 && (code & 0xFF) >= first && (code & 0xFF) < first + 8
++			&& mod_player_character[column / 9] < 4)
++			attribute = (attribute & 0x1F) | ((mod_player_character[column / 9] + 1) << 5);
++	}
+ 	if (!(ram[REG_ADDRESS_MAP] & 0x40))
+ 		attribute = (attribute & 0xF3) | ((bank & 3) << 2);
+ 	bank >>= 2;
+@@ -411,7 +426,9 @@ static void draw_layer(int map, bool opaque)
+    left out, pen 15 a shadow when the sprite casts one; a row at a time, its 16 pens in one number */
+ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, int top, bool shadow)
+ {
+-	const uint8_t *data = &game_sprites[(size_t)(code % SPRITES) * 128u];
++	/* MOD: the codes past the sprite ROM's are the extra bank's */
++	const uint8_t *data = code >= SPRITES ? &mod_sprites[(size_t)(code % SPRITES) * 128u]
++		: &game_sprites[(size_t)code * 128u];
+ 	/* (the cell's columns on the screen) */
+ 	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
+ 	const int last = CLIP_RIGHT - left < 15 ? CLIP_RIGHT - left : 15;
+@@ -456,7 +473,7 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+ 				*pixel = (uint16_t)(base + pen);
+ 		}
+ 	}
+-	if (shown && tmnt_video_sprites_shown)
++	if (shown && tmnt_video_sprites_shown && code < SPRITES)
+ 	{
+ 		tmnt_video_sprites_shown[code % SPRITES] = 1;
+ 		if (tmnt_video_sprite_palettes)
+@@ -493,7 +510,9 @@ static void draw_sprites(void)
+ 		shadow = !(tmnt_board.shadow_config & 4) && ((tmnt_board.shadow_config & 2) || (colour & 0x80));
+ 		/* tmnt.cpp's sprite callback */
+ 		code |= (colour & 0x10) << 9;
+-		colour = k_sprite_colour_base + (colour & 0x0F);
++		/* MOD: the colour's bit 5 picks the extra bank, which has palette rows of its own */
++		code |= (colour & 0x20) << 9;
++		colour = (code >= SPRITES ? MOD_PALETTE_ROW : k_sprite_colour_base) + (colour & 0x0F);
+ 		size = (sprite[1] & 0xE0) >> 5;
+ 		w = width[size];
+ 		h = height[size];
+@@ -563,6 +582,16 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+ 	if (frame)
+ 	{
+ 		update_colours();
++		/* MOD: the extra characters' palette rows, which are not the palette RAM's */
++		for (int entry = 0; entry < mod_palette_rows * 16; entry++)
++		{
++			const int raw = mod_palette[entry * 2] << 8 | mod_palette[entry * 2 + 1];
++			const uint8_t red = pal5bit(raw & 0x1F), green = pal5bit((raw >> 5) & 0x1F), blue = pal5bit((raw >> 10) & 0x1F);
++			const int pen = MOD_PALETTE_ROW * 16 + entry;
++
++			g_colours[pen] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
++			g_colours[PENS + pen] = (uint32_t)shade(red) << 16 | (uint32_t)shade(green) << 8 | shade(blue);
++		}
+ 		/* tmnt.cpp's screen_update */
+ 		draw_layer(2, true);
+ 		if ((tmnt_board.priority & 1) == 1)
+@@ -571,6 +600,25 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+ 		if ((tmnt_board.priority & 1) == 0)
+ 			draw_sprites();
+ 		draw_layer(0, false);
++		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
++		   and the row under it), an extra character's icon over it, on black */
++		for (int seat = 0; seat < 4; seat++)
++		{
++			const int column = MOD_HEAD_COLUMN + 9 * seat, index = MOD_HEAD_ROW * 64 + column;
++			const uint8_t *codes = &tmnt_board.tile_ram[CODE_RAM];
++			unsigned row = 0;
++			const uint32_t icon = mod_icon(mod_player_character[seat], &row);
++
++			/* (the head has two frames, four tiles apart) */
++			if (!icon || (codes[index] != MOD_HEAD_TILE && codes[index] != MOD_HEAD_TILE + 4)
++				|| codes[index + 64] != codes[index] + 0x10)
++				continue;
++			for (int y = 0; y < 16; y++)
++				for (int x = 0; x < 32; x++)
++					g_bitmap[(MOD_HEAD_ROW * 8 + y) * BITMAP_WIDTH + (column - 12) * 8 + x] = (MOD_PALETTE_ROW + 15) * 16;
++			draw_cell((int)icon, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8, MOD_HEAD_ROW * 8, false);
++			draw_cell((int)icon + 1, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8 + 16, MOD_HEAD_ROW * 8, false);
++		}
+ 		/* the pens into colours, a line at a time */
+ 		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
+ 		{
+diff --git a/src/engine/sprites.c b/src/engine/sprites.c
+index ae4773a..047dc6b 100644
+--- a/src/engine/sprites.c
++++ b/src/engine/sprites.c
+@@ -19,6 +19,7 @@ void hide_all_sprites(void)
+ 	uint32_t sprite_place = 0;
+ 	uint16_t t1 = 0;
+ 
++	mod_pictures_hidden();    /* MOD */
+ 	sprite_place = SPRITE_RAM;
+ 	count = 0x7Fu;
+ 	priority = 0x4Fu;
+@@ -160,7 +161,7 @@ uint32_t draw_sprites(uint32_t object)
+ 						if ((int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu)
+ 							io_write8(sprite_place + 3u, SPRITE(sprite)->colour);
+ 						else
+-							io_write8(sprite_place + 3u, object_colour | (SPRITE(sprite)->colour & 0x90u));
++							io_write8(sprite_place + 3u, object_colour | (SPRITE(sprite)->colour & 0xB0u));    /* MOD: bit 5, the extra bank */
+ 						io_write16(sprite_place + 6u, left);
+ 						io_write8(sprite_place + 7u, (uint8_t)left);
+ 						io_write16(sprite_place + 4u, bottom);
+@@ -2171,6 +2172,9 @@ void update_object_screen_place(uint32_t object)
+    animation delay */
+ uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
+ {
++	/* MOD: a player's turtle shows its character's animation */
++	if (object >= OBJECT_ADDRESS(0) && object < OBJECT_ADDRESS(4))
++		animation = mod_animation((object - OBJECT_ADDRESS(0)) / 0x50u, animation);
+ 	kept_bits = (kept_bits & ~0xFFu) | ANIMATION_FRAME(animation)->time;
+ 	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
+ 	OBJECT(object)->frame_time = kept_bits;
+diff --git a/src/game.h b/src/game.h
+index 886f6e7..1869e21 100644
+--- a/src/game.h
++++ b/src/game.h
+@@ -2815,6 +2815,12 @@ void queue_jobs(uint32_t jobs);
+ void irq6_interrupt(void);
+ void check_starts(void);
+ void check_joins(void);
++void mod_choose_characters(void);    /* MOD: system/mod_select.c */
++void mod_pictures_plain(bool plain);
++uint32_t mod_picture_turtle(uint32_t seat, uint32_t turtle);
++void mod_draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players);
++void mod_pictures_hidden(void);
++void mod_pizza_taken(uint32_t pizza);
+ uint32_t reset_player_1(void);
+ uint32_t reset_player_2(void);
+ uint32_t reset_player_3(void);
+diff --git a/src/objects/scenery.c b/src/objects/scenery.c
+index 5336a5e..35223c2 100644
+--- a/src/objects/scenery.c
++++ b/src/objects/scenery.c
+@@ -756,6 +756,7 @@ void pizza_wait(uint16_t on_right, uint32_t object)
+ 			OBJECT(object)->flags &= ~4u;
+ 			sound = 0x19u;
+ 			queue_sound(sound);
++			mod_pizza_taken(object);    /* MOD */
+ 			OBJECT(object)->routine++;
+ 		}
+ 		return;
+@@ -778,6 +779,7 @@ void pizza_wait(uint16_t on_right, uint32_t object)
+ 		OBJECT(object)->flags &= ~4u;
+ 		sound = 0x19u;
+ 		queue_sound(sound);
++		mod_pizza_taken(object);    /* MOD */
+ 		OBJECT(object)->routine++;
+ 	}
+ }
+diff --git a/src/objects/turtles.c b/src/objects/turtles.c
+index 949180d..b18a08b 100644
+--- a/src/objects/turtles.c
++++ b/src/objects/turtles.c
+@@ -11,6 +11,9 @@
+  */
+ #include "game.h"
+ 
++/* MOD: the turtle whose moves the player's character has; an object's kind is still its player */
++#define TURTLE_KIND(object) mod_turtle_of(OBJECT(object)->kind)
++
+ /* a player who has just put a coin in comes into the game with full health, blinking, with its marker */
+ void turtle_join(uint8_t players)
+ {
+@@ -705,7 +708,7 @@ void turtle_run_all(void)
+ 		{
+ 			turtle_control(object, inputs, presses);
+ 			turtle_move(object, inputs);
+-			if (OBJECT(object)->kind == 3u && (((uint32_t)OBJECT(object)->routine << 8u) | OBJECT(object)->state) == 0x307u)
++			if (TURTLE_KIND(object) == 3u && (((uint32_t)OBJECT(object)->routine << 8u) | OBJECT(object)->state) == 0x307u)
+ 				OBJECT(object)->contacts |= 0x80u;
+ 			if (stage != 8u || scroll_mode >= 0)
+ 			{
+@@ -797,7 +800,7 @@ void turtle_run_all(void)
+ 			else
+ 				turtle_collide(object, inputs);
+ 		}
+-		if (OBJECT(object)->kind == 3u && OBJECT(object)->state == 7u)
++		if (TURTLE_KIND(object) == 3u && OBJECT(object)->state == 7u)
+ 			OBJECT(object)->contacts |= 0x80u;
+ 		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFFu) | (((uint8_t)(OBJECT(object)->x >> 16u) & 0xFFu) << 8u);
+ 		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFF00u) | ((uint8_t)(OBJECT(object)->x >> 8u) & 0xFFu);
+@@ -866,7 +869,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
+ 			forced_input = 1u;
+ 		PLAYER_INPUT(inputs)->bits = forced_input;
+ 	}
+-	else if (OBJECT(object)->routine == 3u && (OBJECT(object)->state >= 9u || (OBJECT(object)->kind == 3u && OBJECT(object)->state == 7u)))
++	else if (OBJECT(object)->routine == 3u && (OBJECT(object)->state >= 9u || (TURTLE_KIND(object) == 3u && OBJECT(object)->state == 7u)))
+ 	{
+ 		forced_input = 2u;
+ 		if ((OBJECT(object)->flags & 0x40u) == 0u)
+@@ -1893,7 +1896,7 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
+ 	if ((direction_inputs & 3u) != 0u && (direction_copy & 0xCu) != 0u)
+ 		diagonal_offset = 2u;
+ 	*p_walk_speeds = turtle_walk_speeds_ADDRESS;
+-	speed_offset = (uint16_t)(((OBJECT(object)->kind & 3u) << 3) + diagonal_offset);
++	speed_offset = (uint16_t)(((TURTLE_KIND(object) & 3u) << 3) + diagonal_offset);
+ 	*p_speed_offset = (*p_speed_offset & 0xFFFF0000u) | speed_offset;
+ }
+ 
+@@ -2110,7 +2113,7 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+ 		OBJECT(object)->turtle.combo_step = 0u;
+ 		OBJECT(object)->turtle.combo = 6u;
+ 		move = 7u;
+-		if (OBJECT(object)->kind == 3u)
++		if (TURTLE_KIND(object) == 3u)
+ 		{
+ 			turtle_start_attack(move, object);
+ 			return;
+@@ -2167,7 +2170,7 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+ 	range = range & 3u;
+ 	range = (uint16_t)(range + (range << 1));
+ 	OBJECT(object)->turtle.combo = range;
+-	combo_table = turtle_combos[OBJECT(object)->kind & 3u];
++	combo_table = turtle_combos[TURTLE_KIND(object) & 3u];
+ 	if (OBJECT(object)->turtle.enemy_behind == 0u)
+ 	{
+ 		combo_step = COMBO_STEP(combo_table + (int32_t)range);
+@@ -2199,7 +2202,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+ 
+ 	OBJECT(object)->flags &= ~8u;
+ 	OBJECT(object)->flags |= 4u;
+-	attack = (uint8_t)(attack + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++	attack = (uint8_t)(attack + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 	if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 		attack = attack | 0x80u;
+ 	if (move == 3u)
+@@ -2208,6 +2211,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+ 	attack &= 0x7Fu;
+ 	sound = turtle_attack_sounds_by_move[attack];
+ 	queue_sound(sound);
++	mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 	OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
+ 	move = (uint16_t)((move & 0x7Fu) + 0x300u);
+ 	turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -2225,6 +2229,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+ 	{
+ 		sound = 0x26u;
+ 		queue_sound(sound);
++		mod_voice(OBJECT(object)->kind, MOD_VOICE_DEFEATED);    /* MOD */
+ 		player_offset = (player_offset & ~0xFFFFu) | OBJECT(object)->kind;
+ 		player = (uint16_t)player_offset;
+ 		player_offset = (player_offset & ~0xFFFFu) | (uint16_t)(player_offset << 3);
+@@ -2255,7 +2260,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
+ 	uint16_t table_offset = 0;
+ 	uint32_t animation_entry = 0, animation_set = 0;
+ 
+-	table_offset = (uint16_t)((uint32_t)OBJECT(object)->kind << 2);
++	table_offset = (uint16_t)((uint32_t)TURTLE_KIND(object) << 2);
+ 	animation_set = turtle_animation_sets[table_offset / 4u];
+ 	table_offset = (uint16_t)(IN_PAGE(table_offset, OBJECT(object)->routine) << 2);
+ 	animation_entry = ANIMATION_ENTRY(ANIMATION_TABLE_ENTRY(animation_set + (table_offset / 4u) * 0x4u) + (IN_PAGE(table_offset, OBJECT(object)->state) & 0x3FFFu) * 0x4u);
+@@ -2377,7 +2382,7 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
+ 	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
+ 	{
+ 		attack_height = 0x38u;
+-		if (OBJECT(object)->kind == 3u)
++		if (TURTLE_KIND(object) == 3u)
+ 			attack_height = 0x20u;
+ 		OBJECT(object)->flags |= 4u;
+ 		height_above_floor = (uint8_t)(OBJECT(object)->height_whole - OBJECT(object)->floor_height);
+@@ -2791,7 +2796,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 		PLAYER_INPUT(inputs)->bits &= 0xCu;
+ 		return;
+ 	}
+-	if (OBJECT(object)->kind != 3u || OBJECT(object)->state != 7u)
++	if (TURTLE_KIND(object) != 3u || OBJECT(object)->state != 7u)
+ 	{
+ 		x_step = 0x40u;
+ 		input_bit = 1u;
+@@ -2847,14 +2852,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 	{
+ 		OBJECT(object)->flags |= 8u;
+ 		job = 0x401u;
+-		if (OBJECT(object)->kind != 0u)
++		if (TURTLE_KIND(object) != 0u)
+ 		{
+ 			job = 0x408u;
+-			if (OBJECT(object)->kind != 3u)
++			if (TURTLE_KIND(object) != 3u)
+ 			{
+ 				OBJECT(object)->flags ^= 0x40u;
+ 				job = 0x402u;
+-				if ((OBJECT(object)->kind & 1u) == 0u)
++				if ((TURTLE_KIND(object) & 1u) == 0u)
+ 					job += 2u;
+ 			}
+ 		}
+@@ -2916,13 +2921,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 		if (OBJECT(object)->turtle.combo_step == 0u)
+ 		{
+ 			OBJECT(object)->turtle.combo_step++;
+-			combo_table = turtle_combos[OBJECT(object)->kind & 3u];
++			combo_table = turtle_combos[TURTLE_KIND(object) & 3u];
+ 			if (OBJECT(object)->turtle.enemy_behind != 0u)
+ 			{
+ 				OBJECT(object)->turtle.combo += 0xCu;
+ 				PLAYER_INPUT(inputs)->bits = 0u;
+ 				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
+-				attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++				attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 				if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 					attack_2 = attack_2 | 0x80u;
+ 				if (move == 3u)
+@@ -2931,6 +2936,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 				attack_2 &= 0x7Fu;
+ 				sound = turtle_attack_sounds_by_move[attack_2];
+ 				queue_sound(sound);
++				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
+ 				move = (uint16_t)((move & 7u) + 0x300u);
+ 				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -2939,7 +2945,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 			target = OBJECT(object)->turtle.hit_target;
+ 			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
+ 			{
+-				kind_offset = (uint16_t)((uint32_t)OBJECT(object)->kind << 1);
++				kind_offset = (uint16_t)((uint32_t)TURTLE_KIND(object) << 1);
+ 				kind_offset += (uint32_t)kind_offset << 1;
+ 				throw_move = turtle_throw_moves[kind_offset / 2u];
+ 				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
+@@ -2959,18 +2965,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 					attack = 5u;
+ 					OBJECT(object)->routine = 3u;
+ 					OBJECT(object)->state = 5u;
+-					if (OBJECT(object)->kind == 0u || OBJECT(object)->kind == 3u)
++					if (TURTLE_KIND(object) == 0u || TURTLE_KIND(object) == 3u)
+ 						OBJECT(object)->flags ^= 0x40u;
+-					attack = (uint8_t)(attack + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++					attack = (uint8_t)(attack + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 					if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 						attack = attack | 0x80u;
+ 					OBJECT(object)->attack = attack;
+ 					attack = attack & 0x7Fu;
+ 					sound = turtle_attack_sounds_by_move[attack];
+ 					queue_sound(sound);
++					mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 					OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
+ 					thrown_enemy = OBJECT(object)->turtle.hit_target;
+-					animation_entry = ANIMATION_ENTRY(turtle_hit_animation_tables[OBJECT(object)->kind] + ((int32_t)(OBJECT(thrown_enemy)->throw & 7u - 4u)) * 0x4u);
++					animation_entry = ANIMATION_ENTRY(turtle_hit_animation_tables[TURTLE_KIND(object)] + ((int32_t)(OBJECT(thrown_enemy)->throw & 7u - 4u)) * 0x4u);
+ 					set_animation(attack, object, animation_entry);
+ 					return;
+ 				}
+@@ -2981,7 +2988,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 			{
+ 				PLAYER_INPUT(inputs)->bits = 0u;
+ 				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
+-				attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++				attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 				if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 					attack_2 = attack_2 | 0x80u;
+ 				if (move == 3u)
+@@ -2990,6 +2997,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 				attack_2 &= 0x7Fu;
+ 				sound = turtle_attack_sounds_by_move[attack_2];
+ 				queue_sound(sound);
++				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
+ 				move = (uint16_t)((move & 7u) + 0x300u);
+ 				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -3000,7 +3008,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 				OBJECT(object)->flags |= 0x40u;
+ 				PLAYER_INPUT(inputs)->bits = 0u;
+ 				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
+-				attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++				attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 				if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 					attack_2 = attack_2 | 0x80u;
+ 				if (move == 3u)
+@@ -3009,6 +3017,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 				attack_2 &= 0x7Fu;
+ 				sound = turtle_attack_sounds_by_move[attack_2];
+ 				queue_sound(sound);
++				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
+ 				move = (uint16_t)((move & 7u) + 0x300u);
+ 				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -3017,7 +3026,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 			OBJECT(object)->flags &= 0xBFu;
+ 			PLAYER_INPUT(inputs)->bits = 0u;
+ 			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
+-			attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++			attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 			if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 				attack_2 = attack_2 | 0x80u;
+ 			if (move == 3u)
+@@ -3026,6 +3035,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 			attack_2 &= 0x7Fu;
+ 			sound = turtle_attack_sounds_by_move[attack_2];
+ 			queue_sound(sound);
++			mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
+ 			move = (uint16_t)((move & 7u) + 0x300u);
+ 			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -3050,8 +3060,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 		}
+ 		PLAYER_INPUT(inputs)->bits = 0u;
+ 		OBJECT(object)->turtle.combo_step++;
+-		move = COMBO_STEP(turtle_combos[OBJECT(object)->kind & 3u] + ((int16_t)OBJECT(object)->turtle.combo + 2u));
+-		attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
++		move = COMBO_STEP(turtle_combos[TURTLE_KIND(object) & 3u] + ((int16_t)OBJECT(object)->turtle.combo + 2u));
++		attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
+ 		if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 			attack_2 = attack_2 | 0x80u;
+ 		if (move == 3u)
+@@ -3060,6 +3070,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 		attack_2 &= 0x7Fu;
+ 		sound = turtle_attack_sounds_by_move[attack_2];
+ 		queue_sound(sound);
++		mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+ 		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
+ 		move = (uint16_t)((move & 7u) + 0x300u);
+ 		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
+@@ -3108,7 +3119,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+ 		hit_by = OBJECT(object)->turtle.hit_by;
+ 		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
+ 		if (x != 0xFFu)
++		{
+ 			queue_sound((uint8_t)x);
++			mod_voice(OBJECT(object)->kind, MOD_VOICE_HURT);    /* MOD */
++		}
+ 		OBJECT(object)->turtle.falling = 0u;
+ 		OBJECT(object)->turtle.hit_reaction = 0u;
+ 		OBJECT(object)->turtle.reaction_step = 0u;
+@@ -3153,7 +3167,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+ 				{
+ 					OBJECT(target)->routine = 5u;
+ 					OBJECT(target)->state = 0u;
+-					OBJECT(target)->enemy.move = turtle_hit_waits[OBJECT(object)->kind];
++					OBJECT(target)->enemy.move = turtle_hit_waits[TURTLE_KIND(object)];
+ 				}
+ 			}
+ 			hit_reaction = OBJECT(object)->hit & 0x7Fu;
+@@ -3751,6 +3765,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+ 	{
+ 		sound = 0x89u;
+ 		queue_sound(sound);
++		mod_voice(OBJECT(object)->kind, MOD_VOICE_SCREAM);    /* MOD */
+ 		reaction_variant = 2u;
+ 		if (OBJECT(object)->health_bars == 0u)
+ 			reaction_variant = 4u;
+diff --git a/src/scenes/attract.c b/src/scenes/attract.c
+index 46a3d46..35dd531 100644
+--- a/src/scenes/attract.c
++++ b/src/scenes/attract.c
+@@ -886,7 +886,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+ 	{
+ 		if ((players & shl32(1u, (int)(count & 0x1Fu))) != 0u)
+ 		{
+-			picture_offset = (uint16_t)((uint32_t)player_turtles((uint32_t)(int16_t)count) << 4);
++			picture_offset = (uint16_t)(mod_picture_turtle(count, player_turtles((uint32_t)(int16_t)count)) << 4);    /* MOD */
+ 			sprites = turtle_picture_sprites_ADDRESS;
+ 			if ((players & 0x80u) != 0u)
+ 				sprites = ranking_turtle_picture_sprites_ADDRESS;
+@@ -917,6 +917,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+ 				io_write8(sprite_place + 3u, 8u);
+ 				io_write8(sprite_place + 0xBu, 8u);
+ 			}
++			mod_draw_portrait(count, sprite_place, players);    /* MOD */
+ 		}
+ 		t3 = count - 1u;
+ 		count = t3;
+@@ -1155,7 +1156,9 @@ void best_players_draw(void)
+ 		player_turtles(1) = 1u;
+ 		player_turtles(2) = 2u;
+ 		player_turtles(3) = 3u;
++		mod_pictures_plain(true);    /* MOD: the best players' screen shows the four turtles */
+ 		draw_turtle_pictures(count, loop_end);
++		mod_pictures_plain(false);
+ 		draw_best_players();
+ 		scene++;
+ 		scene_step = 0u;
+diff --git a/src/system/frame.c b/src/system/frame.c
+index e9ee112..942583b 100644
+--- a/src/system/frame.c
++++ b/src/system/frame.c
+@@ -599,6 +599,7 @@ void check_starts(void)
+ 	uint32_t inputs = 0, player = 0;
+ 	uint8_t t1 = 0;
+ 
++	mod_choose_characters();    /* MOD */
+ 	scratch_byte = 0u;
+ 	player_number = 0u;
+ 	player = PLAYER_ADDRESS(0);
+@@ -631,6 +632,7 @@ void check_joins(void)
+ 
+ 	if (game_on == 0u)
+ 		return;
++	mod_choose_characters();    /* MOD */
+ 	scratch_byte = 0u;
+ 	player_number = 0u;
+ 	player = PLAYER_ADDRESS(0);
+diff --git a/src/system/mod_select.c b/src/system/mod_select.c
+new file mode 100644
+index 0000000..e81ec28
+--- /dev/null
++++ b/src/system/mod_select.c
+@@ -0,0 +1,182 @@
++/**
++ *    Name:        system/mod_select.c
++ *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
++ *                 eight with left and right before he presses a button to come in; its name shows under his box
++ */
++#include "game.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define NAME_LENGTH 9
++#define NAME_ROW    7u          /* the fixed layer's row under the boxes' PRESS START (the screen starts at row 2) */
++#define BOX_COLUMN  15u         /* the first box's column (the screen starts at column 13), a box every 9 */
++#define TEXT_SPACE  0x10u       /* the fixed layer's font: a character less 0x30, '@' a space */
++#define INPUT_LEFT  0x01u
++#define INPUT_RIGHT 0x02u
++
++static const char k_names[8][NAME_LENGTH + 1] = {
++	"LEONARDO", "MICHAEL", "DONATELLO", "RAPHAEL", "LISA", "BART", "MARGE", "HOMER",
++};
++
++static bool g_plain;                    /* the pictures drawn are the four turtles', whatever the players chose */
++static uint8_t g_pictures;              /* the seats whose picture shows */
++static uint32_t g_picture_flags;        /* how they were drawn: bit 7 the ranking's places, bit 6 in black */
++static uint8_t g_shown[4];              /* the name under a player's box, plus one; 0 when there is none */
++static uint64_t g_frame = ~(uint64_t)0;
++
++static void draw_name(unsigned player, const char *name)
++{
++	uint32_t place = TILE_RAM + 2u * (NAME_ROW * 64u + BOX_COLUMN + 9u * player);
++	const size_t length = name ? strlen(name) : 0;
++	const size_t before = (NAME_LENGTH - length) / 2u;
++
++	for (size_t at = 0; at < NAME_LENGTH; at++, place += 2u)
++	{
++		const char character = at >= before && at < before + length ? name[at - before] : ' ';
++
++		io_write8(place, 0u);
++		io_write8(place + 1u, character == ' ' ? TEXT_SPACE : character == '.' ? TEXT_SPACE : (uint8_t)(character - 0x30));
++	}
++}
++
++/* every frame, where the game looks for the players who come in: before it does */
++void mod_choose_characters(void)
++{
++	const int count = mod_character_count();
++
++	if (g_frame == tmnt_board.frame)
++		return;
++	g_frame = tmnt_board.frame;
++	for (unsigned player = 0; player < 4u; player++)
++	{
++		const bool waiting = PLAYER(PLAYER_ADDRESS(player))->lives != 0u && (players_in_play & (1u << player)) == 0u;
++
++		if (!waiting)
++		{
++			if (g_shown[player])
++			{
++				draw_name(player, NULL);
++				g_shown[player] = 0u;
++			}
++			continue;
++		}
++		{
++			const uint8_t pressed = player_inputs(player) & (uint8_t)~player_inputs_last_frame(player);
++			int character = mod_player_character[player];
++
++			if (pressed & INPUT_RIGHT)
++				character = (character + 1) % count;
++			if (pressed & INPUT_LEFT)
++				character = (character + count - 1) % count;
++			if (character != mod_player_character[player])
++			{
++				mod_set_player_character(player, (unsigned)character);
++				/* his picture, where the pictures show */
++				if (g_pictures & (1u << player))
++					draw_turtle_pictures(3u, (1u << player) | g_picture_flags);
++			}
++			draw_name(player, k_names[character]);
++			g_shown[player] = (uint8_t)(character + 1);
++		}
++	}
++}
++
++/* ---- the players' pictures (scenes/attract.c's draw_turtle_pictures) ---- */
++
++#define PORTRAIT_SLOT   16u     /* an extra character's portrait is in sprites of its own: 12 a seat from this one */
++#define PORTRAIT_SLOTS  12u
++
++void mod_pictures_plain(bool plain)
++{
++	g_plain = plain;
++}
++
++/* the sprites are cleared: no picture shows */
++void mod_pictures_hidden(void)
++{
++	g_pictures = 0u;
++}
++
++/* the turtle whose picture a seat shows: the one its player chose */
++uint32_t mod_picture_turtle(uint32_t seat, uint32_t turtle)
++{
++	return g_plain ? turtle : mod_turtle_of(seat);
++}
++
++/* after a seat's turtle picture is written at sprite_place: an extra character's portrait in its place, in the
++   picture's rectangle (64 by 128, the portrait's point at the middle of its bottom edge) */
++void mod_draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players)
++{
++	const unsigned character = mod_player_character[seat & 3u];
++	const unsigned first = PORTRAIT_SLOT + PORTRAIT_SLOTS * (seat & 3u);
++	unsigned count = 0;
++	uint32_t list, x, y;
++
++	for (unsigned slot = first; slot < first + PORTRAIT_SLOTS; slot++)
++		io_write8(SPRITE_RAM + 8u * slot, (0x4Fu - slot) & 0x7Fu);    /* off, its priority as hide_all_sprites gives it */
++	if (!g_plain)
++	{
++		g_pictures |= (uint8_t)(1u << (seat & 3u));
++		g_picture_flags = players & 0xC0u;
++		/* a picture's two sprites have their turtle's priorities, and a priority shows one sprite: by the seat,
++		   so that two players on the same turtle both show */
++		io_write8(sprite_place, (io_read8(sprite_place) & 0x80u) | (2u * (seat & 3u)));
++		io_write8(sprite_place + 8u, (io_read8(sprite_place + 8u) & 0x80u) | (2u * (seat & 3u) + 1u));
++	}
++	if (g_plain || (list = mod_portrait(character, &count)) == 0u)
++		return;
++	y = (((uint32_t)io_read8(sprite_place + 4u) << 8) | io_read8(sprite_place + 5u)) & 0x1FFu;
++	x = (((uint32_t)io_read8(sprite_place + 6u) << 8) | io_read8(sprite_place + 7u)) & 0x1FFu;
++	io_write8(sprite_place, io_read8(sprite_place) & 0x7Fu);
++	io_write8(sprite_place + 8u, io_read8(sprite_place + 8u) & 0x7Fu);
++	if (count > PORTRAIT_SLOTS)
++		count = PORTRAIT_SLOTS;
++	for (unsigned index = 0; index < count; index++)
++	{
++		const uint32_t entry = list + 8u * index, place = SPRITE_RAM + 8u * (first + index);
++		const uint8_t colour = (uint8_t)DATA8(entry + 2u), flips = (uint8_t)DATA8(entry + 3u);
++		const uint32_t sprite_x = ((x + 32u + (uint32_t)DATA16S(entry + 4u)) & 0x1FFu) | ((flips & 0x80u) ? 0x200u : 0u);
++		const uint32_t sprite_y = ((y - 128u + (uint32_t)DATA16S(entry + 6u)) & 0x1FFu) | ((flips & 0x40u) ? 0x200u : 0u);
++
++		io_write8(place, 0x80u | ((0x4Fu - (first + index)) & 0x7Fu));
++		io_write8(place + 1u, DATA8(entry));
++		io_write8(place + 2u, DATA8(entry + 1u));
++		io_write8(place + 3u, (players & 0x40u) ? (colour & 0xF0u) | 0x0Fu : colour);
++		io_write8(place + 4u, sprite_y >> 8);
++		io_write8(place + 5u, sprite_y);
++		io_write8(place + 6u, sprite_x >> 8);
++		io_write8(place + 7u, sprite_x);
++	}
++}
++
++/* ---- the pizza ---- */
++
++/* a pizza is taken: the eating voice of the player's character nearest to it */
++void mod_pizza_taken(uint32_t pizza)
++{
++	int nearest = -1;
++	int32_t least = 0;
++
++	for (unsigned player = 0; player < 4u; player++)
++	{
++		const uint32_t turtle = OBJECT_ADDRESS(player);
++		int32_t across, down, distance;
++
++		if ((players_in_play & (1u << player)) == 0u || OBJECT(turtle)->flags == 0u)
++			continue;
++		across = (int16_t)OBJECT(turtle)->screen_x - (int16_t)OBJECT(pizza)->screen_x;
++		down = (int16_t)OBJECT(turtle)->screen_y - (int16_t)OBJECT(pizza)->screen_y;
++		distance = (across < 0 ? -across : across) + (down < 0 ? -down : down);
++		if (nearest < 0 || distance < least)
++		{
++			nearest = (int)player;
++			least = distance;
++		}
++	}
++	if (getenv("TMNT_MOD_VOICES"))
++		fprintf(stderr, "pizza taken, nearest player %d\n", nearest);
++	if (nearest >= 0)
++		mod_voice((unsigned)nearest, MOD_VOICE_EATING);
++}

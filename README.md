@@ -1,0 +1,61 @@
+# Eight characters for the TMNT arcade decompilation
+
+A mod of [tmntarcade-decomp](https://github.com/cheviman/tmntarcade-decomp), the native C decompilation of
+Konami's 1989 arcade game: the four players of Konami's 1991 *The Simpsons* arcade game join the four turtles as
+characters to choose from.
+
+**This repository holds no game data.** Sprites, palettes, portraits and voices are converted on your machine
+from your own ROM sets (MAME's `tmnt` and `simpsons`), with the two decompilations' own extraction tools and the
+converter here.
+
+## Setting up (macOS or Linux)
+
+1. Put your `tmnt.zip` and `simpsons.zip` in a `roms/` folder beside `setup.sh`.
+2. Install the tools:
+   - macOS: `xcode-select --install`, then `brew install cmake ninja sdl2 numpy`
+   - Arch: `pacman -S cmake ninja sdl2 python-numpy`
+3. Run `./setup.sh`. It clones both decompilations at the commits this mod was made against, applies
+   `mod/tmntarcade-decomp.patch`, extracts both games' assets, converts the extra characters and builds the game.
+4. Play: `cd tmntarcade-decomp && build/bin/tmnt`
+
+The macOS build has not been tried yet.
+
+## Playing
+
+Insert a coin (keys 5 to 8, one a player). While a player has a credit and is not in play, left and right go
+through the eight characters; the name shows under the player's box, with the character's picture and icon.
+Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way.
+
+Each extra character plays with one turtle's moves, timing and boxes and shows its own sprites: Lisa as
+Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have their own voices when they
+attack, are hurt, are defeated, are knocked flying and eat a pizza.
+
+## What is here
+
+```
+setup.sh                      a new machine, from the ROM sets to the built game
+mod/build.sh                  the extra characters' assets and the game again, after a change
+mod/tmntarcade-decomp.patch   the changes to the decompilation's runtime and game code
+mod/tools/build_simpsons.py   the converter: sprites, palettes, animation sets, portraits, icons, voices
+mod/tools/mapping.py          which animation of a character each of a turtle's animations shows
+mod/tools/sheets.py           review sheets of both games' animations (needs Pillow)
+mod/tests/                    control scripts for the headless game
+```
+
+To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
+
+`TMNT_CHARACTERS=7,6,5,4 build/bin/tmnt` starts the four seats on given characters (0-3 the turtles, 4 Lisa,
+5 Bart, 6 Marge, 7 Homer), for tests.
+
+## Known gaps
+
+- The ranking screen after a game has not been checked with the extra characters.
+- The attract mode's demo shows the characters last chosen.
+- The extra characters' move pairing is by eye; a few reactions (frozen in ice, held by an enemy) are stand-ins.
+- Only the players' voices come from the other game: no other sound effects, no music.
+
+## Legal
+
+The decompilations are their authors' (BSD-3-Clause); the patch here changes files of theirs under the same
+terms. The games, their characters and their data belong to their owners. Not affiliated with Konami or with
+either game's licensors.

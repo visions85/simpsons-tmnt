@@ -1,0 +1,31 @@
+# MOD test: four players, each picking one of the four extra characters before joining
+700 press coin1
+702 press coin2
+704 press coin3
+706 press coin4
+720 press left1 2
+720 press right2 2
+724 press right2 2
+728 press right2 2
+732 press right2 2
+736 press right2 2
+720 press right3 2
+724 press right3 2
+728 press right3 2
+720 press right4 2
+760 press jump1
+764 press jump2
+768 press jump3
+772 press jump4
+900 hold right1
+900 hold right2
+900 hold right3
+900 hold right4
+1000 press attack1 2
+1010 press attack2 2
+1020 press attack3 2
+1030 press attack4 2
+1100 press jump1 2
+1110 press jump2 2
+1120 press jump3 2
+1130 press jump4 2
