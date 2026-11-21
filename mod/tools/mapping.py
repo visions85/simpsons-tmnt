@@ -143,3 +143,43 @@ NATIVE_AIR = {
     11: (70, 32, 24, None),
 }
 AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD = 12, 16, 120        # (the turtles' own box heights in the air)
+
+# ---- The attract mode's profiles ----
+# The Simpsons program's profile texts (the extractor's profile_texts_N sections) that are each character's pages,
+# by its kind there: Marge has one page, the others two
+PROFILE_PAGES = {0: (6,), 1: (2, 3), 2: (0, 1), 3: (4, 5)}
+# Profiles of characters who are not played, after the players': the name, the animation set its picture is in and
+# the animation and frame that is the picture, how many pixels higher than a portrait's foot it stands, and its pages
+EXTRA_PROFILES = (
+    ("maggie", 0x11, 1, 0, 32, (7,)),
+)
+PROFILES_MAX = 8                # (the room data.bin's header keeps for profiles)
+
+# BEST 10 PLAYERS: the characters' portraits slide behind the table as the turtles' pictures do there, each in one
+# colour (the turtles' are blue, olive, purple and red). A row of the extra palette each, after the greys: the
+# first row's colours as shades of the character's colour
+BEST_PLAYERS_TINTS = ((0, 105, 110), (150, 78, 0), (0, 112, 48), (138, 40, 92))     # (dark, as the turtles': the table's text is read over them)
+
+# ---- The goon: an enemy of its own, with its own game's behaviour ----
+# Its animation set there, and where the Simpsons program keeps what it thinks by: its behaviour record (88 bytes:
+# five entries of four moves and their chances, four ranges of attacks), its waits before a strike by the number
+# of players, and its life
+GOON_KIND = 0x80
+GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE = 0x7F144, 88
+GOON_STRIKE_WAITS, GOON_SETUP = 0x29C7A, 0x7F1A8
+# Its jump attack's chance is by the game's rank (32 chances), which the program sums from terms: here the
+# difficulty's (the second of its four settings, which its attract mode plays at) and the players' (four); the
+# scene's and the time's are left out
+GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS = 0x29CA3, 0x41782 + 1, 0x41786
+# The strikes' attack boxes on the frames from the animation's event on, by the animation: how far in front, half
+# its width, from what height and how high (the program's hit box records 7BEE, 7BFE, 7C06, 7C0E and 7C16: their
+# x size and x offset are the program's; the heights are read from the records' other bytes)
+GOON_STRIKES = {
+    0x24: (16, 16, 16, 32), 0x32: (16, 16, 16, 32),     # the swing, and the one the other way
+    0x25: (16, 16, 16, 40),                              # the strike at once
+    0x23: (32, 8, 16, 24),                               # the other way at once
+    0x27: (8, 8, 8, 24),                                 # coming down from a jump
+    0x38: (24, 8, 16, 32),                               # at the end of a dash
+}
+GOON_BODY_BOX = 4               # (the turtle game's body box for a standing figure: its table's second record)
+HELD_SLOT = (4, 34)             # the turtle's animation held by a Foot soldier, who is drawn in its frames

@@ -1,0 +1,36 @@
+# MOD test: four players in area 1 who walk right, then stand; the fourth (a turtle: the timing is the turtles') hammers
+# attack to break out of the hold a goon takes it in at frame 1295 (TMNT_GOONS=1, TMNT_GOONS_LOG=1: "thrown off")
+700 press coin1
+710 press coin2
+720 press coin3
+730 press coin4
+760 press jump1
+770 press jump2
+780 press jump3
+790 press jump4
+800 poke 060120 01
+800 poke 060121 01
+900 poke 060101 02
+900 poke 060109 02
+900 poke 060111 02
+900 poke 060119 02
+1200 hold right1
+1200 hold right2
+1200 hold right3
+1200 hold right4
+1297 press attack4 1
+1299 press attack4 1
+1300 release right1
+1300 release right2
+1300 release right3
+1300 release right4
+1301 press attack4 1
+1303 press attack4 1
+1305 press attack4 1
+1307 press attack4 1
+1309 press attack4 1
+1311 press attack4 1
+1313 press attack4 1
+1315 press attack4 1
+1317 press attack4 1
+1319 press attack4 1

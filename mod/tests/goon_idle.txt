@@ -1,0 +1,24 @@
+# MOD test: four players in area 1 who walk right until the first enemies come, then stand still (with four
+# the difficulty lets the area's plain Foot soldiers in); with TMNT_GOONS=1 they come as goons
+700 press coin1
+710 press coin2
+720 press coin3
+730 press coin4
+760 press jump1
+770 press jump2
+780 press jump3
+790 press jump4
+800 poke 060120 01
+800 poke 060121 01
+900 poke 060101 02
+900 poke 060109 02
+900 poke 060111 02
+900 poke 060119 02
+1200 hold right1
+1200 hold right2
+1200 hold right3
+1200 hold right4
+1300 release right1
+1300 release right2
+1300 release right3
+1300 release right4

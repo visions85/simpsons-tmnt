@@ -19,7 +19,10 @@ import simpprog as Sp
 import simpgfx as G
 from mapping import MAPPING, CHARACTERS, KEEP_OTHERS, HELD_RAISE
 from mapping import NATIVE_ATTACKS, ATTACK_DEPTH, ATTACK_HEIGHT_FROM, ATTACK_HEIGHT, COMBOS, WALK_SPEEDS
-from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD
+from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD, PROFILE_PAGES, EXTRA_PROFILES, PROFILES_MAX
+from mapping import BEST_PLAYERS_TINTS
+from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_WAITS, GOON_SETUP, GOON_STRIKES, GOON_BODY_BOX
+from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -29,6 +32,7 @@ YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}
 ALIGN = {(1, 1): 1, (2, 1): 2, (1, 2): 4, (2, 2): 4, (4, 2): 8, (2, 4): 16, (4, 4): 16, (8, 8): 64}
 SET_STARTS = (0x208D0, 0x231F8, 0x25CD4, 0x2883E)
+RECORD = 40                 # a character's record in data.bin's header
 PORTRAIT_KIND, PORTRAIT_ANIMATION = 0x0A, 6
 ICON_ANIMATION, ICON_EYE_PEN = 5, 10     # the set's small head; the pen of the whites of its eyes
 # a character's voices, in the order of the runtime's MOD_VOICE_*: the first of each group's four samples (the
@@ -213,6 +217,179 @@ def convert_sunk(cells, bank, sprs, part):
     return out
 
 
+def profile_pages(simp_assets):
+    """The Simpsons program's profile texts as the extractor wrote them: {number: its bytes}"""
+    import re
+    pages = {}
+    text = open(os.path.join(simp_assets, 'data', 'texts.txt'), encoding='latin-1').read()
+    for number, body in re.findall(r'\[profile_texts_(\d+)\][^\n]*\n((?:text [^\n]*\n)+)', text):
+        data = bytearray()
+        for quoted in re.findall(r'text "(.*)"', body):
+            at = 0
+            while at < len(quoted):
+                if quoted[at] == '\\' and quoted[at + 1] == 'x':
+                    data.append(int(quoted[at + 2:at + 4], 16))
+                    at += 4
+                elif quoted[at] == '\\':
+                    data.append(ord(quoted[at + 1]))
+                    at += 2
+                else:
+                    data.append(ord(quoted[at]))
+                    at += 1
+        pages[int(number)] = bytes(data)
+    return pages
+
+
+def profile_lines(pages):
+    """A character's profile pages as lines the way the turtle game sets a profile out: a label and what it says
+    eight columns on, what runs on under it. A page is a header of two bytes, then FE and a place (two bytes) before
+    each line, FF at its end; 9E is its colon, A5 its apostrophe, A8 its comma, '<' its exclamation mark, '@' a space"""
+    marks = {0x9E: ':', 0xA5: "'", 0xA8: ',', ord('<'): '!', ord('@'): ' '}
+    source = []
+    for page in pages:
+        at = 2
+        while at < len(page) and page[at] != 0xFF:
+            if page[at] == 0xFE:
+                source.append('')
+                at += 3
+                continue
+            if source:
+                source[-1] += marks.get(page[at], chr(page[at]) if 0x20 <= page[at] < 0x7F else ' ')
+            at += 1
+    lines = []
+    for line in source:
+        label, colon, value = line.partition(':')
+        if colon:
+            lines.append((label + ' ' * 8)[:8] + value if value else label)
+        elif lines and len(lines[-1]) < 8:
+            lines[-1] = (lines[-1] + ' ' * 8)[:8] + line        # (what a label on a line of its own says)
+        else:
+            lines.append(' ' * 8 + line)
+    return lines
+
+
+def typed_text(lines, column):
+    """Lines as a text the turtle game types (type_next_character): a line is its place in the fixed layer, how
+    many frames between its characters and its colour's number, then its characters (a tile is a character less
+    0x30: '@' a space, '[' an apostrophe, ';' a comma, '=' a full stop, '?' an exclamation mark); '/' starts the
+    next line and '!' ends the text"""
+    marks = {' ': '@', "'": '[', ',': ';', '.': '=', '!': '?'}
+    out = bytearray()
+    for number, line in enumerate(lines):
+        if number:
+            out += b'/'
+        out += struct.pack('>IBB', 0x100000 + 2 * ((4 + 2 * number) * 64 + column), max(2, 6 - number), 0)
+        out += ''.join(marks.get(c, c if c.isalnum() and c.isascii() else '@') for c in line.upper()).encode('ascii')
+    return bytes(out + b'!')
+
+
+def goon_block(sp, cells, bank, base, p):
+    """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
+    behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
+    game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
+    it strikes; an animation that goes back to a frame of its own goes round, the others stay on their last)"""
+    bank_s, table = Sp.anim_set(sp, GOON_KIND)
+    animations = Sp.anim_table(sp, bank_s, table)
+    # ... and, for the four turtles, the animation each shows held by a Foot soldier, a copy of it without the
+    # soldier, which a turtle the goon holds shows, and one of the same times and body boxes with nothing to see,
+    # for a character the goon is drawn holding (three addresses a turtle)
+    # ... then its jump attack's chances by the rank, and the rank's terms (the difficulty's, the players')
+    head = 4 + 4 * len(animations) + GOON_BEHAVIOUR_SIZE + 5 + 3 + 4 * 12 + 32 + 1 + 4 + 1
+    body = bytearray()
+    addresses = []
+    lists = {}
+    for number, address in enumerate(animations):
+        frames = Sp.frames(sp, bank_s, address)
+        shown = [f for f in frames if not f['end']]
+        end = frames[-1]['raw'] if frames and frames[-1]['end'] else None
+        marked = [i for i, f in enumerate(shown) if f['flip']]
+        strike = marked[0] if marked and number in GOON_STRIKES else None
+        if len(body) & 1:
+            body += b'\0'
+        addresses.append(base + head + len(body))
+        places = []
+        for i, f in enumerate(shown):
+            key = (f['sl'], f['n'])
+            if key not in lists:
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+            places.append(len(body))
+            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
+            if strike is not None and i >= strike:
+                x, half, low, high = GOON_STRIKES[number]
+                body += struct.pack('>hhhhh', 4, x, low, half, high)
+            else:
+                body += struct.pack('>h', -1)
+        # its end: back to an earlier frame of its own, round and round; else it stays (the program ends an
+        # animation that is played once by going back to its own last frame)
+        own = end is not None and end[0] & 1 and (end[2] << 8 | end[3]) == address and end[1] < len(shown) - 1
+        if own and len(shown) > 1:
+            body += struct.pack('>BBI', 0, 1, base + head + places[end[1]])
+        else:
+            body += b'\0\0'
+        for i, f in enumerate(shown):
+            lists.setdefault(('at', number, i), (places[i], (f['sl'], f['n'])))
+    if len(body) & 1:
+        body += b'\0'
+    # the sprite lists after the animations, and each frame pointed at its own
+    where = {}
+    for key, entries in list(lists.items()):
+        if key[0] == 'at':
+            continue
+        where[key] = base + head + len(body)
+        body += b''.join(entries)
+    for key, value in lists.items():
+        if key[0] == 'at':
+            place, list_key = value
+            struct.pack_into('>I', body, place + 2, where[list_key])
+    held = bytearray()
+    for turtle, start in enumerate(SET_STARTS):
+        pointers, slots, runs, end = walk_set(p, start, turtle)
+        frames = runs[slots[HELD_SLOT]]
+        own_palette = p[T.u32(p, runs[slots[(0, 0)]][0] + 2) + 2] & 0x0F
+        if len(body) & 1:
+            body += b'\0'
+        copy_at = base + head + len(body)
+        records, kept = bytearray(), []
+        for frame in frames:
+            at, count = T.u32(p, frame + 2), p[frame + 1] + 1
+            mine = [p[at + 8 * i:at + 8 * i + 8] for i in range(count) if p[at + 8 * i + 2] & 0x0F == own_palette]
+            mine = mine or [p[at:at + 8]]
+            length = 18 if T.s16(p, frame + 8) >= 0 else 10
+            kept.append((len(records), mine))
+            records += bytes([p[frame], len(mine) - 1]) + b'\0\0\0\0' + p[frame + 6:frame + length]
+        marker = frames[-1] + (18 if T.s16(p, frames[-1] + 8) >= 0 else 10)
+        round_at, round_to = len(records), None
+        if len(frames) > 1 and p[marker] == 0 and p[marker + 1] != 0 and T.u32(p, marker + 2) in frames:
+            round_to = kept[frames.index(T.u32(p, marker + 2))][0]
+            records += struct.pack('>BBI', 0, 1, copy_at + round_to)    # (it goes round as the turtle's does)
+        else:
+            records += b'\0\0'
+        if len(records) & 1:
+            records += b'\0'
+        lists_at = copy_at + len(records)
+        for place, mine in kept:
+            struct.pack_into('>I', records, place + 2, lists_at)
+            lists_at += 8 * len(mine)
+        body += records + b''.join(b''.join(mine) for place, mine in kept)
+        unseen_at = base + head + len(body)
+        unseen = bytearray(records)
+        for place, mine in kept:
+            unseen[place + 1] = 0
+            struct.pack_into('>I', unseen, place + 2, unseen_at + len(unseen))      # (the one empty cell, after)
+        if round_to is not None:
+            struct.pack_into('>I', unseen, round_at + 2, unseen_at + round_to)
+        body += unseen + convert_sunk(cells, bank, [], 0)[0]
+        held += struct.pack('>III', slots[HELD_SLOT], copy_at, unseen_at)
+    out = bytearray(struct.pack('>I', len(animations)))
+    out += b''.join(struct.pack('>I', a) for a in addresses)
+    out += sp[GOON_BEHAVIOUR:GOON_BEHAVIOUR + GOON_BEHAVIOUR_SIZE] + sp[GOON_STRIKE_WAITS:GOON_STRIKE_WAITS + 5]
+    out += bytes([sp[GOON_SETUP + 4], sp[GOON_SETUP + 5], 0]) + held
+    out += sp[GOON_JUMP_CHANCES:GOON_JUMP_CHANCES + 32] + sp[GOON_RANK_BASE:GOON_RANK_BASE + 1]
+    out += sp[GOON_RANK_PLAYERS:GOON_RANK_PLAYERS + 4] + b'\0'
+    assert len(out) == head
+    return bytes(out + body)
+
+
 def walk_set(p, start, turtle):
     """A turtle's animation set: its pointer tables' places, and each slot's frames in the order it plays them.
     Returns (pointers, slots, runs): pointers = places of 32-bit addresses inside the set that point inside it,
@@ -267,9 +444,12 @@ def main():
     bank = Bank()
     # a character's record: its set, the turtle's set's start and end, its portrait's sprite list and count
     # and its icon: the palette row and the code of a sprite of two cells across
-    # then its combos and its walking speeds, as the turtle game's code reads a turtle's
-    RECORD = 32
-    blob = bytearray(RECORD * len(CHARACTERS))
+    # then its combos and its walking speeds, as the turtle game's code reads a turtle's, and its small head, a
+    # sprite list and its count. After the records, the attract mode's profiles: how many, then a typed text and a
+    # still animation each
+    # and, after the profiles, the address of the goon's block
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4)
+    profiles = []
     report = []
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
         start = SET_STARTS[turtle]
@@ -380,6 +560,7 @@ def main():
         blob += bytes(step for combo in COMBOS for step in combo)
         struct.pack_into('>I', blob, RECORD * index + 28, DATA_BASE + len(blob))
         blob += struct.pack('>4H', *WALK_SPEEDS)
+        profiles.append((index, name, simpsons_kind))
         # the portrait: the big face of the character's portrait set (PORTRAIT_KIND + its kind), its point
         # at the middle of its bottom edge
         bank_p, table_p = Sp.anim_set(sp, PORTRAIT_KIND + simpsons_kind)
@@ -397,11 +578,43 @@ def main():
         strip = pens[top:top + 16, :32]
         icon[:strip.shape[0], :strip.shape[1]] = strip
         row = int(np.bincount(rows_used[pens != 0]).argmax()) if (pens != 0).any() else 0
+        # and the small head whole, for the title: a sprite list from the middle of its foot
+        head = convert_list(cells, bank, Sp.sprites(sp, bank_p, small['sl'], small['n']))
+        struct.pack_into('>II', blob, RECORD * index + 32, DATA_BASE + len(blob), len(head))
+        blob += b''.join(head)
         struct.pack_into('>I', blob, RECORD * index + 20, min(row, 8) << 16 | (CELL_BASE + bank.place(icon)))
         if len(blob) & 1:
             blob += b'\0'
         report.append(f"{name}: set {base:06X}, {len(runs)} animations, {len(lists)} sprite lists, "
                       f"cells so far {bank.next}")
+    # the profiles: the character's portrait as a still animation, and its pages of the Simpsons program's profile
+    # texts typed as the turtle game types a profile (the picture comes in on the left for the first and the last,
+    # with the text to its right, and on the right for the two between)
+    pages = profile_pages(simp_assets)
+    shown = [(name, struct.unpack_from('>II', blob, RECORD * index + 12), PROFILE_PAGES[simpsons_kind])
+             for index, name, simpsons_kind in profiles]
+    for name, set_kind, animation, frame, raised, its_pages in EXTRA_PROFILES:
+        # (a picture of its own: a frame of its animation set, as a sprite list from the middle of its foot)
+        bank_x, table_x = Sp.anim_set(sp, set_kind)
+        still = [f for f in Sp.frames(sp, bank_x, Sp.anim_table(sp, bank_x, table_x)[animation]) if not f['end']][frame]
+        entries = [e[:6] + struct.pack('>h', struct.unpack('>h', e[6:])[0] + raised)
+                   for e in convert_list(cells, bank, Sp.sprites(sp, bank_x, still['sl'], still['n']))]
+        if len(blob) & 1:
+            blob += b'\0'
+        shown.append((name, (DATA_BASE + len(blob), len(entries)), its_pages))
+        blob += b''.join(entries)
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS), len(shown))
+    for number, (name, (picture, count), its_pages) in enumerate(shown[:PROFILES_MAX]):
+        if len(blob) & 1:
+            blob += b'\0'
+        entry = RECORD * len(CHARACTERS) + 4 + 8 * number
+        struct.pack_into('>I', blob, entry + 4, DATA_BASE + len(blob))
+        blob += struct.pack('>BBIHh', 0, count - 1, picture, 0, -1)
+        lines = ['NAME    ' + name.upper()] + profile_lines([pages[n] for n in its_pages])
+        struct.pack_into('>I', blob, entry, DATA_BASE + len(blob))
+        blob += typed_text(lines, 26 if number & 3 in (0, 3) else 16)
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX, DATA_BASE + len(blob) + (len(blob) & 1))
+    blob += b'\0' * (len(blob) & 1) + goon_block(sp, cells, bank, DATA_BASE + len(blob) + (len(blob) & 1), p)
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
@@ -411,6 +624,11 @@ def main():
     for r, g, b in rows[0]:
         grey = int((0.30 * r + 0.59 * g + 0.11 * b) * 0.8) >> 3
         palette += struct.pack('>H', grey | grey << 5 | grey << 10)
+    # then a row a character of shades of one colour, for its portrait behind BEST 10 PLAYERS
+    for tint in BEST_PLAYERS_TINTS:
+        for r, g, b in rows[0]:
+            shade = (0.30 * r + 0.59 * g + 0.11 * b) / 255.0
+            palette += struct.pack('>H', int(tint[0] * shade) >> 3 | (int(tint[1] * shade) >> 3) << 5 | (int(tint[2] * shade) >> 3) << 10)
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
     os.makedirs(out, exist_ok=True)
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),

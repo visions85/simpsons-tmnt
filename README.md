@@ -34,6 +34,22 @@ what a character does (the jump itself, the throw, what happens when it is hit) 
 character's sprites: Lisa as Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have
 their own voices when they attack, are hurt, are defeated, are knocked flying and eat a pizza.
 
+The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
+pictures behind the best ten players, and their heads on the title screen.
+
+### The goon (a trial)
+
+`TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goon to the enemies: the Foot soldiers all stay, and
+every second plain (purple) one that comes in brings a goon in beside it. The goon is run by that game's own
+behaviour record for it (which move and which attack it picks, at which distance and how often), read from your
+ROM set. It walks at its target, lines up, keeps its distance, rushes, strikes, and grabs: a held player
+breaks free as from a Foot soldier (the buttons or the stick), which throws the goon off and costs it life; a blow
+from another player frees them as well. From further off it jumps at its target and strikes coming down, or runs
+a little instead: how often it jumps is by the other game's rank, of which only the difficulty's and the players'
+terms are counted here (so rarely with one player, mostly with four). Its other moves and its getting up again
+are not there yet. `TMNT_GOONS_LOG=1` writes what the goons do to the terminal; `TMNT_GOONS_ACTION=4` makes
+every attack the one named (in hex), for tests.
+
 ## What is here
 
 ```

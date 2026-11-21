@@ -97,7 +97,7 @@ def converted(name, slots_wanted, out, cap=8, W=110, H=120):
     blob = open(assets + 'data.bin', 'rb').read(); bank = np.frombuffer(open(assets + 'sprites.bin', 'rb').read(), dtype=np.uint8)
     index = [c[0] for c in CHARACTERS].index(name)
     _, kind, turtle = CHARACTERS[index]
-    copy, start, end = struct.unpack_from('>III', blob, 32 * index)      # (a record of data.bin's header is 32 bytes)
+    copy, start, end = struct.unpack_from('>III', blob, B.RECORD * index)
     t = Turtle(); p = t.p
     pa = np.array(G.palette_rows(SA), dtype=np.uint8)
     pointers, slots, runs, _ = B.walk_set(p, B.SET_STARTS[turtle], turtle)

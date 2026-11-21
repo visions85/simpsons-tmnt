@@ -1,0 +1,2 @@
+# MOD test: a coin while the title shows; the coin screen must not keep the title's heads
+7100 press coin1

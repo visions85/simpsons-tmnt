@@ -12,10 +12,10 @@ index 29895b3..0a2b96e 100644
  target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
  
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..7d7cc3d 100644
+index a0895c2..012c8b8 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,40 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,47 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -36,6 +36,7 @@ index a0895c2..7d7cc3d 100644
 +uint32_t mod_animation(uint32_t player, uint32_t animation);
 +uint32_t mod_portrait(unsigned character, unsigned *count);
 +uint32_t mod_icon(unsigned character, unsigned *row);
++uint32_t mod_head(unsigned character, unsigned *count);
 +uint32_t mod_combos(uint32_t player, uint32_t table);
 +uint32_t mod_walk_speeds(uint32_t player);
 +uint32_t mod_combo_choice(uint32_t player, uint32_t random);
@@ -44,6 +45,12 @@ index a0895c2..7d7cc3d 100644
 +uint32_t mod_air_gravity(uint32_t player, uint32_t move);
 +void mod_track_presses(uint32_t player, uint32_t pressed);
 +uint32_t mod_flurry_move(uint32_t player);
++uint32_t mod_profile_count(void);
++uint32_t mod_profile(uint32_t number, uint32_t what);
++uint32_t mod_profile_forced(uint32_t number);
++uint32_t mod_goon_block(void);
++int mod_goons_wanted(void);
++void mod_set_held_by_goon(uint32_t player, int held);
 +/* their voices (runtime/src/mod_sound.c): MOD_VOICES a character */
 +enum { MOD_VOICE_ATTACK, MOD_VOICE_HURT, MOD_VOICE_DEFEATED, MOD_VOICE_SCREAM, MOD_VOICE_STUNNED, MOD_VOICE_EATING,
 +	MOD_VOICES };
@@ -159,10 +166,10 @@ index 996f6f0..867b085 100644
  uint8_t game_speech[GAME_SPEECH_SIZE];
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..a9c6299
+index 0000000..0e86eaf
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,273 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -175,18 +182,37 @@ index 0000000..a9c6299
 + *    MOD_DATA starts with a record a character (RECORD bytes): the copy, the turtle's set's start and end in
 + *    the program, the character's portrait, a sprite list's address and its count, and its icon (the palette
 + *    row in the high word, the code of a sprite of two cells across in the low one), then its combos and its walking
-+ *    speeds, tables as the game's code reads a turtle's.
++ *    speeds, tables as the game's code reads a turtle's. After the four records, the attract mode's extra profiles:
++ *    how many, then a text as the game types one and a still animation, its picture, each.
 + */
 +#include "game/assets.h"
 +#include "game/data.h"
++#include "tmnt/machine.h"
 +
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
 +
-+#define RECORD 32u
++#define RECORD 40u
++#define PROFILES (MOD_DATA + 4u * RECORD)       /* after the four characters' records */
 +
 +uint8_t mod_player_character[4] = { 0, 1, 2, 3 };
++
++/* the goon holds the player (objects/mod_goon.c): the frame it last said so, plus one (0: it does not). It says
++   so every frame it holds, so a goon that goes without letting go holds for no longer */
++static uint64_t g_held_by_goon[4];
++
++void mod_set_held_by_goon(uint32_t player, int held)
++{
++	g_held_by_goon[player & 3u] = held ? tmnt_board.frame + 1u : 0u;
++}
++
++static int held_by_goon(uint32_t player)
++{
++	const uint64_t said = g_held_by_goon[player & 3u];
++
++	return said != 0u && tmnt_board.frame + 1u - said <= 2u;
++}
 +
 +static uint32_t read32(uint32_t address)
 +{
@@ -224,6 +250,17 @@ index 0000000..a9c6299
 +	const unsigned character = mod_player_character[player & 3u];
 +	uint32_t record, copy, start, end;
 +
++	/* a player the goon holds: for the turtle's animation held by a Foot soldier, who is drawn in it, a turtle shows
++	   it without him, and an extra character, whom the goon's own animation shows held, one with nothing to see
++	   (the goon's block has the three for each turtle, after its animations, its behaviour and 8 bytes more) */
++	if (held_by_goon(player) && mod_goon_block() != 0u)
++	{
++		const uint32_t held = mod_goon_block() + 4u + 4u * read32(mod_goon_block()) + 96u;
++
++		for (unsigned turtle = 0; turtle < 4u; turtle++)
++			if (read32(held + 12u * turtle) == animation)
++				return read32(held + 12u * turtle + (character < 4u ? 4u : 8u));
++	}
 +	if (character < 4u || !mod_characters_available())
 +		return animation;
 +	record = MOD_DATA + RECORD * (character - 4u);
@@ -339,6 +376,59 @@ index 0000000..a9c6299
 +		return 4u;
 +	}
 +	return 2u;
++}
++
++/* The attract mode's profiles: the game's six, then the extra characters'. How many there are; an extra one's
++   text or animation (what: 0 or 1) by the profile's number, from 6 */
++uint32_t mod_profile_count(void)
++{
++	return mod_characters_available() ? 6u + read32(PROFILES) : 6u;
++}
++
++uint32_t mod_profile(uint32_t number, uint32_t what)
++{
++	return read32(PROFILES + 4u + 8u * (number - 6u) + 4u * (what & 1u));
++}
++
++/* For tests: the profile the attract mode shows next, from the environment (TMNT_PROFILE=9); else the one it would */
++uint32_t mod_profile_forced(uint32_t number)
++{
++	const char *text = getenv("TMNT_PROFILE");
++	const uint32_t forced = text ? (uint32_t)strtoul(text, NULL, 10) : number;
++
++	return forced < mod_profile_count() ? forced : number;
++}
++
++/* An extra character's small head whole, for the title: its sprite list (from the middle of its foot) and how many
++   sprites it has; 0 for a turtle */
++uint32_t mod_head(unsigned character, unsigned *count)
++{
++	*count = 0;
++	if (character < 4u || character >= 8u || !mod_characters_available())
++		return 0u;
++	*count = read32(MOD_DATA + RECORD * (character - 4u) + 36u);
++	return read32(MOD_DATA + RECORD * (character - 4u) + 32u);
++}
++
++/* The goon's block (mod/tools/build_simpsons.py, goon_block): its animations and the other game's behaviour record;
++   0 when the assets have none */
++uint32_t mod_goon_block(void)
++{
++	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u) : 0u;
++}
++
++/* Whether plain Foot soldiers come as goons: asked for in the environment (TMNT_GOONS=1), for now */
++int mod_goons_wanted(void)
++{
++	static int wanted = -1;
++
++	if (wanted < 0)
++	{
++		const char *text = getenv("TMNT_GOONS");
++
++		wanted = text && *text && *text != '0';
++	}
++	return wanted;
 +}
 +
 +/* The characters the players start with, from the environment (TMNT_CHARACTERS=4,5,6,7): for tests */
@@ -643,7 +733,7 @@ index 7f83bcc..4744a9d 100644
  		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
  		{
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index ae4773a..047dc6b 100644
+index ae4773a..8510c1a 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -663,7 +753,22 @@ index ae4773a..047dc6b 100644
  						io_write16(sprite_place + 6u, left);
  						io_write8(sprite_place + 7u, (uint8_t)left);
  						io_write16(sprite_place + 4u, bottom);
-@@ -2171,6 +2172,9 @@ void update_object_screen_place(uint32_t object)
+@@ -921,8 +922,12 @@ void run_objects(void)
+ 	{
+ 		if (OBJECT(object)->flags != 0u)
+ 		{
+-			routine_offset = (uint16_t)((uint32_t)OBJECT(object)->routine << 2);
+-			routine_entry = ROUTINE_ENTRY(object_routine_tables[OBJECT(object)->kind & 0x7Fu] + (routine_offset / 4u) * 0x4u);
++			routine_entry = 0u;
++			if (!mod_goon_run(object))    /* MOD: an enemy of a kind of the mod's own; else the game's */
++			{
++				routine_offset = (uint16_t)((uint32_t)OBJECT(object)->routine << 2);
++				routine_entry = ROUTINE_ENTRY(object_routine_tables[OBJECT(object)->kind & 0x7Fu] + (routine_offset / 4u) * 0x4u);
++			}
+ 			switch (routine_entry)
+ 			{
+ 			case krang_appear_ADDRESS:
+@@ -2171,6 +2176,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -674,10 +779,10 @@ index ae4773a..047dc6b 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..1869e21 100644
+index 886f6e7..f4ab409 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,12 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,16 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -687,9 +792,860 @@ index 886f6e7..1869e21 100644
 +void mod_draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players);
 +void mod_pictures_hidden(void);
 +void mod_pizza_taken(uint32_t pizza);
++void mod_best_players_portraits(void);
++void mod_best_players_slide(void);
++void mod_title_heads(void);
++uint32_t mod_goon_run(uint32_t object);    /* MOD: objects/mod_goon.c */
  uint32_t reset_player_1(void);
  uint32_t reset_player_2(void);
  uint32_t reset_player_3(void);
+diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
+new file mode 100644
+index 0000000..cea5144
+--- /dev/null
++++ b/src/objects/mod_goon.c
+@@ -0,0 +1,841 @@
++/**
++ *    Name:        objects/mod_goon.c
++ *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
++ *
++ *    The goon thinks as the other game's plain goon does (simpsons-decomp's src/enemies: goon.c, enemy_states.c,
++ *    enemy_moves.c, goon_actions.c), from that program's own behaviour record, which the converter copies into
++ *    the goon's block (mod/tools/build_simpsons.py, goon_block): it goes after the nearest player, looking again
++ *    every 16 frames; with the player in one of the record's four ranges (a depth, from and to across, a chance)
++ *    it may start one of the range's four attacks, by their chances; otherwise it runs one of the four moves of
++ *    the record's entry it is on, by theirs. Its animations are its own, as the turtle game plays one, and its
++ *    strikes' attack boxes are on their frames, so the turtle game's own check of the attacks lands them and
++ *    takes the hits it is dealt (check_attacks: a hit sets routine 4, as the other game's hit reaction is state 4).
++ *
++ *    What is here of it: the walk at its target (move 0), the line up with it (1), keeping its distance (2, and
++ *    5 for now), the rush (7); the strikes after a wait (attacks 00, 01) and at once (02, 03), the grab (0F),
++ *    the stand off (18), the dash and strike (17), the jump at its target or a short run (04);
++ *    flinching, and falling and going when its life runs out.
++ */
++#include "game.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define GOON_KIND 0x7Eu         /* a kind none of the game's tables has: run_objects hands it here */
++
++/* its routines, numbered as the engine expects an enemy's (4: it was hit) */
++enum { ENTER = 0, THINK = 2, ATTACK = 3, HIT = 4, REACT = 5 };
++
++/* the animations of its set */
++enum
++{
++	A_STAND = 0x00, A_WALK_DOWN = 0x01, A_WALK = 0x02, A_WALK_UP = 0x03, A_WAIT = 0x06, A_LIE = 0x08,
++	A_FLINCH = 0x09, A_FALL = 0x0E, A_RUN = 0x10, A_STRIKE_BACK_NOW = 0x23, A_STRIKE = 0x24, A_STRIKE_NOW = 0x25,
++	A_STRIKE_BACK = 0x32, A_DASH_STRIKE = 0x38,
++	A_CROUCH = 0x26, A_LEAP = 0x27, A_LAND = 0x28,          /* its jump attack: about to jump, in the air, landing */
++	A_HOLD = 0x40           /* holding a player: two a character (holding, squeezing), Marge's, Homer's, Bart's, Lisa's */
++};
++
++#define NO_MOVE 0xFFu
++
++typedef struct
++{
++	uint8_t target;         /* the player it is after (4: none) */
++	uint8_t retarget;       /* frames until it looks for the nearest again */
++	uint8_t entry;          /* the entry of its behaviour's five it takes its moves from */
++	uint8_t move, step;     /* the move it is on (NO_MOVE: none) and its step */
++	uint8_t action;         /* the attack it is on */
++	uint8_t timer;
++	uint8_t animation;      /* the animation it shows */
++	uint16_t lying;         /* frames it has lain defeated */
++	uint8_t holding;        /* the player it holds, plus one (0: none) */
++	uint8_t squeeze;        /* frames until it squeezes again */
++	uint8_t thrown;         /* the player it held threw it off: it is hurt going back */
++} goon;
++
++static goon g_goons[64];
++
++static goon *goon_of(uint32_t object)
++{
++	return &g_goons[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u];
++}
++
++/* ---- the goon's block ---- */
++
++static uint32_t animation_address(unsigned number)
++{
++	const uint32_t block = mod_goon_block();
++
++	return number < DATA32(block) ? DATA32(block + 4u + 4u * number) : DATA32(block + 4u);
++}
++
++static uint32_t behaviour(void)        /* 88 bytes: 5 entries of 8, 4 ranges of 12; then 5 waits, its life, its points */
++{
++	const uint32_t block = mod_goon_block();
++
++	return block + 4u + 4u * DATA32(block);
++}
++
++/* ---- small things ---- */
++
++static void play(uint32_t object, goon *g, unsigned number)
++{
++	if (g->animation == number)
++		return;
++	g->animation = (uint8_t)number;
++	set_animation(0u, object, animation_address(number));
++}
++
++static void replay(uint32_t object, goon *g, unsigned number)
++{
++	g->animation = 0xFFu;
++	play(object, g, number);
++}
++
++static unsigned roll(uint32_t object)
++{
++	return (unsigned)random_below(0x100u, object) & 0xFFu;
++}
++
++static unsigned players(void)
++{
++	unsigned count = 0;
++
++	for (unsigned player = 0; player < 4u; player++)
++		count += (players_in_play >> player) & 1u;
++	return count ? count : 1u;
++}
++
++/* the enemies' walking speed, as the other game has it in play: a pixel a frame, a little more with more players */
++static int walk_speed(void)
++{
++	return 0xF8 + 6 * (int)(players() - 1u);
++}
++
++static bool in_play(unsigned player)
++{
++	return player < 4u && (players_in_play & (1u << player)) != 0u && OBJECT(OBJECT_ADDRESS(player))->flags != 0u;
++}
++
++static int across(uint32_t object, uint32_t other)
++{
++	return (int)(OBJECT(other)->x >> 8) - (int)(OBJECT(object)->x >> 8);
++}
++
++static int in_depth(uint32_t object, uint32_t other)
++{
++	return (int)(OBJECT(other)->y >> 8) - (int)(OBJECT(object)->y >> 8);
++}
++
++static unsigned nearest_player(uint32_t object)
++{
++	unsigned nearest = 4u;
++	int least = 0;
++
++	for (unsigned player = 0; player < 4u; player++)
++	{
++		int distance;
++
++		if (!in_play(player))
++			continue;
++		distance = abs(across(object, OBJECT_ADDRESS(player))) + abs(in_depth(object, OBJECT_ADDRESS(player)));
++		if (nearest == 4u || distance < least)
++		{
++			nearest = player;
++			least = distance;
++		}
++	}
++	return nearest;
++}
++
++static void face(uint32_t object, int toward_x)
++{
++	if (toward_x < 0)
++		OBJECT(object)->flags |= 0x40u;
++	else if (toward_x > 0)
++		OBJECT(object)->flags &= (uint8_t)~0x40u;
++}
++
++static void stand_still(uint32_t object)
++{
++	OBJECT(object)->x_speed = 0;
++	OBJECT(object)->y_speed = 0;
++}
++
++/* speeds at (dx, dy) of 'speed' in all, and the walk animation for the way it goes */
++static void aim(uint32_t object, goon *g, int dx, int dy, int speed, unsigned run)
++{
++	const int ax = abs(dx), ay = abs(dy);
++	const int length = (ax > ay ? ax + ay / 2 : ay + ax / 2);
++
++	if (!length)
++	{
++		stand_still(object);
++		return;
++	}
++	OBJECT(object)->x_speed = (int16_t)(dx * speed / length);
++	OBJECT(object)->y_speed = (int16_t)(dy * speed / length);
++	face(object, dx);
++	play(object, g, run ? run : ay > 2 * ax ? (dy > 0 ? A_WALK_DOWN : A_WALK_UP) : A_WALK);
++}
++
++static bool on_screen(uint32_t object)
++{
++	return OBJECT(object)->screen_x >= 0x68u && OBJECT(object)->screen_x < 0x198u;
++}
++
++/* ---- thinking ---- */
++
++static void start_attack(uint32_t object, goon *g, unsigned action)
++{
++	/* for tests: TMNT_GOONS_ACTION names (in hex) the one attack it makes, whichever its behaviour picks */
++	if (getenv("TMNT_GOONS_ACTION"))
++		action = (unsigned)strtoul(getenv("TMNT_GOONS_ACTION"), NULL, 16);
++	g->action = (uint8_t)action;
++	g->step = 0u;
++	g->move = NO_MOVE;
++	stand_still(object);
++	OBJECT(object)->routine = ATTACK;
++}
++
++/* one of four by their chances, as the other game takes one: from the last, the roll less each chance passed */
++static unsigned choose(uint32_t object, uint32_t choices, uint32_t chances)
++{
++	unsigned left = roll(object);
++
++	for (int choice = 3; choice > 0; choice--)
++	{
++		const unsigned chance = DATA8(chances + (unsigned)choice);
++
++		if (left < chance)
++			return DATA8(choices + (unsigned)choice);
++		left -= chance;
++	}
++	return DATA8(choices);
++}
++
++static void think(uint32_t object, goon *g)
++{
++	uint32_t target, entry;
++	int dx, dy, ax, ay;
++
++	if (g->retarget == 0u || --g->retarget == 0u || !in_play(g->target))
++	{
++		g->retarget = 16u;
++		g->target = (uint8_t)nearest_player(object);
++	}
++	if (g->target > 3u)
++	{
++		stand_still(object);
++		play(object, g, A_STAND);
++		return;
++	}
++	target = OBJECT_ADDRESS(g->target);
++	dx = across(object, target);
++	dy = in_depth(object, target);
++	ax = abs(dx);
++	ay = abs(dy);
++
++	/* an attack: on the screen, both on their floors, the player in one of its ranges, by the range's chance */
++	if (on_screen(object) && OBJECT(target)->height_whole == OBJECT(target)->floor_height && OBJECT(target)->routine != 4u)
++		for (unsigned number = 0; number < 4u; number++)
++		{
++			const uint32_t range = behaviour() + 40u + 12u * number;
++
++			if ((unsigned)ay > DATA8(range) || (unsigned)ax < DATA8(range + 1u) || (unsigned)ax > DATA8(range + 2u))
++				continue;
++			if (roll(object) < DATA8(range + 3u))
++			{
++				face(object, dx);
++				start_attack(object, g, choose(object, range + 4u, range + 8u));
++				return;
++			}
++			break;
++		}
++
++	/* else its move: a new one from its entry when it has none */
++	if (g->move == NO_MOVE)
++	{
++		entry = behaviour() + 8u * (g->entry < 5u ? g->entry : 0u);
++		g->move = (uint8_t)choose(object, entry, entry + 4u);
++		g->step = 0u;
++		/* (the walk at its target starts after a delay the enemies take in turn: here by the object's place) */
++		g->timer = (uint8_t)(1u + 8u * (((object - OBJECT_ADDRESS(0)) / 0x50u) & 3u));
++	}
++	switch (g->move)
++	{
++	default:
++	case 0:         /* straight at its target, aiming again every 8 frames, until within 32 of it both ways */
++	case 7:         /* the rush: the same, twice as fast */
++		if (ax < 0x20 && ay < 0x20)
++		{
++			stand_still(object);
++			g->move = NO_MOVE;
++			g->entry = 1u;      /* (next it lines up) */
++			break;
++		}
++		if (--g->timer == 0u)
++		{
++			/* (each on a line of its own in depth, so that those that come in together do not walk as one) */
++			const int line = ax > 0x30 ? 12 * ((int)(((object - OBJECT_ADDRESS(0)) / 0x50u) % 3u) - 1) : 0;
++
++			g->timer = 8u;
++			aim(object, g, dx, dy + line, g->move == 7u ? 2 * walk_speed() : walk_speed(), g->move == 7u ? A_RUN : 0u);
++		}
++		break;
++	case 1:         /* level with its target in depth, then toward it across until 16 short */
++		if (ay > 2)
++			aim(object, g, 0, dy, walk_speed(), 0u);
++		else if (ax > 0x10)
++			aim(object, g, dx, 0, walk_speed(), 0u);
++		else
++		{
++			stand_still(object);
++			face(object, dx);
++			play(object, g, A_STAND);
++			g->move = NO_MOVE;
++			g->entry = 0u;
++		}
++		break;
++	case 2:         /* its distance kept: away within 80 across and 32 in depth, closer beyond 112 and 64 */
++	case 5:
++		if (g->step == 0u)
++		{
++			g->step = 1u;
++			g->timer = 64u;
++		}
++		if (ax < 80 && ay < 32)
++			aim(object, g, -dx ? -dx : 1, -dy, walk_speed(), 0u);
++		else if (ax > 112 || ay > 64)
++			aim(object, g, dx, dy, walk_speed(), 0u);
++		else
++		{
++			stand_still(object);
++			face(object, dx);
++			play(object, g, A_STAND);
++		}
++		face(object, dx);
++		if (--g->timer == 0u)
++		{
++			g->move = NO_MOVE;
++			g->entry = 0u;
++		}
++		break;
++	}
++	move_object_blocked(object);
++}
++
++/* ---- the jump ---- */
++
++/* The other game's rank as far as it can be told here: the difficulty's term and the players' (of the scene's and
++   the time's there are none), at most 1F */
++static unsigned rank(void)
++{
++	const unsigned sum = DATA8(behaviour() + 176u) + DATA8(behaviour() + 177u + (players() - 1u));
++
++	return sum < 0x1Fu ? sum : 0x1Fu;
++}
++
++static bool in_air(uint32_t object)
++{
++	return (int16_t)OBJECT(object)->height > (int16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++}
++
++/* a frame in the air under a gravity; true when it is on its floor (again) */
++static bool fall(uint32_t object, int gravity)
++{
++	move_object_with_height_blocked(object);
++	OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - gravity);
++	if (in_air(object))
++		return false;
++	OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++	OBJECT(object)->height_speed = 0;
++	return true;
++}
++
++/* ---- the grab ---- */
++
++/* The hold is the turtle game's own (a turtle held by a Foot soldier, turtle_held: its prompt, a bar lost every
++   128 frames, eight presses to break free, when it throws its holder off: OBJECT(holder)->state 3). The goon is
++   drawn holding an extra character by its own animation of holding that one, in the player's place, the player
++   showing nothing; behind a turtle it stands, and the turtle shows its held animation without the Foot soldier
++   in it (mod_animation, by mod_set_held_by_goon). */
++
++/* the other game's character (Marge, Homer, Bart, Lisa: 0-3) of a player's extra character; under 0 for a turtle */
++static int held_character(unsigned player)
++{
++	static const int8_t k_theirs[4] = { 3, 2, 0, 1 };      /* (the extra characters are Lisa, Bart, Marge, Homer) */
++
++	return mod_player_character[player & 3u] >= 4u ? k_theirs[mod_player_character[player & 3u] & 3u] : -1;
++}
++
++static void let_go(goon *g)
++{
++	if (g->holding)
++		mod_set_held_by_goon(g->holding - 1u, 0);
++	g->holding = 0u;
++}
++
++static void grab(uint32_t object, goon *g, uint32_t turtle)
++{
++	const unsigned player = g->target & 3u;
++
++	/* (what the game's check of the attacks does when a blow lands, the blow a hold: hit 0E) */
++	mod_set_held_by_goon(player, 1);
++	OBJECT(turtle)->flags &= (uint8_t)~2u;
++	OBJECT(turtle)->hit_routine = (uint16_t)(((uint32_t)OBJECT(turtle)->routine << 8) | OBJECT(turtle)->state);
++	OBJECT(turtle)->routine = 4u;
++	OBJECT(turtle)->state = 0u;
++	OBJECT(turtle)->turtle.hit_by = object;
++	OBJECT(turtle)->hit = (uint8_t)(0x0Eu | ((OBJECT(object)->flags & 0x40u) ? 0x80u : 0u));
++	OBJECT(object)->state = 0u;
++	OBJECT(object)->attack = 0u;
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	stand_still(object);
++	g->holding = (uint8_t)(player + 1u);
++	g->squeeze = 60u;
++	/* its place: the player's when it is drawn holding it; else just behind */
++	OBJECT(object)->y = OBJECT(turtle)->y;
++	if (held_character(player) >= 0)
++	{
++		OBJECT(object)->x = OBJECT(turtle)->x;
++		replay(object, g, A_HOLD + 2u * (unsigned)held_character(player));
++	}
++	else
++	{
++		OBJECT(object)->x = OBJECT(turtle)->x + (uint32_t)(((OBJECT(object)->flags & 0x40u) ? 12 : -12) * 256);
++		replay(object, g, A_WAIT);
++	}
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu takes hold of player %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, player);
++}
++
++/* holding: until the player breaks free (it throws the goon off: state 3), is beaten or is held no more; on its
++   turn it squeezes. False when it holds no more */
++static bool hold(uint32_t object, goon *g)
++{
++	const unsigned player = g->holding - 1u;
++	const uint32_t turtle = OBJECT_ADDRESS(player);
++	const int theirs = held_character(player);
++	const bool thrown_off = OBJECT(object)->state == 3u && OBJECT(turtle)->routine != 4u;
++
++	if (OBJECT(object)->state == 3u || OBJECT(turtle)->routine != 4u || OBJECT(turtle)->turtle.hit_by != object
++		|| OBJECT(turtle)->turtle.reaction_step != 0u
++		|| (OBJECT(turtle)->state != 0u && OBJECT(turtle)->turtle.hit_reaction != 0x0Eu))
++	{
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu lets go of player %u%s (its routine %u state %u reaction %02x step %u bars %u; state %u)\n",
++				(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, player,
++				thrown_off ? ", thrown off" : "", OBJECT(turtle)->routine, OBJECT(turtle)->state, OBJECT(turtle)->turtle.hit_reaction,
++				OBJECT(turtle)->turtle.reaction_step, OBJECT(turtle)->health_bars, OBJECT(object)->state);
++		let_go(g);
++		OBJECT(object)->state = 0u;
++		/* (out of the player's place, where it was drawn holding it: no range of its attacks is that near) */
++		if (OBJECT(object)->x == OBJECT(turtle)->x)
++			OBJECT(object)->x += (uint32_t)(((OBJECT(object)->flags & 0x40u) ? 12 : -12) * 256);
++		if (thrown_off)         /* the player broke free: a blow's worth of its life, and it is hurt */
++		{
++			if (OBJECT(object)->health != 0u)
++				OBJECT(object)->health--;
++			OBJECT(object)->attacker = (uint16_t)turtle;
++			OBJECT(object)->flags &= (uint8_t)~2u;
++			OBJECT(object)->routine = HIT;
++			g->thrown = 1u;
++			return true;        /* (hit, the next frame) */
++		}
++		return false;
++	}
++	mod_set_held_by_goon(player, 1);
++	if (theirs >= 0)
++	{
++		if (g->animation == A_HOLD + 2u * (unsigned)theirs + 1u)
++		{
++			if (OBJECT(object)->frame_time == 0u)       /* the squeeze's end: back to holding */
++				replay(object, g, A_HOLD + 2u * (unsigned)theirs);
++		}
++		else if (--g->squeeze == 0u)
++		{
++			g->squeeze = 60u;
++			replay(object, g, A_HOLD + 2u * (unsigned)theirs + 1u);
++		}
++	}
++	return true;
++}
++
++/* ---- attacking ---- */
++
++static void strike(uint32_t object, goon *g, unsigned number)
++{
++	OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;      /* (the side it strikes from) */
++	OBJECT(object)->flags &= (uint8_t)~8u;
++	OBJECT(object)->flags |= 4u;
++	replay(object, g, number);
++}
++
++static void attack_over(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	stand_still(object);
++	g->move = NO_MOVE;
++	g->entry = 0u;
++	OBJECT(object)->routine = THINK;
++}
++
++static void attack(uint32_t object, goon *g)
++{
++	const uint32_t target = OBJECT_ADDRESS(g->target < 4u ? g->target : 0u);
++	const int dx = across(object, target), dy = in_depth(object, target);
++
++	switch (g->action)
++	{
++	case 0x00:      /* waits facing its target (by the players), then strikes */
++	case 0x01:      /* ... the other way */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			play(object, g, A_WAIT);
++			g->timer = OBJECT(target)->height_whole == OBJECT(target)->floor_height
++				? (uint8_t)DATA8(behaviour() + 88u + (players() - 1u)) : 1u;
++			g->step = 1u;
++		}
++		else if (g->step == 1u)
++		{
++			if (g->timer == 0u || --g->timer == 0u)
++			{
++				face(object, dx);
++				strike(object, g, g->action == 0x00u ? A_STRIKE : A_STRIKE_BACK);
++				g->step = 2u;
++			}
++		}
++		else if (OBJECT(object)->frame_time == 0u)
++			attack_over(object, g);
++		break;
++	case 0x0F:      /* the grab: walks at its target for up to 40 frames; touching it, both on their floors, takes hold */
++		if (g->step == 0u)
++		{
++			if (g->target > 3u || OBJECT(target)->routine == 4u)    /* (down or held already: gives up) */
++			{
++				attack_over(object, g);
++				break;
++			}
++			g->timer = 40u;
++			g->step = 1u;
++		}
++		if (g->step == 1u)
++		{
++			if (abs(dx) < 16 && abs(dy) < 6 && OBJECT(target)->height_whole == OBJECT(target)->floor_height
++				&& OBJECT(target)->routine != 4u && (OBJECT(target)->flags & 2u) != 0u)
++			{
++				face(object, dx);
++				grab(object, g, target);
++				g->step = 2u;
++				break;
++			}
++			aim(object, g, dx, dy, walk_speed(), 0u);
++			move_object_blocked(object);
++			if (--g->timer == 0u)
++				attack_over(object, g);
++		}
++		else if (!hold(object, g))
++			attack_over(object, g);
++		break;
++	default:
++	case 0x02:      /* strikes at once */
++	case 0x03:      /* ... the other way */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			strike(object, g, g->action == 0x03u ? A_STRIKE_BACK_NOW : A_STRIKE_NOW);
++			g->step = 1u;
++		}
++		else if (OBJECT(object)->frame_time == 0u)
++			attack_over(object, g);
++		break;
++	case 0x18:      /* stands off facing its target for 40 frames (with fewer than 3 players) */
++		if (g->step == 0u)
++		{
++			g->timer = players() >= 3u ? 1u : 40u;
++			g->step = 1u;
++			play(object, g, A_STAND);
++		}
++		face(object, dx);
++		if (--g->timer == 0u)
++			attack_over(object, g);
++		break;
++	case 0x04:      /* by the rank's chance jumps at its target and comes down striking; else runs a little the way it faces */
++		switch (g->step)
++		{
++		case 0:
++			face(object, dx);
++			if (roll(object) <= DATA8(behaviour() + 144u + rank()))
++			{
++				stand_still(object);
++				replay(object, g, A_CROUCH);
++				g->step = 1u;
++			}
++			else
++			{
++				stand_still(object);
++				OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x180 : 0x180;
++				play(object, g, A_RUN);
++				g->timer = 16u;
++				g->step = 4u;
++			}
++			break;
++		case 1:         /* crouched: at its end leaps forward */
++			if (OBJECT(object)->frame_time != 0u)
++				break;
++			strike(object, g, A_LEAP);      /* (its strike's box is on the frames from where it strikes) */
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x200 : 0x200;
++			OBJECT(object)->height_speed = 0x400;
++			g->step = 2u;
++			if (getenv("TMNT_GOONS_LOG"))
++				fprintf(stderr, "goon %u frame %llu jumps at player %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++					(unsigned long long)tmnt_board.frame, g->target);
++			break;
++		case 2:         /* in the air (gravity 40); coming down near its floor it lands, its strike over */
++			if (OBJECT(object)->height_speed < 0
++				&& (int16_t)OBJECT(object)->height - (int16_t)((uint16_t)OBJECT(object)->floor_height << 8) < 0x400)
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				replay(object, g, A_LAND);
++				g->step = 3u;
++			}
++			if (fall(object, 0x40))
++			{
++				play(object, g, A_LAND);
++				attack_over(object, g);
++			}
++			break;
++		case 3:         /* the rest of the way down (gravity 10) */
++			if (fall(object, 0x10))
++				attack_over(object, g);
++			break;
++		default:        /* its short run */
++			move_object_blocked(object);
++			if (--g->timer == 0u)
++				attack_over(object, g);
++			break;
++		}
++		break;
++	case 0x17:      /* runs at its target for up to 40 frames, and within 20 across, in line, strikes */
++		if (g->step == 0u)
++		{
++			g->timer = 40u;
++			g->step = 1u;
++		}
++		if (g->step == 1u)
++		{
++			aim(object, g, dx, dy, 2 * walk_speed(), A_RUN);
++			move_object_blocked(object);
++			if (abs(dx) < 20 && abs(dy) < 8)
++			{
++				stand_still(object);
++				strike(object, g, A_DASH_STRIKE);
++				g->step = 2u;
++			}
++			else if (--g->timer == 0u)
++				attack_over(object, g);
++		}
++		else if (OBJECT(object)->frame_time == 0u)
++			attack_over(object, g);
++		break;
++	}
++}
++
++/* ---- hit ---- */
++
++/* the engine set it here: flinches while it has life, else falls back from the blow, lies and goes */
++static void hit(uint32_t object, goon *g)
++{
++	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++	uint8_t sound = 0xA8u;
++
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	queue_sound(sound);
++	stand_still(object);
++	g->move = NO_MOVE;
++	if (g->holding)         /* a blow frees the player it holds (as the game frees one a Foot soldier holds) */
++	{
++		OBJECT(OBJECT_ADDRESS(g->holding - 1u))->turtle.escape_presses = 0x10u;
++		let_go(g);
++	}
++	if (attacker >= OBJECT_ADDRESS(0) && attacker < OBJECT_ADDRESS(4))
++		face(object, across(object, attacker));
++	if (OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u)
++	{
++		OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? 0x180 : -0x180;     /* (back from the blow) */
++		replay(object, g, A_FALL);
++		g->step = 1u;
++	}
++	else
++	{
++		replay(object, g, A_FLINCH);
++		g->step = 0u;
++		if (g->thrown)
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? 0x100 : -0x100;
++	}
++	g->thrown = 0u;
++	if (getenv("TMNT_GOONS_LOG") && in_air(object))
++		fprintf(stderr, "goon %u frame %llu hit in the air at %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, OBJECT(object)->height_whole);
++	g->lying = 0u;
++	OBJECT(object)->routine = REACT;
++}
++
++static void react(uint32_t object, goon *g)
++{
++	if (g->step == 0u)              /* flinching (thrown off, going back): to its end, then it can be hit again and thinks */
++	{
++		if (in_air(object))         /* (hit in its jump: it comes down first) */
++		{
++			fall(object, 0x40);
++			return;
++		}
++		move_object_blocked(object);
++		if (OBJECT(object)->frame_time == 0u)
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		return;
++	}
++	if (g->step == 1u)              /* falling back */
++	{
++		if (in_air(object))
++			fall(object, 0x40);
++		else
++			move_object_blocked(object);
++		if (OBJECT(object)->frame_time == 0u && !in_air(object))
++		{
++			stand_still(object);
++			replay(object, g, A_LIE);
++			g->step = 2u;
++		}
++		return;
++	}
++	/* lying: a while, blinking at the end, then gone */
++	g->lying++;
++	if (g->lying > 40u)
++		OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x80u) | ((g->lying & 2u) ? 0x80u : 0u));
++	if (g->lying > 70u)
++		remove_object(object);
++}
++
++/* ---- the goon ---- */
++
++static void enter(uint32_t object, goon *g)
++{
++	const unsigned life = DATA8(behaviour() + 93u);
++
++	let_go(g);
++	memset(g, 0, sizeof(*g));
++	g->target = 4u;
++	g->move = NO_MOVE;
++	g->animation = 0xFFu;
++	OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x83u);
++	OBJECT(object)->contacts = 0u;
++	OBJECT(object)->depth = 4u;
++	OBJECT(object)->health_bars = 0u;
++	OBJECT(object)->health = (uint8_t)(life / 2u ? life / 2u : 1u);    /* (a turtle's blow takes 2: its 8 are 2 blows, as there) */
++	OBJECT(object)->damage = 0x201u;                                    /* (a Foot soldier's blow's) */
++	OBJECT(object)->attack = 0u;
++	OBJECT(object)->hit = 0u;
++	OBJECT(object)->hit_sound = 0u;
++	OBJECT(object)->throw = 0u;
++	OBJECT(object)->shadow = common_shadow_ADDRESS;
++	OBJECT(object)->colour = 0xFFu;
++	OBJECT(object)->floor_height = OBJECT(object)->height_whole;
++	stand_still(object);
++	play(object, g, A_STAND);
++	OBJECT(object)->routine = THINK;
++}
++
++/* Where the goons come from: the game's plain Foot soldiers stay as they are, and with the goons asked for
++   (mod_goons_wanted) every second one that comes in brings a goon in beside it, in a free object of its group:
++   the soldier as its spawn made it (its place, its height, its parameter), a little further from the players.
++   A soldier is new on its first frame: routine 0, state 0, the flags its spawn gave it. */
++static void come_beside(uint32_t object)
++{
++	static uint8_t met[64];         /* the object's soldier has been seen new */
++	static unsigned soldiers;
++	const unsigned number = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
++	uint32_t beside = 0, free = 0;
++
++	if (OBJECT(object)->routine != 0u || OBJECT(object)->state != 0u || OBJECT(object)->flags != 1u)
++	{
++		met[number] = 0u;
++		return;
++	}
++	if (met[number] || !mod_goons_wanted())
++		return;
++	met[number] = 1u;
++	if ((soldiers++ & 1u) != 0u)
++		return;
++	for (unsigned group = 0; group < 4u; group++)
++		if (object >= object_groups[group] && object < object_groups[group] + ((uint32_t)object_group_counts[group] + 1u) * 0x50u)
++		{
++			take_free_object_in_group((uint16_t)group, &beside, &free);
++			break;
++		}
++	if (!free)
++		return;
++	memcpy(OBJECT(beside), OBJECT(object), 0x50u);
++	OBJECT(beside)->kind = GOON_KIND;
++	OBJECT(beside)->routine = ENTER;
++	if (nearest_player(object) < 4u)
++		OBJECT(beside)->x += (uint32_t)((across(object, OBJECT_ADDRESS(nearest_player(object))) < 0 ? 24 : -24) * 256);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu comes in beside soldier %u\n", (unsigned)((beside - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, number);
++}
++
++/* an object of the goon's kind run for a frame; 0 when the object is none */
++uint32_t mod_goon_run(uint32_t object)
++{
++	goon *g = goon_of(object);
++
++	if (mod_goon_block() == 0u)
++		return 0u;
++	if ((OBJECT(object)->kind & 0x7Fu) == 0u)
++		come_beside(object);
++	if ((OBJECT(object)->kind & 0x7Fu) != GOON_KIND)
++		return 0u;
++	if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->routine == ENTER || (tmnt_board.frame % (getenv("TMNT_GOONS_LOG")[0] == '2' ? 10u : 120u)) == 0u))
++		fprintf(stderr, "goon %u frame %llu routine %u x %d y %d h %u screen %d,%d flags %02x anim %02x health %u target %u move %u (its routine %u state %u x %d y %d flags %02x)\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, OBJECT(object)->routine,
++			(int)(OBJECT(object)->x >> 8), (int)(OBJECT(object)->y >> 8), OBJECT(object)->height_whole,
++			(int)OBJECT(object)->screen_x, (int)OBJECT(object)->screen_y, OBJECT(object)->flags, g->animation,
++			OBJECT(object)->health, g->target, g->move, OBJECT(OBJECT_ADDRESS(g->target & 3u))->routine,
++			OBJECT(OBJECT_ADDRESS(g->target & 3u))->state, (int)(OBJECT(OBJECT_ADDRESS(g->target & 3u))->x >> 8),
++			(int)(OBJECT(OBJECT_ADDRESS(g->target & 3u))->y >> 8), OBJECT(OBJECT_ADDRESS(g->target & 3u))->flags);
++	if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u && OBJECT(object)->routine == ATTACK)
++		fprintf(stderr, "goon %u frame %llu its blow landed: player %u bars %u health %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, g->target, OBJECT(OBJECT_ADDRESS(g->target & 3u))->health_bars,
++			OBJECT(OBJECT_ADDRESS(g->target & 3u))->health);
++	switch (OBJECT(object)->routine)
++	{
++	case ENTER:
++		enter(object, g);
++		break;
++	case THINK:
++		think(object, g);
++		break;
++	case ATTACK:
++		attack(object, g);
++		break;
++	case HIT:
++		hit(object, g);
++		break;
++	case REACT:
++		react(object, g);
++		break;
++	default:
++		OBJECT(object)->routine = THINK;
++		break;
++	}
++	return 1u;
++}
 diff --git a/src/objects/scenery.c b/src/objects/scenery.c
 index 5336a5e..35223c2 100644
 --- a/src/objects/scenery.c
@@ -1116,10 +2072,55 @@ index 949180d..04e1f18 100644
  		if (OBJECT(object)->health_bars == 0u)
  			reaction_variant = 4u;
 diff --git a/src/scenes/attract.c b/src/scenes/attract.c
-index 46a3d46..35dd531 100644
+index 46a3d46..247a3c9 100644
 --- a/src/scenes/attract.c
 +++ b/src/scenes/attract.c
-@@ -886,7 +886,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+@@ -156,6 +156,8 @@ void title_logo(void)
+ 	}
+ 	build_draw_list();
+ 	draw_sprites(ignored);
++	if (scene_step >= 2u)
++		mod_title_heads();    /* MOD: the extra characters' heads in the title's corners, once the logo comes in */
+ }
+ 
+ /* the logo's pieces placed */
+@@ -410,10 +412,12 @@ void profile_start_text(void)
+ 
+ 	if (jobs_pending == 0u && palettes_busy == 0u)
+ 	{
++		profile_character = (uint8_t)mod_profile_forced(profile_character);    /* MOD: for tests */
+ 		profile_number = profile_character;
+ 		carry = profile_number >> 14;
+ 		extend = carry;
+-		text = profile_texts[profile_number & 0x3FFFu];
++		/* MOD: the profiles from 6 on are the extra characters' */
++		text = profile_number >= 6u ? mod_profile(profile_number, 0u) : profile_texts[profile_number & 0x3FFFu];
+ 		delay_shift = 1u;
+ 		start_text_typed_in_colours(delay_shift, text, extend);
+ 		hide_all_sprites();
+@@ -459,9 +463,10 @@ void profile_start_picture(void)
+ 		OBJECT(OBJECT_ADDRESS(12))->flags = 0x81u;
+ 		OBJECT(OBJECT_ADDRESS(12))->contacts = 0u;
+ 		OBJECT(OBJECT_ADDRESS(12))->colour = 0xFFu;
+-		animation = profile_animations[profile_character];
++		/* MOD: an extra character's portrait, coming in as one of the first four's pictures does */
++		animation = profile_character >= 6u ? mod_profile(profile_character, 1u) : profile_animations[profile_character];
+ 		set_animation(0u, picture, animation);
+-		profile_number = profile_character;
++		profile_number = profile_character >= 6u ? (profile_character - 6u) & 3u : profile_character;
+ 		profile_number = (uint16_t)(profile_number << 4);
+ 		motion = profile_motions_ADDRESS + profile_number;
+ 		OBJECT(OBJECT_ADDRESS(12))->screen_x = PROFILE_MOTION(motion)->x;
+@@ -534,7 +539,7 @@ void profile_wait(void)
+ 	if (t1 != 1u)
+ 		return;
+ 	profile_character++;
+-	if (profile_character >= 6u)
++	if (profile_character >= mod_profile_count())    /* MOD: the extra characters' after the game's six */
+ 		profile_character = 0u;
+ 	game_step++;
+ 	scene = 0u;
+@@ -886,7 +891,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
  	{
  		if ((players & shl32(1u, (int)(count & 0x1Fu))) != 0u)
  		{
@@ -1128,7 +2129,7 @@ index 46a3d46..35dd531 100644
  			sprites = turtle_picture_sprites_ADDRESS;
  			if ((players & 0x80u) != 0u)
  				sprites = ranking_turtle_picture_sprites_ADDRESS;
-@@ -917,6 +917,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+@@ -917,6 +922,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
  				io_write8(sprite_place + 3u, 8u);
  				io_write8(sprite_place + 0xBu, 8u);
  			}
@@ -1136,16 +2137,25 @@ index 46a3d46..35dd531 100644
  		}
  		t3 = count - 1u;
  		count = t3;
-@@ -1155,7 +1156,9 @@ void best_players_draw(void)
+@@ -1155,7 +1161,10 @@ void best_players_draw(void)
  		player_turtles(1) = 1u;
  		player_turtles(2) = 2u;
  		player_turtles(3) = 3u;
 +		mod_pictures_plain(true);    /* MOD: the best players' screen shows the four turtles */
  		draw_turtle_pictures(count, loop_end);
 +		mod_pictures_plain(false);
++		mod_best_players_portraits();    /* MOD: and the extra characters' portraits between them */
  		draw_best_players();
  		scene++;
  		scene_step = 0u;
+@@ -1230,6 +1239,7 @@ void best_players_scroll(void)
+ 			continue;
+ 		break;
+ 	}
++	mod_best_players_slide();    /* MOD */
+ }
+ 
+ /* the title, the places, the initials and the scores of the best ten */
 diff --git a/src/system/frame.c b/src/system/frame.c
 index e9ee112..942583b 100644
 --- a/src/system/frame.c
@@ -1168,10 +2178,10 @@ index e9ee112..942583b 100644
  	player = PLAYER_ADDRESS(0);
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..d0acfb2
+index 0000000..6445ecb
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,290 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -1197,6 +2207,10 @@ index 0000000..d0acfb2
 +static bool g_plain;                    /* the pictures drawn are the four turtles', whatever the players chose */
 +static uint8_t g_pictures;              /* the seats whose picture shows */
 +static uint32_t g_picture_flags;        /* how they were drawn: bit 7 the ranking's places, bit 6 in black */
++static void mod_best_players_hidden(void);
++static void mod_title_check(void);
++static bool g_title_shown;               /* the title's heads are in their sprites */
++static uint64_t g_title_frame;          /* the frame the title last drew them */
 +static uint8_t g_shown[4];              /* the name under a player's box, plus one; 0 when there is none */
 +static uint64_t g_frame = ~(uint64_t)0;
 +
@@ -1223,6 +2237,7 @@ index 0000000..d0acfb2
 +	if (g_frame == tmnt_board.frame)
 +		return;
 +	g_frame = tmnt_board.frame;
++	mod_title_check();
 +	for (unsigned player = 0; player < 4u; player++)
 +	{
 +		const bool waiting = PLAYER(PLAYER_ADDRESS(player))->lives != 0u && (players_in_play & (1u << player)) == 0u;
@@ -1273,12 +2288,42 @@ index 0000000..d0acfb2
 +void mod_pictures_hidden(void)
 +{
 +	g_pictures = 0u;
++	mod_best_players_hidden();
 +}
 +
 +/* the turtle whose picture a seat shows: the one its player chose */
 +uint32_t mod_picture_turtle(uint32_t seat, uint32_t turtle)
 +{
 +	return g_plain ? turtle : mod_turtle_of(seat);
++}
++
++/* A portrait's sprite list into the sprites from 'first' (PORTRAIT_SLOTS of them, the rest off): 'x' the left of
++   the 64 by 128 rectangle it stands in and 'y' its top, as the sprite chip has them; 'row' its palette row, or
++   under 0 the list's own */
++static void write_portrait(unsigned first, uint32_t list, unsigned count, uint32_t x, uint32_t y, int row)
++{
++	for (unsigned slot = first; slot < first + PORTRAIT_SLOTS; slot++)
++		io_write8(SPRITE_RAM + 8u * slot, (0x4Fu - slot) & 0x7Fu);    /* off, its priority as hide_all_sprites gives it */
++	if (list == 0u)
++		return;
++	if (count > PORTRAIT_SLOTS)
++		count = PORTRAIT_SLOTS;
++	for (unsigned index = 0; index < count; index++)
++	{
++		const uint32_t entry = list + 8u * index, place = SPRITE_RAM + 8u * (first + index);
++		const uint8_t colour = (uint8_t)DATA8(entry + 2u), flips = (uint8_t)DATA8(entry + 3u);
++		const uint32_t sprite_x = ((x + 32u + (uint32_t)DATA16S(entry + 4u)) & 0x1FFu) | ((flips & 0x80u) ? 0x200u : 0u);
++		const uint32_t sprite_y = ((y - 128u + (uint32_t)DATA16S(entry + 6u)) & 0x1FFu) | ((flips & 0x40u) ? 0x200u : 0u);
++
++		io_write8(place, 0x80u | ((0x4Fu - (first + index)) & 0x7Fu));
++		io_write8(place + 1u, DATA8(entry));
++		io_write8(place + 2u, DATA8(entry + 1u));
++		io_write8(place + 3u, row < 0 ? colour : (colour & 0xF0u) | ((unsigned)row & 0x0Fu));
++		io_write8(place + 4u, sprite_y >> 8);
++		io_write8(place + 5u, sprite_y);
++		io_write8(place + 6u, sprite_x >> 8);
++		io_write8(place + 7u, sprite_x);
++	}
 +}
 +
 +/* after a seat's turtle picture is written at sprite_place: an extra character's portrait in its place, in the
@@ -1290,8 +2335,7 @@ index 0000000..d0acfb2
 +	unsigned count = 0;
 +	uint32_t list, x, y;
 +
-+	for (unsigned slot = first; slot < first + PORTRAIT_SLOTS; slot++)
-+		io_write8(SPRITE_RAM + 8u * slot, (0x4Fu - slot) & 0x7Fu);    /* off, its priority as hide_all_sprites gives it */
++	write_portrait(first, 0u, 0u, 0u, 0u, -1);    /* (off) */
 +	if (!g_plain)
 +	{
 +		g_pictures |= (uint8_t)(1u << (seat & 3u));
@@ -1307,24 +2351,96 @@ index 0000000..d0acfb2
 +	x = (((uint32_t)io_read8(sprite_place + 6u) << 8) | io_read8(sprite_place + 7u)) & 0x1FFu;
 +	io_write8(sprite_place, io_read8(sprite_place) & 0x7Fu);
 +	io_write8(sprite_place + 8u, io_read8(sprite_place + 8u) & 0x7Fu);
-+	if (count > PORTRAIT_SLOTS)
-+		count = PORTRAIT_SLOTS;
-+	for (unsigned index = 0; index < count; index++)
-+	{
-+		const uint32_t entry = list + 8u * index, place = SPRITE_RAM + 8u * (first + index);
-+		const uint8_t colour = (uint8_t)DATA8(entry + 2u), flips = (uint8_t)DATA8(entry + 3u);
-+		const uint32_t sprite_x = ((x + 32u + (uint32_t)DATA16S(entry + 4u)) & 0x1FFu) | ((flips & 0x80u) ? 0x200u : 0u);
-+		const uint32_t sprite_y = ((y - 128u + (uint32_t)DATA16S(entry + 6u)) & 0x1FFu) | ((flips & 0x40u) ? 0x200u : 0u);
++	write_portrait(first, list, count, x, y, (players & 0x40u) ? 0x0F : -1);    /* (in black: the black row) */
++}
 +
-+		io_write8(place, 0x80u | ((0x4Fu - (first + index)) & 0x7Fu));
-+		io_write8(place + 1u, DATA8(entry));
-+		io_write8(place + 2u, DATA8(entry + 1u));
-+		io_write8(place + 3u, (players & 0x40u) ? (colour & 0xF0u) | 0x0Fu : colour);
-+		io_write8(place + 4u, sprite_y >> 8);
-+		io_write8(place + 5u, sprite_y);
-+		io_write8(place + 6u, sprite_x >> 8);
-+		io_write8(place + 7u, sprite_x);
++/* ---- BEST 10 PLAYERS (scenes/attract.c): the extra characters' portraits behind the table with the turtles' ---- */
++
++#define TINT_ROW 10u    /* the extra palette's rows of one colour each, a character's from this one */
++
++static bool g_best_shown;
++static uint8_t g_best_x[4];    /* a portrait's place across, as the game slides a picture: the low byte of its x */
++
++/* a portrait at its place: the first two in the screen's left half, the others in its right, as the turtles' are */
++static void write_best_portrait(unsigned which)
++{
++	unsigned count = 0;
++	const uint32_t list = mod_portrait(4u + which, &count);
++
++	write_portrait(PORTRAIT_SLOT + PORTRAIT_SLOTS * which, list, count, ((which & 2u) ? 0x100u : 0u) + g_best_x[which], 0xC0u,
++		(int)(TINT_ROW + which));
++}
++
++/* after the turtles' four pictures are drawn there: the portraits between them (a picture is 64 across, 128 from
++   the next one) */
++void mod_best_players_portraits(void)
++{
++	if (mod_character_count() <= 4)
++		return;
++	for (unsigned which = 0; which < 4u; which++)
++	{
++		g_best_x[which] = (which & 1u) ? 0xE0u : 0x60u;
++		write_best_portrait(which);
 +	}
++	g_best_shown = true;
++}
++
++/* every frame the turtles' pictures slide: the portraits with them, 4 across */
++void mod_best_players_slide(void)
++{
++	if (!g_best_shown)
++		return;
++	for (unsigned which = 0; which < 4u; which++)
++	{
++		g_best_x[which] = (uint8_t)(g_best_x[which] + 4u);
++		write_best_portrait(which);
++	}
++}
++
++static void mod_best_players_hidden(void)
++{
++	g_best_shown = false;
++	g_title_shown = false;    /* (the sprites are cleared: the title's heads with them) */
++}
++
++/* ---- the title (scenes/attract.c): the extra characters' heads in its corners ---- */
++
++#define TITLE_SLOT 64u          /* sprites of their own, clear of the logo's: PORTRAIT_SLOTS a head */
++
++/* a head into its corner: 'which' the character, 'x' the middle of its foot on the screen and 'y' its foot */
++static void write_title_head(unsigned which, int x, int y)
++{
++	unsigned count = 0;
++	const uint32_t list = mod_head(4u + which, &count);
++
++	/* (as write_portrait takes a place: the left and top of a 64 by 128 rectangle the picture stands at the foot
++	   of, in the sprite chip's numbers; the screen is 96 in across them and its top 16 down the bitmap) */
++	write_portrait(TITLE_SLOT + PORTRAIT_SLOTS * which, list, count, (uint32_t)(x + 96 - 32) & 0x1FFu,
++		(uint32_t)(384 - (y + 16)) & 0x1FFu, -1);
++}
++
++/* every frame the title shows its logo, after its sprites are drawn */
++void mod_title_heads(void)
++{
++	/* (the top two beside the banner; the bottom two outside the licence text's lines) */
++	static const int16_t k_places[4][2] = { { 22, 34 }, { 298, 34 }, { 16, 222 }, { 304, 222 } };
++
++	if (mod_character_count() <= 4)
++		return;
++	for (unsigned which = 0; which < 4u; which++)
++		write_title_head(which, k_places[which][0], k_places[which][1]);
++	g_title_shown = true;
++	g_title_frame = tmnt_board.frame;
++}
++
++/* every frame: the heads off once the title no longer draws them (a coin leaves it at once) */
++static void mod_title_check(void)
++{
++	if (!g_title_shown || tmnt_board.frame <= g_title_frame + 1u)
++		return;
++	for (unsigned which = 0; which < 4u; which++)
++		write_portrait(TITLE_SLOT + PORTRAIT_SLOTS * which, 0u, 0u, 0u, 0u, -1);
++	g_title_shown = false;
 +}
 +
 +/* ---- the pizza ---- */
