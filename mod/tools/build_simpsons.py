@@ -17,7 +17,9 @@ import numpy as np
 import tmntprog as T
 import simpprog as Sp
 import simpgfx as G
-from mapping import MAPPING, CHARACTERS
+from mapping import MAPPING, CHARACTERS, KEEP_OTHERS, HELD_RAISE
+from mapping import NATIVE_ATTACKS, ATTACK_DEPTH, ATTACK_HEIGHT_FROM, ATTACK_HEIGHT, COMBOS, WALK_SPEEDS
+from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -122,7 +124,16 @@ def plan(choice, count, attacks, frames_of):
       ('strike', N, S)     the same, with frame S as the strike
       ('cycle', N)         animation N's frames in turn, again and again
       ('seq', [(N, F)...]) frame F of animation N for each turtle frame, the last one repeated (F < 0: from the end)
+      ('sink', [(N, F, R)...]) the same, showing only the top of the frame, down to the ground: the character in
+                           a hole. R is how much of its height shows (None: all of it; 0: nothing)
     """
+    if isinstance(choice, tuple) and choice[0] == 'sink':
+        out = []
+        for i in range(count):
+            number, index, rows = choice[1][min(i, len(choice[1]) - 1)]
+            source = frames_of(number)
+            out.append(dict(source[max(-len(source), min(index, len(source) - 1))], rows=rows))
+        return out
     if isinstance(choice, tuple) and choice[0] == 'seq':
         out = []
         for i in range(count):
@@ -155,6 +166,50 @@ def plan(choice, count, attacks, frames_of):
             after, room = last - strike, count - 1 - final
             j = strike + (-(-(i - final) * after // room) if after and room else 0)
         out.append(source[min(j, last)])
+    return out
+
+
+def others(p, frame, own_palette, raise_by):
+    """The sprites of a turtle's frame that are not the turtle (another palette's), as they are: those listed
+    before the turtle's first sprite (in front of it) and those after, raised by 'raise_by' pixels"""
+    at, count = T.u32(p, frame + 2), p[frame + 1] + 1
+    entries = [bytearray(p[at + 8 * i:at + 8 * i + 8]) for i in range(count)]
+    mine = [i for i, e in enumerate(entries) if e[2] & 0x0F == own_palette]
+    first = mine[0] if mine else count
+    front, back = bytearray(), bytearray()
+    for i, e in enumerate(entries):
+        if e[2] & 0x0F == own_palette:
+            continue
+        struct.pack_into('>h', e, 6, struct.unpack_from('>h', e, 6)[0] + raise_by)
+        (front if i < first else back).extend(e)
+    return bytes(front), bytes(back)
+
+
+def convert_sunk(cells, bank, sprs, part):
+    """The top of a Simpsons frame ('part' of its height, 0 to 1) as TMNT sprite list entries, the cut on the
+    ground: single cells cut from the frame as it shows; nothing shows as one empty cell"""
+    out = []
+    rows = 0
+    if part > 0:
+        pens, palettes, ox, oy = G.compose(cells, sprs)
+        filled = np.flatnonzero(pens.any(axis=1))
+        pens, palettes = pens[filled[0]:], palettes[filled[0]:]         # (from its first row with a pixel)
+        rows = max(1, int(round(part * pens.shape[0])))
+        pens, palettes = pens[:rows], palettes[:rows]
+        for top in range(0, pens.shape[0], 16):
+            for left in range(0, pens.shape[1], 16):
+                cell = np.zeros((16, 16), dtype=np.uint8)
+                part = pens[top:top + 16, left:left + 16]
+                cell[:part.shape[0], :part.shape[1]] = part
+                if not cell.any():
+                    continue
+                used = palettes[top:top + 16, left:left + 16][part != 0]
+                code = CELL_BASE + bank.place(cell)
+                colour = min(int(np.bincount(used).argmax()), 8) | ((code >> 13) & 1) << 4 | ((code >> 14) & 1) << 5
+                out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, colour, 0, left - ox, rows - top))
+    if not out:
+        code = CELL_BASE + bank.place(np.zeros((16, 16), dtype=np.uint8))
+        out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, ((code >> 13) & 1) << 4 | ((code >> 14) & 1) << 5, 0, 0, 0))
     return out
 
 
@@ -212,7 +267,8 @@ def main():
     bank = Bank()
     # a character's record: its set, the turtle's set's start and end, its portrait's sprite list and count
     # and its icon: the palette row and the code of a sprite of two cells across
-    RECORD = 24
+    # then its combos and its walking speeds, as the turtle game's code reads a turtle's
+    RECORD = 32
     blob = bytearray(RECORD * len(CHARACTERS))
     report = []
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
@@ -249,6 +305,8 @@ def main():
                     pending.append(T.u32(p, marker + 2))
         lists = {}
         tail = bytearray()
+        stand = runs[slots[(0, 0)]][0]
+        own_palette = p[T.u32(p, stand + 2) + 2] & 0x0F        # the turtle's own colours: its standing frame's
         for a, frames in sorted(runs.items()):
             slot = reach.get(a)
             choice = MAPPING.get(slot, 0)
@@ -260,11 +318,18 @@ def main():
                 if a != slots.get(slot) and a in runs and frame in chosen:
                     continue
                 f = picks[i]
-                key = (f['sl'], f['n'])
+                # what the turtle's frame shows besides the turtle (an enemy it holds or that holds it), kept
+                front, back = others(p, frame, own_palette, HELD_RAISE.get(name, 0)) if slot in KEEP_OTHERS else (b'', b'')
+                key = (f['sl'], f['n'], front, back, f.get('rows'))
                 if key not in lists:
-                    entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']))
+                    if f.get('rows') is not None:
+                        entries = convert_sunk(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']), f['rows'])
+                    else:
+                        entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']))
+                    entries = [front[i:i + 8] for i in range(0, len(front), 8)] + entries \
+                        + [back[i:i + 8] for i in range(0, len(back), 8)]
                     if not entries:              # nothing to show: one empty cell
-                        entries = [struct.pack('>BBBBhh', 0, 0, 0, 0, 0, 0)]
+                        entries = convert_sunk(cells, bank, [], 0)
                     lists[key] = (end - start + len(tail), len(entries))
                     tail += b''.join(entries)
                 offset, count = lists[key]
@@ -273,8 +338,48 @@ def main():
                 copy[frame - start + 1] = count - 1
                 struct.pack_into('>I', copy, frame - start + 2, base + offset)
                 chosen[frame] = True
+        # the attacks that play as in the character's own game: every frame of the animation for as long as it
+        # shows there, the attack box from its first strike frame on; the set's table of attacks points at them
+        attacks_table = T.u32(p, start + 4 * 3)
+        body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
+        moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
+        moves += [(move, number, box_x, box_half, strikes, True) for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
+        for move, number, box_x, box_half, strikes, in_air in sorted(moves):
+            source = source_frames(sp, bank_s, animations, number)
+            marked = [i for i, f in enumerate(source) if f['flip']]
+            strike = marked[0] if marked else len(source) - 1
+            if strikes and name in strikes:
+                strike = min(strikes[name], len(source) - 1)
+            if in_air:                                   # up to its strike, which it holds until it lands
+                source = [dict(f) for f in source[:strike + 1]]
+                source[-1]['time'] = AIR_HOLD
+            records = bytearray()
+            for i, f in enumerate(source):
+                key = (f['sl'], f['n'], b'', b'', None)
+                if key not in lists:
+                    entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                    lists[key] = (end - start + len(tail), len(entries))
+                    tail += b''.join(entries)
+                offset, count = lists[key]
+                records += struct.pack('>BBI', max(1, f['time']), count - 1, base + offset) + body_box
+                if i >= strike:
+                    records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
+                                           box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
+                else:
+                    records += struct.pack('>h', -1)
+            records += b'\0\0'                           # (the animation ends: the attack is over)
+            if len(tail) & 1:
+                tail += b'\0'
+            struct.pack_into('>I', copy, attacks_table + 4 * move - start, base + (end - start) + len(tail))
+            tail += records
+        if len(tail) & 1:
+            tail += b'\0'
         struct.pack_into('>III', blob, RECORD * index, base, start, end)
         blob += copy + tail
+        struct.pack_into('>I', blob, RECORD * index + 24, DATA_BASE + len(blob))
+        blob += bytes(step for combo in COMBOS for step in combo)
+        struct.pack_into('>I', blob, RECORD * index + 28, DATA_BASE + len(blob))
+        blob += struct.pack('>4H', *WALK_SPEEDS)
         # the portrait: the big face of the character's portrait set (PORTRAIT_KIND + its kind), its point
         # at the middle of its bottom edge
         bank_p, table_p = Sp.anim_set(sp, PORTRAIT_KIND + simpsons_kind)
@@ -302,6 +407,10 @@ def main():
     for row in rows:
         for r, g, b in row:
             palette += struct.pack('>H', (r >> 3) | (g >> 3) << 5 | (b >> 3) << 10)
+    # a row of greys after them, the first row's colours without their hue: a defeated player's icon
+    for r, g, b in rows[0]:
+        grey = int((0.30 * r + 0.59 * g + 0.11 * b) * 0.8) >> 3
+        palette += struct.pack('>H', grey | grey << 5 | grey << 10)
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
     os.makedirs(out, exist_ok=True)
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),

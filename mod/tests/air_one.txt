@@ -1,0 +1,21 @@
+# MOD test: one player picks the eighth character on the coin screen (left once from the first), then joins
+700 press coin1
+720 press left1 2
+760 press jump1
+# stage 2: an attack from high in a jump, from low, the jump kick (both buttons), the quick presses' flurry
+1300 press jump1 2
+1318 press attack1 2
+1400 press jump1 2
+1403 press attack1 2
+1480 press jump1 2
+1480 press attack1 2
+1560 press right1 2
+1566 press left1 2
+1572 press right1 2
+1578 press left1 2
+1584 press right1 2
+1587 press attack1 2
+1700 press jump1 2
+1718 press attack1 2
+1800 press jump1 2
+1803 press attack1 2

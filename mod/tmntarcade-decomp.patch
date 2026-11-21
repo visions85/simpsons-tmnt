@@ -12,10 +12,10 @@ index 29895b3..0a2b96e 100644
  target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
  
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..5b32ee9 100644
+index a0895c2..7d7cc3d 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,32 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,40 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -36,6 +36,14 @@ index a0895c2..5b32ee9 100644
 +uint32_t mod_animation(uint32_t player, uint32_t animation);
 +uint32_t mod_portrait(unsigned character, unsigned *count);
 +uint32_t mod_icon(unsigned character, unsigned *row);
++uint32_t mod_combos(uint32_t player, uint32_t table);
++uint32_t mod_walk_speeds(uint32_t player);
++uint32_t mod_combo_choice(uint32_t player, uint32_t random);
++void mod_combo_missed(uint32_t player);
++int mod_own_moves(uint32_t player);
++uint32_t mod_air_gravity(uint32_t player, uint32_t move);
++void mod_track_presses(uint32_t player, uint32_t pressed);
++uint32_t mod_flurry_move(uint32_t player);
 +/* their voices (runtime/src/mod_sound.c): MOD_VOICES a character */
 +enum { MOD_VOICE_ATTACK, MOD_VOICE_HURT, MOD_VOICE_DEFEATED, MOD_VOICE_SCREAM, MOD_VOICE_STUNNED, MOD_VOICE_EATING,
 +	MOD_VOICES };
@@ -151,10 +159,10 @@ index 996f6f0..867b085 100644
  uint8_t game_speech[GAME_SPEECH_SIZE];
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..5e0ba2f
+index 0000000..a9c6299
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,190 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -166,7 +174,8 @@ index 0000000..5e0ba2f
 + *    its own sprite lists, so an address in the turtle's set becomes one in the copy by adding a constant.
 + *    MOD_DATA starts with a record a character (RECORD bytes): the copy, the turtle's set's start and end in
 + *    the program, the character's portrait, a sprite list's address and its count, and its icon (the palette
-+ *    row in the high word, the code of a sprite of two cells across in the low one).
++ *    row in the high word, the code of a sprite of two cells across in the low one), then its combos and its walking
++ *    speeds, tables as the game's code reads a turtle's.
 + */
 +#include "game/assets.h"
 +#include "game/data.h"
@@ -175,7 +184,7 @@ index 0000000..5e0ba2f
 +#include <stdlib.h>
 +#include <string.h>
 +
-+#define RECORD 24u
++#define RECORD 32u
 +
 +uint8_t mod_player_character[4] = { 0, 1, 2, 3 };
 +
@@ -246,6 +255,90 @@ index 0000000..5e0ba2f
 +	icon = read32(MOD_DATA + RECORD * (character - 4u) + 20u);
 +	*row = icon >> 16;
 +	return icon & 0xFFFFu;
++}
++
++/* An extra character's table in place of its turtle's: 'at' is where its address is in the character's record */
++static uint32_t own_table(uint32_t player, uint32_t at, uint32_t turtles)
++{
++	const unsigned character = mod_player_character[player & 3u];
++
++	if (character < 4u || !mod_characters_available())
++		return turtles;
++	return read32(MOD_DATA + RECORD * (character - 4u) + at);
++}
++
++/* The combos a player's character has, where its turtle has 'table' */
++uint32_t mod_combos(uint32_t player, uint32_t table)
++{
++	return own_table(player, 24u, table);
++}
++
++/* An extra character's walking speeds (0 for a turtle: its own, by its kind) */
++uint32_t mod_walk_speeds(uint32_t player)
++{
++	return own_table(player, 28u, 0u);
++}
++
++/* The combo a player's attack starts, where a turtle takes one of four at random ('random'): an extra character
++   takes its combos in turn, the third one ending on its last move, and starts over when a swing misses */
++static uint8_t g_rounds[4];
++
++uint32_t mod_combo_choice(uint32_t player, uint32_t random)
++{
++	if (mod_player_character[player & 3u] < 4u || !mod_characters_available())
++		return random;
++	return g_rounds[player & 3u]++ % 3u;
++}
++
++void mod_combo_missed(uint32_t player)
++{
++	g_rounds[player & 3u] = 0u;
++}
++
++/* Whether a player's character has its own moves (an extra character, its assets there) */
++int mod_own_moves(uint32_t player)
++{
++	return mod_player_character[player & 3u] >= 4u && mod_characters_available();
++}
++
++/* How fast a jump's speed changes a frame in an attack in the air: the turtles' 0x40, an extra character's jump
++   kick's 0x60 (the turtle game's move 8) */
++uint32_t mod_air_gravity(uint32_t player, uint32_t move)
++{
++	return mod_own_moves(player) && move == 8u ? 0x60u : 0x40u;
++}
++
++/* The quick presses of the stick: every frame, with whether the player pressed a direction on it. A press within
++   12 frames of the one before is a quick one, up to four */
++static uint8_t g_since_press[4] = { 14, 14, 14, 14 }, g_quick_presses[4], g_flurries[4];
++
++void mod_track_presses(uint32_t player, uint32_t pressed)
++{
++	player &= 3u;
++	if (g_since_press[player] < 14u)
++		g_since_press[player]++;
++	if (pressed)
++	{
++		if (g_since_press[player] <= 12u && g_quick_presses[player] < 4u)
++			g_quick_presses[player]++;
++		g_since_press[player] = 0u;
++	}
++}
++
++/* An attack starts on the ground: 0, or the move an extra character goes straight to after four quick presses, the
++   last of them under 8 frames ago (its combo's third move; every eighth time its last) */
++uint32_t mod_flurry_move(uint32_t player)
++{
++	player &= 3u;
++	if (!mod_own_moves(player) || g_since_press[player] >= 8u || g_quick_presses[player] < 4u)
++		return 0u;
++	g_quick_presses[player] = 0u;
++	if (++g_flurries[player] >= 8u)
++	{
++		g_flurries[player] = 0u;
++		return 4u;
++	}
++	return 2u;
 +}
 +
 +/* The characters the players start with, from the environment (TMNT_CHARACTERS=4,5,6,7): for tests */
@@ -432,22 +525,25 @@ index 45098b8..421d57b 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..ccf23fd 100644
+index 7f83bcc..4744a9d 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
-@@ -73,6 +73,11 @@ typedef struct
+@@ -73,6 +73,14 @@ typedef struct
  static const int k_colour_base[3] = { 0, 32, 40 };     /* tmnt.cpp's layer_colorbase */
  static const int k_sprite_colour_base = 16;
  
 +/* MOD: the turtle's head in the first player's box, in the fixed layer: its first tile's code, row and column */
 +#define MOD_HEAD_TILE   0x92
++#define MOD_SAD_TILE    0xB0    /* the same place's crying head when the player is out: four frames, four tiles apart */
++#define MOD_GREY_ROW    9       /* the extra palette's row of greys */
++#define MOD_EMPTY_TILE  0x5E    /* the inside of a box with nothing in it, its upper row's tile */
 +#define MOD_HEAD_ROW    4
 +#define MOD_HEAD_COLUMN 19
 +
  /* A bit plane's byte of a row (its leftmost pixel in bit 7) with its bits a nibble apart, the leftmost pixel's the
     lowest: the four planes' put together are the row's 8 pens, pixel n's in bits 4n to 4n + 3 (row_pens) */
  #define SPREAD(byte)    ((uint32_t)(((byte) >> 7 & 1) | ((byte) >> 6 & 1) << 4 | ((byte) >> 5 & 1) << 8 \
-@@ -234,6 +239,16 @@ static void take_tile(int map, int index, tile *into)
+@@ -234,6 +242,23 @@ static void take_tile(int map, int index, tile *into)
  	int bank = tmnt_board.char_rom_bank[(attribute & 0x0C) >> 2];
  	uint64_t rows[4];
  
@@ -457,14 +553,21 @@ index 7f83bcc..ccf23fd 100644
 +	{
 +		const int column = (index & 63) - MOD_HEAD_COLUMN, first = MOD_HEAD_TILE + 0x10 * ((index >> 6) - MOD_HEAD_ROW);
 +
-+		if (column >= 0 && column < 36 && column % 9 < 4 && (code & 0xFF) >= first && (code & 0xFF) < first + 8
-+			&& mod_player_character[column / 9] < 4)
-+			attribute = (attribute & 0x1F) | ((mod_player_character[column / 9] + 1) << 5);
++		const int sad = first - MOD_HEAD_TILE + MOD_SAD_TILE;
++
++		if (column >= 0 && column < 36 && column % 9 < 4
++			&& (((code & 0xFF) >= first && (code & 0xFF) < first + 8) || ((code & 0xFF) >= sad && (code & 0xFF) < sad + 16)))
++		{
++			if (mod_player_character[column / 9] < 4)
++				attribute = (attribute & 0x1F) | ((mod_player_character[column / 9] + 1) << 5);
++			else    /* an extra character's icon goes there: the box's empty inside under it */
++				code = (code & ~0xFF) | (MOD_EMPTY_TILE + 0x10 * ((index >> 6) - MOD_HEAD_ROW));
++		}
 +	}
  	if (!(ram[REG_ADDRESS_MAP] & 0x40))
  		attribute = (attribute & 0xF3) | ((bank & 3) << 2);
  	bank >>= 2;
-@@ -411,7 +426,9 @@ static void draw_layer(int map, bool opaque)
+@@ -411,7 +436,9 @@ static void draw_layer(int map, bool opaque)
     left out, pen 15 a shadow when the sprite casts one; a row at a time, its 16 pens in one number */
  static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, int top, bool shadow)
  {
@@ -475,7 +578,7 @@ index 7f83bcc..ccf23fd 100644
  	/* (the cell's columns on the screen) */
  	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
  	const int last = CLIP_RIGHT - left < 15 ? CLIP_RIGHT - left : 15;
-@@ -456,7 +473,7 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -456,7 +483,7 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  				*pixel = (uint16_t)(base + pen);
  		}
  	}
@@ -484,7 +587,7 @@ index 7f83bcc..ccf23fd 100644
  	{
  		tmnt_video_sprites_shown[code % SPRITES] = 1;
  		if (tmnt_video_sprite_palettes)
-@@ -493,7 +510,9 @@ static void draw_sprites(void)
+@@ -493,7 +520,9 @@ static void draw_sprites(void)
  		shadow = !(tmnt_board.shadow_config & 4) && ((tmnt_board.shadow_config & 2) || (colour & 0x80));
  		/* tmnt.cpp's sprite callback */
  		code |= (colour & 0x10) << 9;
@@ -495,7 +598,7 @@ index 7f83bcc..ccf23fd 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -563,6 +582,16 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -563,6 +592,16 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  	if (frame)
  	{
  		update_colours();
@@ -512,12 +615,12 @@ index 7f83bcc..ccf23fd 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -571,6 +600,25 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -571,6 +610,26 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
  		draw_layer(0, false);
 +		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
-+		   and the row under it), an extra character's icon over it, on black */
++		   and the row under it), an extra character's icon in its place (take_tile leaves the head's tiles out) */
 +		for (int seat = 0; seat < 4; seat++)
 +		{
 +			const int column = MOD_HEAD_COLUMN + 9 * seat, index = MOD_HEAD_ROW * 64 + column;
@@ -525,13 +628,14 @@ index 7f83bcc..ccf23fd 100644
 +			unsigned row = 0;
 +			const uint32_t icon = mod_icon(mod_player_character[seat], &row);
 +
-+			/* (the head has two frames, four tiles apart) */
-+			if (!icon || (codes[index] != MOD_HEAD_TILE && codes[index] != MOD_HEAD_TILE + 4)
++			/* (the head has two frames, four tiles apart; the crying one four) */
++			const bool sad = (codes[index] & 0xF3) == MOD_SAD_TILE;
++
++			if (!icon || (codes[index] != MOD_HEAD_TILE && codes[index] != MOD_HEAD_TILE + 4 && !sad)
 +				|| codes[index + 64] != codes[index] + 0x10)
 +				continue;
-+			for (int y = 0; y < 16; y++)
-+				for (int x = 0; x < 32; x++)
-+					g_bitmap[(MOD_HEAD_ROW * 8 + y) * BITMAP_WIDTH + (column - 12) * 8 + x] = (MOD_PALETTE_ROW + 15) * 16;
++			if (sad)
++				row = MOD_GREY_ROW;
 +			draw_cell((int)icon, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8, MOD_HEAD_ROW * 8, false);
 +			draw_cell((int)icon + 1, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8 + 16, MOD_HEAD_ROW * 8, false);
 +		}
@@ -607,7 +711,7 @@ index 5336a5e..35223c2 100644
  	}
  }
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 949180d..b18a08b 100644
+index 949180d..04e1f18 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -647,34 +751,66 @@ index 949180d..b18a08b 100644
  	{
  		forced_input = 2u;
  		if ((OBJECT(object)->flags & 0x40u) == 0u)
-@@ -1893,7 +1896,7 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
+@@ -1893,8 +1896,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
  	if ((direction_inputs & 3u) != 0u && (direction_copy & 0xCu) != 0u)
  		diagonal_offset = 2u;
  	*p_walk_speeds = turtle_walk_speeds_ADDRESS;
 -	speed_offset = (uint16_t)(((OBJECT(object)->kind & 3u) << 3) + diagonal_offset);
 +	speed_offset = (uint16_t)(((TURTLE_KIND(object) & 3u) << 3) + diagonal_offset);
  	*p_speed_offset = (*p_speed_offset & 0xFFFF0000u) | speed_offset;
++	/* MOD: an extra character's own speeds */
++	if (mod_walk_speeds(OBJECT(object)->kind) != 0u)
++	{
++		*p_walk_speeds = mod_walk_speeds(OBJECT(object)->kind);
++		*p_speed_offset = (*p_speed_offset & 0xFFFF0000u) | diagonal_offset;
++	}
  }
  
-@@ -2110,7 +2113,7 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+ /* whether another turtle stands at the opposite edge, so the scroll cannot move away from it */
+@@ -2110,13 +2119,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
  		OBJECT(object)->turtle.combo_step = 0u;
  		OBJECT(object)->turtle.combo = 6u;
  		move = 7u;
 -		if (OBJECT(object)->kind == 3u)
-+		if (TURTLE_KIND(object) == 3u)
++		if (TURTLE_KIND(object) == 3u && !mod_own_moves(OBJECT(object)->kind))    /* MOD */
  		{
  			turtle_start_attack(move, object);
  			return;
-@@ -2167,7 +2170,7 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+ 		}
+ 		move = 8u;
+ 		OBJECT(object)->turtle.jump_speed = 0x900u;
++		if (mod_own_moves(OBJECT(object)->kind))
++			OBJECT(object)->turtle.jump_speed = 0x780u;    /* MOD: the jump kick's own rise */
+ 		OBJECT(object)->turtle.falling = 0u;
+ 		OBJECT(object)->turtle.move_timer = 0u;
+ 		turtle_start_attack(move, object);
+@@ -2162,12 +2173,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+ 		turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		return;
+ 	}
++	/* MOD: after four quick presses of the stick an extra character's attack goes straight to its third move */
++	{
++		const uint32_t flurry = mod_flurry_move(OBJECT(object)->kind);
++
++		if (flurry != 0u)
++		{
++			OBJECT(object)->turtle.combo = 0u;
++			turtle_start_attack((uint8_t)flurry, object);
++			return;
++		}
++	}
+ 	range = 4u;
+ 	range = random_below((uint16_t)range, object);
  	range = range & 3u;
++	range = mod_combo_choice(OBJECT(object)->kind, range);    /* MOD */
  	range = (uint16_t)(range + (range << 1));
  	OBJECT(object)->turtle.combo = range;
 -	combo_table = turtle_combos[OBJECT(object)->kind & 3u];
-+	combo_table = turtle_combos[TURTLE_KIND(object) & 3u];
++	combo_table = mod_combos(OBJECT(object)->kind, turtle_combos[TURTLE_KIND(object) & 3u]);
  	if (OBJECT(object)->turtle.enemy_behind == 0u)
  	{
  		combo_step = COMBO_STEP(combo_table + (int32_t)range);
-@@ -2199,7 +2202,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2199,7 +2222,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  
  	OBJECT(object)->flags &= ~8u;
  	OBJECT(object)->flags |= 4u;
@@ -683,7 +819,7 @@ index 949180d..b18a08b 100644
  	if ((OBJECT(object)->flags & 0x40u) != 0u)
  		attack = attack | 0x80u;
  	if (move == 3u)
-@@ -2208,6 +2211,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2208,6 +2231,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  	attack &= 0x7Fu;
  	sound = turtle_attack_sounds_by_move[attack];
  	queue_sound(sound);
@@ -691,7 +827,7 @@ index 949180d..b18a08b 100644
  	OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
  	move = (uint16_t)((move & 0x7Fu) + 0x300u);
  	turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2225,6 +2229,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2225,6 +2249,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  	{
  		sound = 0x26u;
  		queue_sound(sound);
@@ -699,7 +835,7 @@ index 949180d..b18a08b 100644
  		player_offset = (player_offset & ~0xFFFFu) | OBJECT(object)->kind;
  		player = (uint16_t)player_offset;
  		player_offset = (player_offset & ~0xFFFFu) | (uint16_t)(player_offset << 3);
-@@ -2255,7 +2260,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
+@@ -2255,7 +2280,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
  	uint16_t table_offset = 0;
  	uint32_t animation_entry = 0, animation_set = 0;
  
@@ -708,7 +844,7 @@ index 949180d..b18a08b 100644
  	animation_set = turtle_animation_sets[table_offset / 4u];
  	table_offset = (uint16_t)(IN_PAGE(table_offset, OBJECT(object)->routine) << 2);
  	animation_entry = ANIMATION_ENTRY(ANIMATION_TABLE_ENTRY(animation_set + (table_offset / 4u) * 0x4u) + (IN_PAGE(table_offset, OBJECT(object)->state) & 0x3FFFu) * 0x4u);
-@@ -2377,7 +2382,7 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
+@@ -2377,10 +2402,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
  	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
  	{
  		attack_height = 0x38u;
@@ -717,7 +853,80 @@ index 949180d..b18a08b 100644
  			attack_height = 0x20u;
  		OBJECT(object)->flags |= 4u;
  		height_above_floor = (uint8_t)(OBJECT(object)->height_whole - OBJECT(object)->floor_height);
-@@ -2791,7 +2796,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
++		if (mod_own_moves(OBJECT(object)->kind))
++		{
++			/* MOD: an extra character's attack in the air, by its height: from 0x40 up a dive forward, falling;
++			   lower a hop */
++			OBJECT(object)->turtle.move_timer = 0u;
++			if (height_above_floor >= 0x40u)
++			{
++				OBJECT(object)->turtle.falling = 0xFFu;
++				OBJECT(object)->turtle.jump_speed = 0x100u;
++				move = 9u;
++			}
++			else
++			{
++				OBJECT(object)->turtle.falling = 0u;
++				OBJECT(object)->turtle.jump_speed = 0x280u;
++				move = 0xBu;
++			}
++			turtle_start_attack(move, object);
++			return;
++		}
+ 		OBJECT(object)->turtle.falling = 0u;
+ 		OBJECT(object)->turtle.jump_speed = 0x500u;
+ 		move = 0xAu;
+@@ -2700,6 +2745,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 	turtles_busy--;
+ 	if (OBJECT(object)->state >= 8u)
+ 	{
++		/* MOD: how fast the jump's speed changes (an extra character's jump kick has its own) */
++		const uint32_t gravity = mod_air_gravity(OBJECT(object)->kind, OBJECT(object)->state);
++
+ 		PLAYER_INPUT(inputs)->bits &= 0x10u;
+ 		x_step = 0x400u;
+ 		if (OBJECT(object)->state != 9u)
+@@ -2712,6 +2760,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 					x_step = 0u;
+ 			}
+ 		}
++		if (OBJECT(object)->state == 0xBu && mod_own_moves(OBJECT(object)->kind))
++			x_step = 0x200u;    /* MOD: an extra character's hop goes forward at 2 pixels a frame */
+ 		wall_bit = 3u;
+ 		if ((OBJECT(object)->flags & 0x40u) != 0u)
+ 		{
+@@ -2729,7 +2779,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 				turtle_land(object);
+ 				return;
+ 			}
+-			OBJECT(object)->turtle.jump_speed += 0x40u;
++			OBJECT(object)->turtle.jump_speed += gravity;
+ 			if (OBJECT(object)->turtle.jump_speed >= 0x500u)
+ 				OBJECT(object)->turtle.jump_speed = 0x500u;
+ 			jump_speed = OBJECT(object)->turtle.jump_speed;
+@@ -2745,8 +2795,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 		if (OBJECT(object)->turtle.move_timer == 0u)
+ 		{
+ 			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
+-			OBJECT(object)->turtle.jump_speed = jump_speed_2 - 0x40u;
+-			if (jump_speed_2 >= 0x40u)
++			OBJECT(object)->turtle.jump_speed = jump_speed_2 - gravity;
++			if (jump_speed_2 >= gravity)
+ 			{
+ 				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 				return;
+@@ -2760,8 +2810,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+ 		if (move_timer == 1u)
+ 		{
+ 			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
+-			OBJECT(object)->turtle.jump_speed = jump_speed_2 - 0x40u;
+-			if (jump_speed_2 >= 0x40u)
++			OBJECT(object)->turtle.jump_speed = jump_speed_2 - gravity;
++			if (jump_speed_2 >= gravity)
+ 			{
+ 				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 				return;
+@@ -2791,7 +2841,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		PLAYER_INPUT(inputs)->bits &= 0xCu;
  		return;
  	}
@@ -726,7 +935,7 @@ index 949180d..b18a08b 100644
  	{
  		x_step = 0x40u;
  		input_bit = 1u;
-@@ -2847,14 +2852,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2847,14 +2897,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  	{
  		OBJECT(object)->flags |= 8u;
  		job = 0x401u;
@@ -744,12 +953,20 @@ index 949180d..b18a08b 100644
  					job += 2u;
  			}
  		}
-@@ -2916,13 +2921,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2890,6 +2940,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+ 			}
+ 			if ((pressed & 0x20u) != 0u)
+ 			{
++				mod_combo_missed(OBJECT(object)->kind);    /* MOD: the swing touched no enemy */
+ 				turtle_start_combo(object, inputs);
+ 				return;
+ 			}
+@@ -2916,13 +2967,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		if (OBJECT(object)->turtle.combo_step == 0u)
  		{
  			OBJECT(object)->turtle.combo_step++;
 -			combo_table = turtle_combos[OBJECT(object)->kind & 3u];
-+			combo_table = turtle_combos[TURTLE_KIND(object) & 3u];
++			combo_table = mod_combos(OBJECT(object)->kind, turtle_combos[TURTLE_KIND(object) & 3u]);
  			if (OBJECT(object)->turtle.enemy_behind != 0u)
  			{
  				OBJECT(object)->turtle.combo += 0xCu;
@@ -760,7 +977,7 @@ index 949180d..b18a08b 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2931,6 +2936,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2931,6 +2982,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -768,7 +985,7 @@ index 949180d..b18a08b 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2939,7 +2945,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2939,7 +2991,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			target = OBJECT(object)->turtle.hit_target;
  			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
  			{
@@ -777,7 +994,7 @@ index 949180d..b18a08b 100644
  				kind_offset += (uint32_t)kind_offset << 1;
  				throw_move = turtle_throw_moves[kind_offset / 2u];
  				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
-@@ -2959,18 +2965,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2959,18 +3011,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  					attack = 5u;
  					OBJECT(object)->routine = 3u;
  					OBJECT(object)->state = 5u;
@@ -800,7 +1017,7 @@ index 949180d..b18a08b 100644
  					set_animation(attack, object, animation_entry);
  					return;
  				}
-@@ -2981,7 +2988,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2981,7 +3034,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			{
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -809,7 +1026,7 @@ index 949180d..b18a08b 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2990,6 +2997,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2990,6 +3043,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -817,7 +1034,7 @@ index 949180d..b18a08b 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3000,7 +3008,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3000,7 +3054,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				OBJECT(object)->flags |= 0x40u;
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -826,7 +1043,7 @@ index 949180d..b18a08b 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -3009,6 +3017,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3009,6 +3063,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -834,7 +1051,7 @@ index 949180d..b18a08b 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3017,7 +3026,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3017,7 +3072,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			OBJECT(object)->flags &= 0xBFu;
  			PLAYER_INPUT(inputs)->bits = 0u;
  			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -843,7 +1060,7 @@ index 949180d..b18a08b 100644
  			if ((OBJECT(object)->flags & 0x40u) != 0u)
  				attack_2 = attack_2 | 0x80u;
  			if (move == 3u)
-@@ -3026,6 +3035,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3026,6 +3081,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			attack_2 &= 0x7Fu;
  			sound = turtle_attack_sounds_by_move[attack_2];
  			queue_sound(sound);
@@ -851,18 +1068,18 @@ index 949180d..b18a08b 100644
  			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  			move = (uint16_t)((move & 7u) + 0x300u);
  			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3050,8 +3060,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3050,8 +3106,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		}
  		PLAYER_INPUT(inputs)->bits = 0u;
  		OBJECT(object)->turtle.combo_step++;
 -		move = COMBO_STEP(turtle_combos[OBJECT(object)->kind & 3u] + ((int16_t)OBJECT(object)->turtle.combo + 2u));
 -		attack_2 = (uint8_t)(move + turtle_attack_firsts[OBJECT(object)->kind & 3u]);
-+		move = COMBO_STEP(turtle_combos[TURTLE_KIND(object) & 3u] + ((int16_t)OBJECT(object)->turtle.combo + 2u));
++		move = COMBO_STEP(mod_combos(OBJECT(object)->kind, turtle_combos[TURTLE_KIND(object) & 3u]) + ((int16_t)OBJECT(object)->turtle.combo + 2u));
 +		attack_2 = (uint8_t)(move + turtle_attack_firsts[TURTLE_KIND(object) & 3u]);
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  			attack_2 = attack_2 | 0x80u;
  		if (move == 3u)
-@@ -3060,6 +3070,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3060,6 +3116,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		attack_2 &= 0x7Fu;
  		sound = turtle_attack_sounds_by_move[attack_2];
  		queue_sound(sound);
@@ -870,7 +1087,7 @@ index 949180d..b18a08b 100644
  		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  		move = (uint16_t)((move & 7u) + 0x300u);
  		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3108,7 +3119,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3108,7 +3165,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  		hit_by = OBJECT(object)->turtle.hit_by;
  		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
  		if (x != 0xFFu)
@@ -881,7 +1098,7 @@ index 949180d..b18a08b 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.hit_reaction = 0u;
  		OBJECT(object)->turtle.reaction_step = 0u;
-@@ -3153,7 +3167,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3153,7 +3213,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  				{
  					OBJECT(target)->routine = 5u;
  					OBJECT(target)->state = 0u;
@@ -890,7 +1107,7 @@ index 949180d..b18a08b 100644
  				}
  			}
  			hit_reaction = OBJECT(object)->hit & 0x7Fu;
-@@ -3751,6 +3765,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+@@ -3751,6 +3811,7 @@ void turtle_knocked_flying_fly(uint32_t object)
  	{
  		sound = 0x89u;
  		queue_sound(sound);
@@ -951,10 +1168,10 @@ index e9ee112..942583b 100644
  	player = PLAYER_ADDRESS(0);
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..e81ec28
+index 0000000..d0acfb2
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,184 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -1009,6 +1226,8 @@ index 0000000..e81ec28
 +	for (unsigned player = 0; player < 4u; player++)
 +	{
 +		const bool waiting = PLAYER(PLAYER_ADDRESS(player))->lives != 0u && (players_in_play & (1u << player)) == 0u;
++
++		mod_track_presses(player, player_inputs(player) & (uint8_t)~player_inputs_last_frame(player) & 0x0Fu);
 +
 +		if (!waiting)
 +		{

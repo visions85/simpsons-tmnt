@@ -26,9 +26,13 @@ Insert a coin (keys 5 to 8, one a player). While a player has a credit and is no
 through the eight characters; the name shows under the player's box, with the character's picture and icon.
 Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way.
 
-Each extra character plays with one turtle's moves, timing and boxes and shows its own sprites: Lisa as
-Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have their own voices when they
-attack, are hurt, are defeated, are knocked flying and eat a pizza.
+The extra characters' attacks are their own game's, from its data: each attack's frames and how long they
+show, its reach on its strike frames, the combo's order (the swing, the second swing, the third move, and
+every third round the last move), the attack from high or low in a jump, the jump kick (jump and attack
+together), the third move at once after four quick presses of the stick, and their walking speed. The rest of
+what a character does (the jump itself, the throw, what happens when it is hit) is one turtle's with the
+character's sprites: Lisa as Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have
+their own voices when they attack, are hurt, are defeated, are knocked flying and eat a pizza.
 
 ## What is here
 
@@ -51,7 +55,9 @@ To change which animation shows for a move, edit `mod/tools/mapping.py` and run 
 
 - The ranking screen after a game has not been checked with the extra characters.
 - The attract mode's demo shows the characters last chosen.
-- The extra characters' move pairing is by eye; a few reactions (frozen in ice, held by an enemy) are stand-ins.
+- Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
+  ice, a defeated player's greyed icon) are stand-ins.
+- The jump's arc is the turtles'; the team attacks and the weapons and objects to pick up have not come over.
 - Only the players' voices come from the other game: no other sound effects, no music.
 
 ## Legal

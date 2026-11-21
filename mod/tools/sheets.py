@@ -87,3 +87,73 @@ def side_by_side(name, slots_wanted, out, cap=9, W=96, H=100):
                    fill=(255, 255, 0) if hit else (255, 255, 255))
     sheet.save(out)
     return sheet.size
+
+
+def converted(name, slots_wanted, out, cap=8, W=110, H=120):
+    """The converted frames of a character's slots as the game draws them, from assets/simpsons: the character's
+    cells in their colours, the turtle game's own sprites (an enemy it holds) in the review ramp"""
+    import struct
+    assets = '../../tmntarcade-decomp/assets/simpsons/'
+    blob = open(assets + 'data.bin', 'rb').read(); bank = np.frombuffer(open(assets + 'sprites.bin', 'rb').read(), dtype=np.uint8)
+    index = [c[0] for c in CHARACTERS].index(name)
+    _, kind, turtle = CHARACTERS[index]
+    copy, start, end = struct.unpack_from('>III', blob, 32 * index)      # (a record of data.bin's header is 32 bytes)
+    t = Turtle(); p = t.p
+    pa = np.array(G.palette_rows(SA), dtype=np.uint8)
+    pointers, slots, runs, _ = B.walk_set(p, B.SET_STARTS[turtle], turtle)
+    def cell(code):
+        raw = bank[(code - 0x4000) * 128:(code - 0x4000) * 128 + 128].reshape(4, 8, 4)
+        px = np.zeros((16, 16), dtype=np.uint8)
+        for q, (qy, qx) in enumerate(((0, 0), (0, 8), (8, 0), (8, 8))):
+            for plane in range(4):
+                bits = np.unpackbits(raw[q, :, plane]).reshape(8, 8)
+                px[qy:qy + 8, qx:qx + 8] |= (bits << plane).astype(np.uint8)
+        return px
+    wanted = [k for k in sorted(slots) if slots_wanted(k)]
+    sheet = Image.new('RGB', (W * cap, H * len(wanted)), BG); d = ImageDraw.Draw(sheet)
+    for r, k in enumerate(wanted):
+        if k[0] < 6:        # the animation the copy's own table has for the slot, walked in the copy
+            entry = T.u32(p, B.SET_STARTS[turtle] + 4 * k[0]) + 4 * k[1] - start + copy - B.DATA_BASE
+            a = struct.unpack_from('>I', blob, entry)[0] - B.DATA_BASE
+            frames = []
+            while True:
+                if frames and blob[a] == 0: break
+                frames.append(a)
+                if blob[a] == 0: break
+                a += 18 if struct.unpack_from('>h', blob, a + 8)[0] >= 0 else 10
+        else:
+            frames = [f - start + copy - B.DATA_BASE for f in runs[slots[k]]]
+        step = max(1, (len(frames) + cap - 1) // cap)
+        for col, i in enumerate(range(0, len(frames), step)):
+            if col >= cap: break
+            at = frames[i]
+            count = blob[at + 1] + 1; lst = struct.unpack_from('>I', blob, at + 2)[0]
+            cx, cy = col * W + W // 2, r * H + H - 14
+            canvas = np.array(sheet.crop((col * W, r * H, col * W + W, r * H + H)))
+            for n in reversed(range(count)):
+                e = (blob[lst - B.DATA_BASE + 8 * n:lst - B.DATA_BASE + 8 * n + 8] if lst >= B.DATA_BASE else p[lst + 8 * n:lst + 8 * n + 8])
+                size = e[0] >> 5; code = ((e[0] & 31) << 8) | e[1] | ((e[2] & 0x10) << 9) | ((e[2] & 0x20) << 9)
+                w, h = T.SIZES[size]; x, y = struct.unpack_from('>hh', e, 4)
+                for bit, need in ((1, w >= 2), (2, h >= 2), (4, w >= 4), (8, h >= 4), (16, w >= 8), (32, h >= 8)):
+                    if need: code &= ~bit
+                fx = bool(e[3] & 0x80); fy = bool(e[3] & 0x40)
+                for yy in range(h):
+                    for xx in range(w):
+                        c = code + XO[w - 1 - xx if fx else xx] + YO[h - 1 - yy if fy else yy]
+                        px = cell(c) if c >= 0x4000 else t.tiles[c % 16384]
+                        if fx: px = px[:, ::-1]
+                        if fy: px = px[::-1, :]
+                        rgb = pa[min(e[2] & 15, 8)][px] if c >= 0x4000 else RAMP[px]
+                        left, top = W // 2 + x + 16 * xx, H - 14 - y + 16 * yy
+                        if left < 0 or top < 0 or left + 16 > W or top + 16 > H: continue
+                        m = px != 0
+                        canvas[top:top + 16, left:left + 16][m] = rgb[m]
+            sheet.paste(Image.fromarray(canvas), (col * W, r * H))
+            hit = struct.unpack_from('>h', blob, at + 8)[0] >= 0
+            d.text((col * W + 2, r * H + 1), '%d.%d f%d t%d%s' % (k[0], k[1], i, blob[at], ' ATK' if hit else ''),
+                   fill=(255, 255, 0) if hit else (255, 255, 255))
+            if hit:         # the attack box: its middle in front, half its width, from a height, its height
+                depth, bx, by, half, high = struct.unpack_from('>hhhhh', blob, at + 8)
+                d.rectangle((cx + bx - half, cy - by - high, cx + bx + half, cy - by), outline=(255, 60, 60))
+    sheet.save(out)
+    return sheet.size
