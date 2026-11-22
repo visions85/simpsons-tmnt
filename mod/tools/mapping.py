@@ -255,13 +255,25 @@ MORE_GOONS = (
     # 91: the zombie, run by the same code. It swipes (10) and steps back, and from afar crouches (11)
     # and leaps, its box out as it comes down (the last frame of 11 again with it, as the set's last)
     dict(kind=0x91, behaviour=0x318C0, setup=0x319D4, strikes={0x10: (24, 8, 16, 32)},
-         charge=(0x11, (0, 8, 0, 16), -1), rows={9: 14}),
+         charge=(0x11, (0, 8, 0, 16), -1), page=1),
+    # Three enemies with few animations and one way to strike each (10):
+    # 8D: the lumberjack swings its log, and stands a while after every other swing (its 'numbers': how many
+    #     times round its standing animation, by the players)
+    dict(kind=0x8D, behaviour=0x31B36, setup=0x31BF2, strikes={0x10: (32, 32, 8, 24)}, page=2, numbers=0x31C0C),
+    # 9F: the gorilla punches, leaps at a player from afar (11, its box out all the way: that animation again with
+    #     it, as the set's last; its 'numbers': how fast it goes up, by the difficulty, 16 bits each) and walks off
+    dict(kind=0x9F, behaviour=0x31B8E, setup=0x31C1D, strikes={0x10: (16, 16, 8, 24)}, charge=(0x11, (8, 16, 0, 24)),
+         page=2, numbers=0x31C5D),
+    # 98: the one-eared rabbit strikes, and steps back
+    dict(kind=0x98, behaviour=0x2FCE6, setup=0x2FE27, strikes={0x10: (48, 16, 8, 24)}, page=3),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
 # The other game's enemies of a scene of its own are drawn with sprite palettes that scene loads past the nine
-# every scene has. The extra palette here has a row left for one: row 14 is the row 9 its zombies are drawn in,
-# that of its palette set 85 (the fourth load: bank 2D, 75A0), the first half of its third stage. Of the sets'
-# rows 9 it is the one a zombie looks right in: pale, grey-haired, in green (the others give it a palette that
-# is some other enemy's; one is no palette at all but a ramp)
-STAGE_ROWS = {14: (0x2D, 0x75A0)}
+# every scene has. The extra palette has a page of sixteen rows for each such scene that an enemy here is from
+# (a page past its first: its number, and the palette set the scene asks for, with bit 7 for the second table
+# of sets): an enemy's 'page' is the one it is drawn with, its sprite lists' palettes as they are.
+#   1  set 85, the first half of its third stage: the zombie's (pale, grey-haired, in green)
+#   2  set 88, its fifth stage: the lumberjack's and the gorilla's
+#   3  set 83: the one-eared rabbit's
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83}

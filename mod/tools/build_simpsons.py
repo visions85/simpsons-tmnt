@@ -25,7 +25,7 @@ from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_
 from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
-from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_ROWS
+from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -62,13 +62,15 @@ def cell_bytes(px):
 class Bank:
     def __init__(self):
         self.data = bytearray(BANK_CELLS * 128)
+        self.pages = bytearray(BANK_CELLS)      # the page of the extra palette a cell is drawn with
         self.next = 0
         self.known = {}
 
-    def place(self, im):
-        """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it"""
+    def place(self, im, page=0):
+        """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it, drawn with a page of the
+        extra palette"""
         h, w = im.shape[0] // 16, im.shape[1] // 16
-        key = (w, h, im.tobytes())
+        key = (w, h, im.tobytes(), page)
         if key in self.known:
             return self.known[key]
         align = ALIGN[(w, h)]
@@ -80,6 +82,7 @@ class Bank:
             for x in range(w):
                 c = code + XO[x] + YO[y]
                 self.data[c * 128:c * 128 + 128] = cell_bytes(im[y * 16:y * 16 + 16, x * 16:x * 16 + 16])
+                self.pages[c] = page
         self.known[key] = code
         return code
 
@@ -93,9 +96,10 @@ def split(w, h):
     return split(w, h // 2) + [(x, y + h // 2, a, b) for x, y, a, b in split(w, h - h // 2)]
 
 
-def convert_list(cells, bank, sprs, rows=None):
+def convert_list(cells, bank, sprs, rows=None, page=0):
     """A Simpsons sprite list as TMNT sprite list entries (8 bytes each); 'rows' gives the extra palette's row for a
-    sprite palette of the other game past its first nine"""
+    sprite palette of the other game's; 'page' is a page of the extra palette past its first, which has the
+    other game's sixteen sprite palettes of one of its scenes as they are"""
     out = []
     for s in sprs:
         size = s['attr'] & 15
@@ -108,10 +112,11 @@ def convert_list(cells, bank, sprs, rows=None):
             sub = im[py * 16:(py + ph) * 16, px * 16:(px + pw) * 16]
             if not sub.any():
                 continue
-            code = CELL_BASE + bank.place(sub)
+            code = CELL_BASE + bank.place(sub, page)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
-            colour = ((rows or {}).get(s['col'], min(s['col'], 8)) & 15) | ((code >> 13) & 7) << 4
+            row = (rows or {}).get(s['col'], s['col'] if page else min(s['col'], 8))
+            colour = (row & 15) | ((code >> 13) & 7) << 4
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0), sx, -sy))
     return out
@@ -288,7 +293,7 @@ def typed_text(lines, column):
 
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
-               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None):
+               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -319,8 +324,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     # soldier, which a turtle the goon holds shows, and one of the same times and body boxes with nothing to see,
     # for a character the goon is drawn holding (three addresses a turtle)
     # ... then its jump attack's chances by the rank, and the rank's terms (the difficulty's, the players')
-    # ... and its waits before its far strike by the players (the goon with a shovel's)
-    head = 4 + 4 * len(animations) + GOON_BEHAVIOUR_SIZE + 5 + 3 + 4 * 12 + 32 + 1 + 4 + 1 + 5 + 1
+    # ... and its waits before its far strike by the players (the goon with a shovel's), and 8 bytes of the
+    # program's that are an enemy's own ('numbers': where they are)
+    head = 4 + 4 * len(animations) + GOON_BEHAVIOUR_SIZE + 5 + 3 + 4 * 12 + 32 + 1 + 4 + 1 + 5 + 1 + 8
     body = bytearray()
     addresses = []
     lists = {}
@@ -339,7 +345,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         for i, f in enumerate(shown):
             key = (bank_f, f['sl'], f['n'])
             if key not in lists:
-                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows) or convert_sunk(cells, bank, [], 0)
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows, page) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
             if strike is not None and i >= strike:
@@ -422,6 +428,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     out += sp[GOON_JUMP_CHANCES:GOON_JUMP_CHANCES + 32] + sp[GOON_RANK_BASE:GOON_RANK_BASE + 1]
     out += sp[GOON_RANK_PLAYERS:GOON_RANK_PLAYERS + 4] + b'\0'
     out += (sp[far_waits:far_waits + 5] if far_waits else bytes(5)) + b'\0'
+    out += sp[numbers:numbers + 8] if numbers else bytes(8)
     assert len(out) == head
     return bytes(out + body)
 
@@ -793,11 +800,21 @@ def main():
         for r, g, b in rows[0]:
             shade = (0.30 * r + 0.59 * g + 0.11 * b) / 255.0
             palette += struct.pack('>H', int(tint[0] * shade) >> 3 | (int(tint[1] * shade) >> 3) << 5 | (int(tint[2] * shade) >> 3) << 10)
-    # then the other game's sprite palettes that only a stage of its has (STAGE_ROWS: the extra palette's row, and
-    # where the row is in the program's palette data, 16 colours of 16 bits as the turtle game's)
-    for row, (bank_p, address) in sorted(STAGE_ROWS.items()):
-        palette += bytes(row * 32 - len(palette)) + sp[Sp.place(bank_p, address):Sp.place(bank_p, address) + 32]
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
+    # then a page a scene of the other game's (STAGE_PAGES): its sixteen sprite palettes as its palette set loads
+    # them (the set's loads that go to its sprite palettes, at 0000 on in its palette RAM; 32 bytes a row, the
+    # words as the turtle game's), for its enemies of that scene
+    for page, request in sorted(STAGE_PAGES.items()):
+        table = 0x7EAEB if request & 0x80 else 0x7E9CB
+        at = Sp.r16(sp, table + 2 * (request & 0x7F))
+        at = Sp.place(0x2D, at) if at < 0x8000 else 0x78000 + at - 0x8000
+        rows_of_page = bytearray(palette[:9 * 32]) + bytes(7 * 32)
+        for load in range(4):
+            source, destination, count = Sp.r16(sp, at + 5 * load), Sp.r16(sp, at + 5 * load + 2), sp[at + 5 * load + 4]
+            if destination < 16 * 32:
+                count = min(count, 16 - destination // 32)
+                rows_of_page[destination:destination + 32 * count] = sp[Sp.place(0x2D, source):Sp.place(0x2D, source) + 32 * count]
+        palette += bytes(page * 16 * 32 - len(palette)) + rows_of_page
     os.makedirs(out, exist_ok=True)
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),
     # then the samples, 8 bits unsigned
@@ -825,9 +842,10 @@ def main():
     open(os.path.join(out, 'sounds.bin'), 'wb').write(sounds)
     open(os.path.join(out, 'sprites.bin'), 'wb').write(bank.data[:bank.next * 128])
     open(os.path.join(out, 'palette.bin'), 'wb').write(palette)
+    open(os.path.join(out, 'pages.bin'), 'wb').write(bank.pages[:bank.next])
     open(os.path.join(out, 'data.bin'), 'wb').write(blob)
     print('\n'.join(report))
-    print(f"data.bin {len(blob)} bytes, sprites.bin {bank.next} cells, palette.bin {len(rows)} rows")
+    print(f"data.bin {len(blob)} bytes, sprites.bin {bank.next} cells, palette.bin {len(palette) // 32} rows")
 
 
 if __name__ == '__main__':
