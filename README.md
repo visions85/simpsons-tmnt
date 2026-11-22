@@ -109,6 +109,7 @@ mod/tools/build_simpsons.py   the converter: sprites, palettes and their pages, 
 mod/tools/mapping.py          which animation of a character each of a turtle's animations shows
 mod/tools/sheets.py           review sheets of both games' animations (needs Pillow)
 mod/tests/                    control scripts for the headless game
+mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.

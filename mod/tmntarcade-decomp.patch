@@ -2953,10 +2953,10 @@ index 0000000..d392fff
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..20c38dc
+index 0000000..66bbbeb
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,548 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -3397,6 +3397,10 @@ index 0000000..20c38dc
 +		for (unsigned player = 0; player < 4u; player++)
 +			mod_lose_weapon(player);
 +	}
++	/* (for tests of what happens once the screen has scrolled: how far it has, every 600 frames) */
++	if ((logging() || getenv("TMNT_GOONS_LOG")) && tmnt_board.frame % 600u == 0u)
++		fprintf(stderr, "scroll: frame %llu the screen is at %d, %d (stage %u)\n", (unsigned long long)tmnt_board.frame,
++			(int)((int32_t)spawn_x >> 8), (int)((int32_t)spawn_y >> 8), stage);
 +	for (unsigned player = 0; player < 4u; player++)
 +	{
 +		if (g_shot_in[player] != 0u && --g_shot_in[player] == 0u)
