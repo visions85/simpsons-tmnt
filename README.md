@@ -42,13 +42,35 @@ pictures behind the best ten players, and their heads on the title screen.
 `TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goon to the enemies: the Foot soldiers all stay, and
 every second plain (purple) one that comes in brings a goon in beside it. The goon is run by that game's own
 behaviour record for it (which move and which attack it picks, at which distance and how often), read from your
-ROM set. It walks at its target, lines up, keeps its distance, rushes, strikes, and grabs: a held player
-breaks free as from a Foot soldier (the buttons or the stick), which throws the goon off and costs it life; a blow
-from another player frees them as well. From further off it jumps at its target and strikes coming down, or runs
+ROM set. As in that game a player has two sides: two goons at most close in on one, each on a side, the others
+keep their distance until a side is free, and all back off while the player is down; they share themselves out
+between the players. It walks at its target, lines up, keeps its distance, rushes, strikes, and grabs: a held
+player breaks free as from a Foot soldier (the buttons or the stick), which throws the goon off and costs it
+life; a blow from another player frees them as well. Hit, it flinches (from the front or from behind), is knocked
+down or sent flying, lies and gets up, as there; which of a turtle's blows knock it down is this mod's pairing
+(the combo's third and last, the throw, and every blow from the air). Its defeat scores a point. From further off it jumps at its target and strikes coming down, or runs
 a little instead: how often it jumps is by the other game's rank, of which only the difficulty's and the players'
-terms are counted here (so rarely with one player, mostly with four). Its other moves and its getting up again
-are not there yet. `TMNT_GOONS_LOG=1` writes what the goons do to the terminal; `TMNT_GOONS_ACTION=4` makes
-every attack the one named (in hex), for tests.
+terms are counted here (so rarely with one player, mostly with four). It does not walk round ground it cannot
+cross or climb steps yet. For tests: `TMNT_GOONS_LOG=1` writes what the goons do to the terminal,
+`TMNT_GOONS_ACTION=4` makes every attack the one named (in hex), `TMNT_GOONS_LIFE=12` gives them that much life.
+
+### Things to pick up
+
+The other game's food and its three weapons come too, read from your ROM set: what each looks like, what a food
+gives, how the food that jumps out of things there falls and bounces, each character's animations with a weapon
+in hand, a weapon's 20 uses, the slingshot's pellet.
+
+- **Food** is eaten by the player that walks onto it, a turtle as well: a burger, a hot dog, a roast and the
+  like give 3 of the 10 bars, an apple or an orange that jumps out gives 1 and is gone after a moment.
+- **The mop, the hammer and the slingshot** are for the extra characters only (a turtle has no pictures holding
+  one), so they come only while one of those is in the game. Stand on one and press attack to take it. Every
+  attack is then the weapon's swing, or the slingshot's shot; after 20 uses it is gone, and a blow knocks it out
+  of the hand.
+
+Where they come from is this mod's own: the turtle game's stages have no places for them, so a beaten enemy
+leaves one now and then (one in four; of those one in three a weapon, when a character who can hold it plays).
+For tests, `TMNT_PICKUPS=0` makes every beaten enemy leave that thing (a food's number, or 64 to 66 for the mop,
+the hammer and the slingshot) and `TMNT_PICKUPS_LOG=1` writes what becomes of them to the terminal.
 
 ## What is here
 
@@ -73,7 +95,8 @@ To change which animation shows for a move, edit `mod/tools/mapping.py` and run 
 - The attract mode's demo shows the characters last chosen.
 - Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
   ice, a defeated player's greyed icon) are stand-ins.
-- The jump's arc is the turtles'; the team attacks and the weapons and objects to pick up have not come over.
+- The jump's arc is the turtles'; the team attacks and the objects to carry and throw have not come over. A
+  weapon cannot be thrown away, and nothing in a player's box shows the uses it has left.
 - Only the players' voices come from the other game: no other sound effects, no music.
 
 ## Legal

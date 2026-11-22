@@ -183,3 +183,25 @@ GOON_STRIKES = {
 }
 GOON_BODY_BOX = 4               # (the turtle game's body box for a standing figure: its table's second record)
 HELD_SLOT = (4, 34)             # the turtle's animation held by a Foot soldier, who is drawn in its frames
+
+# The other game's weapons to pick up: an item of kind 6 (the mop), 7 (the hammer) or 8 (the slingshot), which a
+# player holds as a weapon of that kind for 20 uses. Its standing, walking and jumping animations with one in hand
+# are its own (8 times the kind less 3 after the bare-handed ones); the use is animation 50, 51 (a swing) or 52
+# (the slingshot's shot, which hits nothing itself: its pellet does)
+WEAPONS = (6, 7, 8)
+WEAPON_USE = {6: 50, 7: 51, 8: 52}
+WEAPON_THROWN = 8
+WEAPON_HALF = 16                # half the width of a swing's attack box, which ends where its strike frame does
+
+# The other game's food: an object of kind 9 whose animation is the food (the even ones lying, the next one each
+# with its balloon, shown as it is eaten), and what it gives of a life of 40 by its hit kind (FOOD_HIT_KINDS by
+# the animation's half, then PICKUP_VITALITY from kind F9 on). FOOD_MOVES has the two that jump out of things
+# there (an apple and an orange: their animation, hit kind, gravity and speeds), which here a beaten enemy leaves
+FOOD_KIND = 9
+FOODS = (0, 2, 4, 6, 8, 10, 12, 18)     # a burger, a hot dog, two plates, a roast, an apple, an orange, a cake
+FOOD_HIT_KINDS, PICKUP_VITALITY = 0x2FACE, 0x39EAD
+FOOD_MOVES = (0x2FAA4, 0x2FAAC)         # (8 bytes each: animation, hit kind, gravity, x speed, z speed, 16 bits the last three)
+# the slingshot's pellet: the weapon's item set's third animation; the height it leaves a character at
+PELLET_ANIMATION = 2
+THROW_HEIGHTS = 0x3FE7B                 # (a byte a character, by its kind)
+WEAPON_USES = 20                        # (the program's own number, a constant in its code)

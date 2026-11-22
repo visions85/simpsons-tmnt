@@ -23,6 +23,8 @@ from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD, PROFILE_P
 from mapping import BEST_PLAYERS_TINTS
 from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_WAITS, GOON_SETUP, GOON_STRIKES, GOON_BODY_BOX
 from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
+from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
+from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -436,6 +438,186 @@ def walk_set(p, start, turtle):
     return pointers, slots, runs, end
 
 
+def armed(choice, slot, weapon):
+    """A slot's choice with a weapon in hand. The program shows its standing, walking and jumping animations
+    (0 to 7) 8 times the weapon's kind less 3 further on, the weapon's own set of them; an attack is the weapon's
+    swing or throw (the throw of a held enemy stays)"""
+    shift = 8 * (weapon - 3)
+
+    def moved(number):
+        return number + shift if 0 <= number < 8 else number
+    if slot is not None and slot[0] == 3 and slot[1] != 5:
+        return WEAPON_USE[weapon]
+    if isinstance(choice, int):
+        return moved(choice)
+    if choice[0] == 'cycle':
+        return ('cycle', moved(choice[1]))
+    if choice[0] == 'seq':
+        return ('seq', [(moved(n), f) for n, f in choice[1]])
+    if choice[0] == 'sink':
+        return ('sink', [(moved(n), f, r) for n, f, r in choice[1]])
+    if choice[0] == 'strike':
+        return ('strike', moved(choice[1]), choice[2])
+    return choice
+
+
+def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None):
+    """A character's animation set at 'base': the turtle's set with the character's frames (and, with a weapon,
+    the character's with that weapon in hand). The set's bytes, the turtle's set's start and end, how many
+    animations and sprite lists, and how long into the weapon's use it strikes or throws"""
+    start = SET_STARTS[turtle]
+    pointers, slots, runs, end = walk_set(p, start, turtle)
+    limit = SET_STARTS[turtle + 1] if turtle < 3 else end
+    end = max(end, limit) if turtle < 3 else end
+    delta = base - start
+    copy = bytearray(p[start:end])
+    for place in pointers:
+        target = T.u32(p, place)
+        if not start <= target < end:
+            raise SystemExit(f"{name}: a pointer at {place:06X} leaves the set ({target:06X})")
+        struct.pack_into('>I', copy, place - start, target + delta)
+    bank_s, table = Sp.anim_set(sp, simpsons_kind)
+    animations = Sp.anim_table(sp, bank_s, table)
+    # each turtle frame's Simpsons frame: by the slot that plays it, the first one to reach it
+    chosen = {}
+    order = sorted(slots)
+    reach = {}
+    for slot in order:
+        pending = [slots[slot]]
+        while pending:
+            a = pending.pop()
+            if a in reach:
+                continue
+            reach[a] = slot
+            frames = runs[a]
+            last = frames[-1]
+            length = 18 if T.s16(p, last + 8) >= 0 else 10
+            marker = last + length
+            if not (len(frames) == 1 and p[last] == 0) and p[marker] == 0 and p[marker + 1] != 0:
+                pending.append(T.u32(p, marker + 2))
+    lists = {}
+    tail = bytearray()
+    stand = runs[slots[(0, 0)]][0]
+    own_palette = p[T.u32(p, stand + 2) + 2] & 0x0F        # the turtle's own colours: its standing frame's
+    for a, frames in sorted(runs.items()):
+        slot = reach.get(a)
+        choice = MAPPING.get(slot, 0)
+        if isinstance(choice, dict):
+            choice = choice.get(name, choice.get('*', 0))
+        if weapon:
+            choice = armed(choice, slot, weapon)
+        attacks = [i for i, frame in enumerate(frames) if T.s16(p, frame + 8) >= 0]
+        picks = plan(choice, len(frames), attacks, lambda n: source_frames(sp, bank_s, animations, n))
+        for i, frame in enumerate(frames):
+            if a != slots.get(slot) and a in runs and frame in chosen:
+                continue
+            f = picks[i]
+            # what the turtle's frame shows besides the turtle (an enemy it holds or that holds it), kept
+            front, back = others(p, frame, own_palette, HELD_RAISE.get(name, 0)) if slot in KEEP_OTHERS else (b'', b'')
+            key = (f['sl'], f['n'], front, back, f.get('rows'))
+            if key not in lists:
+                if f.get('rows') is not None:
+                    entries = convert_sunk(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']), f['rows'])
+                else:
+                    entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']))
+                entries = [front[i:i + 8] for i in range(0, len(front), 8)] + entries \
+                    + [back[i:i + 8] for i in range(0, len(back), 8)]
+                if not entries:              # nothing to show: one empty cell
+                    entries = convert_sunk(cells, bank, [], 0)
+                lists[key] = (end - start + len(tail), len(entries))
+                tail += b''.join(entries)
+            offset, count = lists[key]
+            if count > 256:
+                raise SystemExit(f"{name}: a frame of {count} sprites")
+            copy[frame - start + 1] = count - 1
+            struct.pack_into('>I', copy, frame - start + 2, base + offset)
+            chosen[frame] = True
+    # the attacks that play as in the character's own game: every frame of the animation for as long as it
+    # shows there, the attack box from its first strike frame on; the set's table of attacks points at them
+    attacks_table = T.u32(p, start + 4 * 3)
+    body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
+    moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
+    moves += [(move, number, box_x, box_half, strikes, True) for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
+    if weapon:          # every one of them the weapon's swing or throw; its reach is the strike frame's (below)
+        moves = [(move, WEAPON_USE[weapon], None, WEAPON_HALF, None, in_air) for move, _, _, _, _, in_air in moves]
+    use_delay = 0
+    for move, number, box_x, box_half, strikes, in_air in sorted(moves):
+        source = source_frames(sp, bank_s, animations, number)
+        marked = [i for i, f in enumerate(source) if f['flip']]
+        strike = marked[0] if marked else len(source) - 1
+        if strikes and name in strikes:
+            strike = min(strikes[name], len(source) - 1)
+        if weapon:
+            use_delay = sum(max(1, f['time']) for f in source[:strike])
+            pens, _, ox, _ = G.compose(cells, Sp.sprites(sp, bank_s, source[strike]['sl'], source[strike]['n']))
+            box_x = max(WEAPON_HALF, pens.shape[1] - ox - WEAPON_HALF)      # (as far as the frame reaches forward)
+        if in_air:                                   # up to its strike, which it holds until it lands
+            source = [dict(f) for f in source[:strike + 1]]
+            source[-1]['time'] = AIR_HOLD
+        records = bytearray()
+        for i, f in enumerate(source):
+            key = (f['sl'], f['n'], b'', b'', None)
+            if key not in lists:
+                entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                lists[key] = (end - start + len(tail), len(entries))
+                tail += b''.join(entries)
+            offset, count = lists[key]
+            records += struct.pack('>BBI', max(1, f['time']), count - 1, base + offset) + body_box
+            if i >= strike and weapon != WEAPON_THROWN:
+                records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
+                                       box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
+            else:
+                records += struct.pack('>h', -1)
+        records += b'\0\0'                           # (the animation ends: the attack is over)
+        if len(tail) & 1:
+            tail += b'\0'
+        struct.pack_into('>I', copy, attacks_table + 4 * move - start, base + (end - start) + len(tail))
+        tail += records
+    if len(tail) & 1:
+        tail += b'\0'
+    return bytes(copy + tail), start, end, len(runs), len(lists), use_delay if weapon else 0
+
+
+def pickups_block(sp, cells, bank, base, weapon_sets):
+    """The other game's things to pick up, at 'base' (32 bits each):
+      how many foods lie where they are put and how many jump out, the jump's gravity and its speeds across and up;
+      the slingshot's pellet's animation; the height a character's shot leaves it at (the four);
+      a weapon (the three): its animations lying and taken, its uses, and nothing;
+      a character and a weapon (four by three): the character's set with it in hand, and how far into its use
+        it strikes or shoots;
+      a food: its animations lying and eaten, and what it gives of a life of 40.
+    The animations are stills as the turtle game plays one."""
+    jumping = [(sp[a], sp[a + 1], struct.unpack_from('>HHH', sp, a + 2)) for a in FOOD_MOVES]
+    foods = [(number, sp[PICKUP_VITALITY + ((sp[FOOD_HIT_KINDS + number // 2] + 7) & 0xFF)]) for number in FOODS]
+    foods += [(number, sp[PICKUP_VITALITY + ((hit + 7) & 0xFF)]) for number, hit, _ in jumping]
+    head = 4 * 5 + 4 + 4 * 4 + 16 * len(WEAPONS) + 8 * len(CHARACTERS) * len(WEAPONS) + 12 * len(foods)
+    body = bytearray()
+
+    def still(kind, number):
+        bank_s, table = Sp.anim_set(sp, kind)
+        frame = [f for f in Sp.frames(sp, bank_s, Sp.anim_table(sp, bank_s, table)[number]) if not f['end']][0]
+        entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, frame['sl'], frame['n'])) or convert_sunk(cells, bank, [], 0)
+        if len(body) & 1:
+            body.append(0)
+        at = base + head + len(body)
+        body.extend(struct.pack('>BBIHh', 0, len(entries) - 1, at + 10, 0, -1) + b''.join(entries))
+        return at
+
+    gravity, x_speed, z_speed = jumping[0][2]
+    out = bytearray(struct.pack('>IIIII', len(FOODS), len(jumping), gravity, x_speed, z_speed))
+    out += struct.pack('>I', still(WEAPON_THROWN, PELLET_ANIMATION))
+    out += b''.join(struct.pack('>I', sp[THROW_HEIGHTS + kind]) for name, kind, turtle in CHARACTERS)
+    for weapon in WEAPONS:
+        out += struct.pack('>IIII', still(weapon, 0), still(weapon, 1), WEAPON_USES, 0)
+    for index in range(len(CHARACTERS)):
+        for weapon in WEAPONS:
+            out += struct.pack('>II', *weapon_sets[(index, weapon)])
+    for number, gives in foods:
+        out += struct.pack('>III', still(FOOD_KIND, number), still(FOOD_KIND, number + 1), gives)
+    assert len(out) == head
+    return bytes(out + body)
+
+
 def main():
     tmnt_rom, simp_rom, simp_assets, out = sys.argv[1:5]
     p = T.load_prog(tmnt_rom)
@@ -447,115 +629,15 @@ def main():
     # then its combos and its walking speeds, as the turtle game's code reads a turtle's, and its small head, a
     # sprite list and its count. After the records, the attract mode's profiles: how many, then a typed text and a
     # still animation each
-    # and, after the profiles, the address of the goon's block
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4)
+    # and, after the profiles, the address of the goon's block, and that of the things to pick up
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4)
     profiles = []
     report = []
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
-        start = SET_STARTS[turtle]
-        pointers, slots, runs, end = walk_set(p, start, turtle)
-        limit = SET_STARTS[turtle + 1] if turtle < 3 else end
-        end = max(end, limit) if turtle < 3 else end
         base = DATA_BASE + len(blob)
-        delta = base - start
-        copy = bytearray(p[start:end])
-        for place in pointers:
-            target = T.u32(p, place)
-            if not start <= target < end:
-                raise SystemExit(f"{name}: a pointer at {place:06X} leaves the set ({target:06X})")
-            struct.pack_into('>I', copy, place - start, target + delta)
-        bank_s, table = Sp.anim_set(sp, simpsons_kind)
-        animations = Sp.anim_table(sp, bank_s, table)
-        # each turtle frame's Simpsons frame: by the slot that plays it, the first one to reach it
-        chosen = {}
-        order = sorted(slots)
-        reach = {}
-        for slot in order:
-            pending = [slots[slot]]
-            while pending:
-                a = pending.pop()
-                if a in reach:
-                    continue
-                reach[a] = slot
-                frames = runs[a]
-                last = frames[-1]
-                length = 18 if T.s16(p, last + 8) >= 0 else 10
-                marker = last + length
-                if not (len(frames) == 1 and p[last] == 0) and p[marker] == 0 and p[marker + 1] != 0:
-                    pending.append(T.u32(p, marker + 2))
-        lists = {}
-        tail = bytearray()
-        stand = runs[slots[(0, 0)]][0]
-        own_palette = p[T.u32(p, stand + 2) + 2] & 0x0F        # the turtle's own colours: its standing frame's
-        for a, frames in sorted(runs.items()):
-            slot = reach.get(a)
-            choice = MAPPING.get(slot, 0)
-            if isinstance(choice, dict):
-                choice = choice.get(name, choice.get('*', 0))
-            attacks = [i for i, frame in enumerate(frames) if T.s16(p, frame + 8) >= 0]
-            picks = plan(choice, len(frames), attacks, lambda n: source_frames(sp, bank_s, animations, n))
-            for i, frame in enumerate(frames):
-                if a != slots.get(slot) and a in runs and frame in chosen:
-                    continue
-                f = picks[i]
-                # what the turtle's frame shows besides the turtle (an enemy it holds or that holds it), kept
-                front, back = others(p, frame, own_palette, HELD_RAISE.get(name, 0)) if slot in KEEP_OTHERS else (b'', b'')
-                key = (f['sl'], f['n'], front, back, f.get('rows'))
-                if key not in lists:
-                    if f.get('rows') is not None:
-                        entries = convert_sunk(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']), f['rows'])
-                    else:
-                        entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n']))
-                    entries = [front[i:i + 8] for i in range(0, len(front), 8)] + entries \
-                        + [back[i:i + 8] for i in range(0, len(back), 8)]
-                    if not entries:              # nothing to show: one empty cell
-                        entries = convert_sunk(cells, bank, [], 0)
-                    lists[key] = (end - start + len(tail), len(entries))
-                    tail += b''.join(entries)
-                offset, count = lists[key]
-                if count > 256:
-                    raise SystemExit(f"{name}: a frame of {count} sprites")
-                copy[frame - start + 1] = count - 1
-                struct.pack_into('>I', copy, frame - start + 2, base + offset)
-                chosen[frame] = True
-        # the attacks that play as in the character's own game: every frame of the animation for as long as it
-        # shows there, the attack box from its first strike frame on; the set's table of attacks points at them
-        attacks_table = T.u32(p, start + 4 * 3)
-        body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
-        moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
-        moves += [(move, number, box_x, box_half, strikes, True) for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
-        for move, number, box_x, box_half, strikes, in_air in sorted(moves):
-            source = source_frames(sp, bank_s, animations, number)
-            marked = [i for i, f in enumerate(source) if f['flip']]
-            strike = marked[0] if marked else len(source) - 1
-            if strikes and name in strikes:
-                strike = min(strikes[name], len(source) - 1)
-            if in_air:                                   # up to its strike, which it holds until it lands
-                source = [dict(f) for f in source[:strike + 1]]
-                source[-1]['time'] = AIR_HOLD
-            records = bytearray()
-            for i, f in enumerate(source):
-                key = (f['sl'], f['n'], b'', b'', None)
-                if key not in lists:
-                    entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
-                    lists[key] = (end - start + len(tail), len(entries))
-                    tail += b''.join(entries)
-                offset, count = lists[key]
-                records += struct.pack('>BBI', max(1, f['time']), count - 1, base + offset) + body_box
-                if i >= strike:
-                    records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
-                                           box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
-                else:
-                    records += struct.pack('>h', -1)
-            records += b'\0\0'                           # (the animation ends: the attack is over)
-            if len(tail) & 1:
-                tail += b'\0'
-            struct.pack_into('>I', copy, attacks_table + 4 * move - start, base + (end - start) + len(tail))
-            tail += records
-        if len(tail) & 1:
-            tail += b'\0'
+        made, start, end, animations_made, lists_made, _ = build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base)
         struct.pack_into('>III', blob, RECORD * index, base, start, end)
-        blob += copy + tail
+        blob += made
         struct.pack_into('>I', blob, RECORD * index + 24, DATA_BASE + len(blob))
         blob += bytes(step for combo in COMBOS for step in combo)
         struct.pack_into('>I', blob, RECORD * index + 28, DATA_BASE + len(blob))
@@ -585,7 +667,7 @@ def main():
         struct.pack_into('>I', blob, RECORD * index + 20, min(row, 8) << 16 | (CELL_BASE + bank.place(icon)))
         if len(blob) & 1:
             blob += b'\0'
-        report.append(f"{name}: set {base:06X}, {len(runs)} animations, {len(lists)} sprite lists, "
+        report.append(f"{name}: set {base:06X}, {animations_made} animations, {lists_made} sprite lists, "
                       f"cells so far {bank.next}")
     # the profiles: the character's portrait as a still animation, and its pages of the Simpsons program's profile
     # texts typed as the turtle game types a profile (the picture comes in on the left for the first and the last,
@@ -615,6 +697,21 @@ def main():
         blob += typed_text(lines, 26 if number & 3 in (0, 3) else 16)
     struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX, DATA_BASE + len(blob) + (len(blob) & 1))
     blob += b'\0' * (len(blob) & 1) + goon_block(sp, cells, bank, DATA_BASE + len(blob) + (len(blob) & 1), p)
+    # the characters' sets with each weapon in hand, then the block of the things to pick up
+    weapon_sets = {}
+    for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
+        for weapon in WEAPONS:
+            if len(blob) & 1:
+                blob += b'\0'
+            base = DATA_BASE + len(blob)
+            made, _, _, _, lists_made, delay = build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon)
+            weapon_sets[(index, weapon)] = (base, delay)
+            blob += made
+        report.append(f"{name}: its sets with the weapons, cells so far {bank.next}")
+    if len(blob) & 1:
+        blob += b'\0'
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4, DATA_BASE + len(blob))
+    blob += pickups_block(sp, cells, bank, DATA_BASE + len(blob), weapon_sets)
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
