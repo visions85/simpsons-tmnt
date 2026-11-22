@@ -185,9 +185,15 @@ GOON_BODY_BOX = 4               # (the turtle game's body box for a standing fig
 HELD_SLOT = (4, 34)             # the turtle's animation held by a Foot soldier, who is drawn in its frames
 
 # The other game's weapons to pick up: an item of kind 6 (the mop), 7 (the hammer) or 8 (the slingshot), which a
-# player holds as a weapon of that kind for 20 uses. Its standing, walking and jumping animations with one in hand
-# are its own (8 times the kind less 3 after the bare-handed ones); the use is animation 50, 51 (a swing) or 52
-# (the slingshot's shot, which hits nothing itself: its pellet does)
+# player holds as a weapon of that kind. Its standing, walking and jumping animations with one in hand are its own
+# (8 times the kind less 3 after the bare-handed ones); the use is animation 50, 51 (a swing) or 52 (the
+# slingshot's shot, which hits nothing itself: its pellet does). The program counts 20 uses, but only the
+# slingshot's shots; the mop and the hammer last until they are thrown away (jump and attack together: animation
+# 49, the weapon flying off as it went by on the ground)
+THROW_AWAY = 49
+TAKING = 62                     # what a character shows on taking a thing (the program's state 1D)
+# its sound effects that are a sample (the others are the FM chip's): the mop's swing (its sound command 6A)
+EFFECT_SAMPLES = (83,)
 WEAPONS = (6, 7, 8)
 WEAPON_USE = {6: 50, 7: 51, 8: 52}
 WEAPON_THROWN = 8
@@ -204,4 +210,22 @@ FOOD_MOVES = (0x2FAA4, 0x2FAAC)         # (8 bytes each: animation, hit kind, gr
 # the slingshot's pellet: the weapon's item set's third animation; the height it leaves a character at
 PELLET_ANIMATION = 2
 THROW_HEIGHTS = 0x3FE7B                 # (a byte a character, by its kind)
-WEAPON_USES = 20                        # (the program's own number, a constant in its code)
+WEAPON_USES = 20                        # (the program's own number, a constant in its code; the slingshot's shots)
+
+# The other goons, which the same code runs there: their kind, their behaviour record and their setup record (its
+# fifth and sixth bytes are its life and its points), and where their own differ from the goon's: their strikes'
+# boxes by the animation (from the program's hit box records 7E8F to 7EC7, as GOON_STRIKES), their waits before
+# a strike by the players.
+#   84  the goon with a hat throws it from afar: the hat is its set's animation 2A, which strikes for as long as
+#       it flies (GOON_FLYING: how far in front, half its width, from what height about its own and how high)
+#   82  the goon with an umbrella: a swing (20), a thrust (11), a push with it open (12), and a charge, running
+#       (10) with the umbrella's box out all the way. Its table of 40 animations shares some with the goon's
+#   83  the goon with a shovel: a swing (20), a close one (12) and a far one (11), each after a wait
+MORE_GOONS = (
+    dict(kind=0x84, behaviour=0x29D37, setup=0x29E5D),
+    dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40,
+         strikes={0x20: (32, 16, 16, 24), 0x11: (40, 8, 16, 24), 0x12: (44, 16, 16, 24)}, charge=(0x10, (8, 8, 16, 24))),
+    dict(kind=0x83, behaviour=0x29DE7, setup=0x29E81,
+         strikes={0x12: (28, 8, 16, 40), 0x20: (32, 8, 16, 24), 0x11: (72, 16, 16, 24)}, waits=0x29EE5, far_waits=0x29EF4),
+)
+GOON_FLYING = {0x2A: (0, 8, -16, 32)}

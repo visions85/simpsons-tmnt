@@ -37,10 +37,19 @@ their own voices when they attack, are hurt, are defeated, are knocked flying an
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
 
-### The goon (a trial)
+### The goons (a trial)
 
-`TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goon to the enemies: the Foot soldiers all stay, and
-every second plain (purple) one that comes in brings a goon in beside it. The goon is run by that game's own
+`TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
+every second plain (purple) one that comes in brings a goon in beside it, in turn the plain goon and the goons
+with a hat, with an umbrella and with a shovel.
+
+- The one with a **hat** comes at a player from its side, circles it, and from afar throws its hat, which flies
+  out and back and strikes whom it meets.
+- The one with an **umbrella** swings it, thrusts it, pushes with it open, and charges with it out; it paces to
+  and fro before a player.
+- The one with a **shovel** strikes close, at arm's length and from afar, each after a wait.
+
+A goon is run by that game's own
 behaviour record for it (which move and which attack it picks, at which distance and how often), read from your
 ROM set. As in that game a player has two sides: two goons at most close in on one, each on a side, the others
 keep their distance until a side is free, and all back off while the player is down; they share themselves out
@@ -52,25 +61,29 @@ down or sent flying, lies and gets up, as there; which of a turtle's blows knock
 a little instead: how often it jumps is by the other game's rank, of which only the difficulty's and the players'
 terms are counted here (so rarely with one player, mostly with four). It does not walk round ground it cannot
 cross or climb steps yet. For tests: `TMNT_GOONS_LOG=1` writes what the goons do to the terminal,
-`TMNT_GOONS_ACTION=4` makes every attack the one named (in hex), `TMNT_GOONS_LIFE=12` gives them that much life.
+`TMNT_GOONS_ACTION=4` makes every attack the one named (in hex), `TMNT_GOONS_LIFE=12` gives them that much life,
+`TMNT_GOONS_TYPE=2` makes every one the type named (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel).
 
 ### Things to pick up
 
 The other game's food and its three weapons come too, read from your ROM set: what each looks like, what a food
 gives, how the food that jumps out of things there falls and bounces, each character's animations with a weapon
-in hand, a weapon's 20 uses, the slingshot's pellet.
+in hand and throwing one away, the slingshot's 20 shots and its pellet, the mop's swing sound.
 
+- Taking a thing, an extra character stops and shows that it has it, as there.
 - **Food** is eaten by the player that walks onto it, a turtle as well: a burger, a hot dog, a roast and the
   like give 3 of the 10 bars, an apple or an orange that jumps out gives 1 and is gone after a moment.
 - **The mop, the hammer and the slingshot** are for the extra characters only (a turtle has no pictures holding
   one), so they come only while one of those is in the game. Stand on one and press attack to take it. Every
-  attack is then the weapon's swing, or the slingshot's shot; after 20 uses it is gone, and a blow knocks it out
-  of the hand.
+  attack is then the weapon's swing, a blow twice as hard, or the slingshot's shot. As in that game the slingshot
+  has 20 shots, and the mop and the hammer last, through blows too, until you throw them away: jump and attack
+  together, and the weapon flies ahead and hits what it meets. A new stage starts with empty hands.
 
 Where they come from is this mod's own: the turtle game's stages have no places for them, so a beaten enemy
 leaves one now and then (one in four; of those one in three a weapon, when a character who can hold it plays).
 For tests, `TMNT_PICKUPS=0` makes every beaten enemy leave that thing (a food's number, or 64 to 66 for the mop,
-the hammer and the slingshot) and `TMNT_PICKUPS_LOG=1` writes what becomes of them to the terminal.
+the hammer and the slingshot), `TMNT_WEAPONS=6,7,8,7` puts a weapon in each seat's hand from the start, and
+`TMNT_PICKUPS_LOG=1` writes what becomes of them to the terminal.
 
 ## What is here
 
@@ -95,8 +108,8 @@ To change which animation shows for a move, edit `mod/tools/mapping.py` and run 
 - The attract mode's demo shows the characters last chosen.
 - Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
   ice, a defeated player's greyed icon) are stand-ins.
-- The jump's arc is the turtles'; the team attacks and the objects to carry and throw have not come over. A
-  weapon cannot be thrown away, and nothing in a player's box shows the uses it has left.
+- The jump's arc is the turtles'; the team attacks and the objects to carry and throw have not come over.
+- Of the weapons' sounds only the mop's swing is the other game's (the rest are that game's FM chip's).
 - Only the players' voices come from the other game: no other sound effects, no music.
 
 ## Legal

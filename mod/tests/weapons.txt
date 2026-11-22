@@ -1,0 +1,46 @@
+# MOD test: four players in area 1 who walk right, then stand; they attack three times from frame 1330 and press
+# jump and attack together at 1700. With TMNT_CHARACTERS=4,5,6,7 TMNT_WEAPONS=6,7,8,7 each has a weapon in hand
+# from the start (the mop, the hammer, the slingshot, the hammer); TMNT_PICKUPS_LOG=1 writes their uses, the
+# slingshot's shots and the weapons thrown away
+700 press coin1
+710 press coin2
+720 press coin3
+730 press coin4
+760 press jump1
+770 press jump2
+780 press jump3
+790 press jump4
+800 poke 060120 01
+800 poke 060121 01
+900 poke 060101 02
+900 poke 060109 02
+900 poke 060111 02
+900 poke 060119 02
+1200 hold right1
+1200 hold right2
+1200 hold right3
+1200 hold right4
+1300 release right1
+1300 release right2
+1300 release right3
+1300 release right4
+1330 press attack1 2
+1330 press attack2 2
+1330 press attack3 2
+1330 press attack4 2
+1350 press attack1 2
+1350 press attack2 2
+1350 press attack3 2
+1350 press attack4 2
+1370 press attack1 2
+1370 press attack2 2
+1370 press attack3 2
+1370 press attack4 2
+1700 press attack1 2
+1700 press jump1 2
+1700 press attack2 2
+1700 press jump2 2
+1700 press attack3 2
+1700 press jump3 2
+1700 press attack4 2
+1700 press jump4 2
