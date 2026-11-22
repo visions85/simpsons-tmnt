@@ -293,7 +293,8 @@ def typed_text(lines, column):
 
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
-               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None):
+               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
+               marks=(), tables=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -326,7 +327,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     # for a character the goon is drawn holding (three addresses a turtle)
     # ... then its jump attack's chances by the rank, and the rank's terms (the difficulty's, the players')
     # ... and its waits before its far strike by the players (the goon with a shovel's), and 8 bytes of the
-    # program's that are an enemy's own ('numbers': where they are)
+    # program's that are an enemy's own ('numbers': where they are), or times of its animations ('marks')
     head = 4 + 4 * len(animations) + GOON_BEHAVIOUR_SIZE + 5 + 3 + 4 * 12 + 32 + 1 + 4 + 1 + 5 + 1 + 8
     body = bytearray()
     addresses = []
@@ -350,8 +351,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
             if strike is not None and i >= strike:
-                x, half, low, high = boxes[number]
-                body += struct.pack('>hhhhh', 4, x, low, half, high)
+                x, half, low, high = boxes[number][:4]      # (a fifth: its depth, 4 unless given)
+                body += struct.pack('>hhhhh', boxes[number][4] if len(boxes[number]) > 4 else 4, x, low, half, high)
             else:
                 body += struct.pack('>h', -1)
         # its end: back to an earlier frame of its own, round and round; else it stays (the program ends an
@@ -429,7 +430,19 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     out += sp[GOON_JUMP_CHANCES:GOON_JUMP_CHANCES + 32] + sp[GOON_RANK_BASE:GOON_RANK_BASE + 1]
     out += sp[GOON_RANK_PLAYERS:GOON_RANK_PLAYERS + 4] + b'\0'
     out += (sp[far_waits:far_waits + 5] if far_waits else bytes(5)) + b'\0'
-    out += sp[numbers:numbers + 8] if numbers else bytes(8)
+    # (... or, 'marks': how far into each of the animations named its marked frame is, the time of its frames before)
+    def marked_at(number):
+        shown = [f for f in Sp.frames(sp, bank_s, set_animations[number]) if not f['end']]
+        first = [i for i, f in enumerate(shown) if f['flip']]
+        return min(255, sum(max(1, f['time']) for f in shown[:first[0] if first else len(shown)]))
+    # (... or, 'tables': a piece of the program with an enemy's own tables, after everything else; where it is
+    # and how long)
+    if tables:
+        body += b'\0' * (len(body) & 1)
+        out += struct.pack('>II', base + head + len(body), tables[1] - tables[0])
+        body += sp[tables[0]:tables[1]]
+    else:
+        out += sp[numbers:numbers + 8] if numbers else bytes([marked_at(number) for number in marks]).ljust(8, b'\0')
     assert len(out) == head
     return bytes(out + body)
 

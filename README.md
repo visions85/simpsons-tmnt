@@ -41,7 +41,9 @@ pictures behind the best ten players, and their heads on the title screen.
 
 `TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
 every second plain (purple) one that comes in brings a goon in beside it, in turn the plain goon, the goons
-with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, the zombie, the lumberjack, the gorilla, the one-eared rabbit and the three ninjas.
+with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, the zombie, the lumberjack, the
+gorilla, the one-eared rabbit, the three ninjas, the zombie that takes hold, the donut, the zombie that goes
+under the ground, the devil on a cloud and the saxophone.
 
 - The one with a **hat** comes at a player from its side, circles it, and from afar throws its hat, which flies
   out and back and strikes whom it meets.
@@ -53,7 +55,17 @@ with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, 
 - The **fat** goon has half as much life again. It walks up and swings, strikes after a wind-up, jumps to come
   down on a player, and backs into one belly out. Three more look the same and fight their own way: one
   grabs a player and holds it (breaking free knocks it down), one only strikes, one grabs and jumps.
-- The **zombie** comes up out of the ground, swipes and steps back, and from afar leaps at a player.
+- The **zombie** comes up out of the ground, swipes and steps back, and from afar leaps at a player. Its
+  other, red-brown in green, swipes too, and sinks into the ground to come up nearer. A third, a hand out of
+  the ground first, has no blow: it walks at a player and takes hold (breaking free knocks it back).
+- The **donut** rolls at a player and, from further off, throws a small one.
+- The **devil on a cloud** and the **saxophone** fly, bobbing, to and fro about a player, by their own tables
+  there. The devil stops, calls its lightning and lets a bolt down under it; the saxophone throws notes as it
+  flies, three in a row, which burst where they land. A blow reaches one from a jump, or from the ground when it
+  dips; hit, it stops, shakes and flashes. They take more blows than the others (seven and six), and after a
+  while (10 and 20 seconds) rise away unbeaten. The saxophone leaps in from the front as there, twice its size
+  and shrinking (the turtle game's sprite chip cannot draw a sprite bigger, so the runtime here draws the other
+  game's sprites so when asked).
 - The **lumberjack** swings its log, and stands a while after every other swing. The **gorilla** punches,
   leaps at a player from afar and walks off. The **one-eared rabbit** strikes and steps back.
 - The **ninjas** are three: one fights hand to hand, one throws stars, one does some of each and vanishes in
@@ -61,8 +73,8 @@ with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, 
   player, and rush in with a leap.
 
 The other game draws an enemy of one of its scenes with sprite palettes only that scene loads. The extra palette
-here has a page for each such scene (the zombie's, the lumberjack's and the gorilla's, the rabbit's, the
-ninja's), and a
+here has a page for each such scene (the zombies', the lumberjack's and the gorilla's, the rabbit's, the
+ninja's, the donut's), and a
 sprite's cell says which page it is drawn with.
 
 A goon is run by that game's own
@@ -80,7 +92,8 @@ cross or climb steps yet. For tests: `TMNT_GOONS_LOG=1` writes what the goons do
 `TMNT_GOONS_ACTION=4` makes every attack the one named (in hex), `TMNT_GOONS_LIFE=12` gives them that much life,
 `TMNT_GOONS_TYPE=2` makes every one the type named (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel, 4 bombs,
 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie, 10 the lumberjack,
-11 the gorilla, 12 the one-eared rabbit, 13 to 15 the ninjas).
+11 the gorilla, 12 the one-eared rabbit, 13 to 15 the ninjas, 16 the zombie that takes hold, 17 the donut,
+18 the zombie that goes under the ground, 19 the devil on a cloud, 20 the saxophone).
 
 ### Things to pick up
 

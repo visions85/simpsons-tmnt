@@ -277,6 +277,32 @@ MORE_GOONS = (
          strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
     dict(kind=0xA1, behaviour=0x339B0, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
          strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
+    # 97: the zombie that takes hold of a player (its one attack), drawn holding each character (animations 12 to
+    # 15). It has no blow, and of being hit only a shudder. It comes out of the ground a hand first (10, then 11):
+    # its 'numbers' are its ways in there (a wait and a place each), of which the second's wait is taken here
+    dict(kind=0x97, behaviour=0x31A88, setup=0x31AEC, strikes={}, page=1, numbers=0x31AF8),
+    # B7: the donut rolls at a player (13 its wind-up, 14 the roll, its box out all the way: the program's hit
+    # box record 7DA6) and throws a small one (10 the throw, 12 the small one flying: 7DAE)
+    dict(kind=0xB7, behaviour=0x33DB6, setup=0x33E1A, strikes={}, flying={0x14: (0, 16, 8, 32), 0x12: (0, 4, 8, 16)},
+         page=5),
+    # 91 again: the zombie's other, in the scene's next sprite palette (its setup sets its sprites' attributes so)
+    # and with a behaviour of its own: it sinks into the ground (13), goes under it toward a player and comes up
+    # (12). Its 'marks': those two animations' marked frames, from which no blow reaches it and one does again
+    dict(kind=0x91, behaviour=0x31918, setup=0x319D4, strikes={0x10: (24, 8, 16, 32)},
+         charge=(0x11, (0, 8, 0, 16), -1), page=1, rows={9: 10}, marks=(0x13, 0x12)),
+    # The sixth stage's two that fly, with code of their own there and no behaviour record (the 'behaviour' here is
+    # not one, and not read). Each flies about a player by tables of its own, which come whole ('tables': from
+    # where to where in the program): the ways and the rates its heading sweeps, its bobbing up and down, its
+    # shake when hit, its waits between attacks, its speeds by its heading.
+    # C7: the devil on a cloud stops and lets a bolt of lightning down under it (its set's animation 09, its box
+    #     out all the time: the program's hit box record 7D7F; its fifth number is its depth)
+    dict(kind=0xC7, behaviour=0x31D77, setup=0x31DC2, strikes={}, flying={0x09: (0, 12, 0, 40, 16)}, page=5,
+         tables=(0x31D77, 0x31EA0)),
+    # B8: the saxophone throws notes as it flies, three one after the other (animations 11 to 14, 18 and 19);
+    #     where a note lands it bursts (the set 04's first animation, the set's last here), a blow for two frames
+    #     (7E70)
+    dict(kind=0xB8, behaviour=0x33E68, setup=0x33EB7, strikes={}, flying={}, extras=((0x04, 0x00, (0, 8, 8, 8)),),
+         page=5, tables=(0x33E68, 0x34000)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -288,4 +314,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   2  set 88, its fifth stage: the lumberjack's and the gorilla's
 #   3  set 83: the one-eared rabbit's
 #   4  set 8D, its seventh stage: the ninja's
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D}
+#   5  set 8B, its sixth stage: the donut's
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B}
