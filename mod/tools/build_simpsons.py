@@ -10,6 +10,9 @@ simpsons-decomp extractor wrote, and writes into <tmnt assets>/simpsons/:
                 a turtle's set whose frames show a Simpsons character's sprite lists instead
 No game data is in this file: everything comes from the ROM sets at run time.
 
+  sound_program.bin, sound_samples.bin   the other game's sound program and its samples as its ROMs have them,
+                for its own sound board, which the game runs beside the turtle game's
+
 Usage: build_simpsons.py TMNT_ROM_DIR SIMPSONS_ROM_DIR SIMPSONS_ASSETS OUT_DIR
 """
 import os, struct, sys
@@ -23,9 +26,12 @@ from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD, PROFILE_P
 from mapping import BEST_PLAYERS_TINTS
 from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_WAITS, GOON_SETUP, GOON_STRIKES, GOON_BODY_BOX
 from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
+from mapping import ZOOM_STEPS_POINTER, ZOOM_STEPS_BANK
+from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
-from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
+from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
+from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -108,17 +114,29 @@ def convert_list(cells, bank, sprs, rows=None, page=0):
         flip_x = bool(s['code'] & 0x8000) ^ bool(s['attr'] & 0x10)
         flip_y = bool(s['attr'] & 0x20)
         left, top = s['x'] - w * 8, -s['y'] - h * 8          # screen offsets from the object's point
-        for px, py, pw, ph in split(w, h):
+        pieces = split(w, h)
+        for px, py, pw, ph in pieces:
             sub = im[py * 16:(py + ph) * 16, px * 16:(px + pw) * 16]
             if not sub.any():
                 continue
+            # (a sprite that is not one of the turtle game's sizes is two or four of them here, side by side or one
+            # above another: which of them this one is, counted the way they are on the screen, in the low bits of
+            # its flips, so that zoomed they are placed and drawn as the one sprite they are there. 0 a whole one;
+            # else 1 and 2 the two, or 3 to 6 the four, and 8 more when they are one above another)
+            part = 0
+            if len(pieces) > 1:
+                down = pieces[0][0] == pieces[1][0]
+                index = py // ph if down else px // pw
+                if flip_y if down else flip_x:
+                    index = len(pieces) - 1 - index
+                part = (8 if down else 0) | (1 + (2 + index if len(pieces) == 4 else index))
             code = CELL_BASE + bank.place(sub, page)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
             row = (rows or {}).get(s['col'], s['col'] if page else min(s['col'], 8))
             colour = (row & 15) | ((code >> 13) & 7) << 4
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
-                                   (0x80 if flip_x else 0) | (0x40 if flip_y else 0), sx, -sy))
+                                   (0x80 if flip_x else 0) | (0x40 if flip_y else 0) | part, sx, -sy))
     return out
 
 
@@ -294,7 +312,7 @@ def typed_text(lines, column):
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
-               marks=(), tables=None):
+               marks=(), tables=None, marked=None, tails=(), only=()):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -307,19 +325,22 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     if table_size:          # (a table that shares animations with another's, which the walk of it stops at)
         animations = [Sp.r16(sp, Sp.place(bank_s, table) + 2 * i) for i in range(table_size)]
     flying = GOON_FLYING if flying is None else flying      # (the animations that strike all the time they show)
-    boxes = [strikes.get(number) or flying.get(number) for number in range(len(animations))]
+    marked = marked or {}           # (the animations whose box is out on their marked frames only)
+    boxes = [strikes.get(number) or flying.get(number) or marked.get(number) for number in range(len(animations))]
     always = [number in flying for number in range(len(animations))]
     sets = [(bank_s, address, 0) for address in animations]
-    if charge:              # (one more: an animation of the set with a strike's box on every frame, its charge;
-        #                      from a frame of it on, when a third number says which)
-        sets.append((bank_s, animations[charge[0]], charge[2] if len(charge) > 2 else 0))
-        boxes.append(charge[1])
-        always.append(True)
-    for other, number, box in extras:       # (and animations of other sets, a box on every frame of one or none)
+    if only:                # (a set of many things of which the enemy is a few animations: the others are its first)
+        sets = [(bank_s, animations[number if number in only else only[0]], 0) for number in range(len(animations))]
+    for other, number, box in extras:       # (animations of other sets, a box on every frame of one or none)
         bank_o, table_o = Sp.anim_set(sp, other)
         sets.append((bank_o, Sp.anim_table(sp, bank_o, table_o)[number], 0))
         boxes.append(box)
         always.append(box is not None)
+    if charge:              # (and one more, the last: an animation of the set with a strike's box on every frame,
+        #                      its charge; from a frame of it on, when a third number says which)
+        sets.append((bank_s, animations[charge[0]], charge[2] if len(charge) > 2 else 0))
+        boxes.append(charge[1])
+        always.append(True)
     set_animations = animations
     animations = [address for _, address, _ in sets]
     # ... and, for the four turtles, the animation each shows held by a Foot soldier, a copy of it without the
@@ -336,8 +357,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         frames = Sp.frames(sp, bank_f, address)
         shown = [f for f in frames if not f['end']][first:]
         end = frames[-1]['raw'] if frames and frames[-1]['end'] else None
-        marked = [i for i, f in enumerate(shown) if f['flip']]
-        strike = marked[0] if marked and boxes[number] else None
+        marks_at = [i for i, f in enumerate(shown) if f['flip']]
+        strike = marks_at[0] if marks_at and boxes[number] else None
         if always[number]:                  # (a thing that strikes all the time it flies, a charge)
             strike = 0
         if len(body) & 1:
@@ -350,7 +371,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows, page) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
-            if strike is not None and i >= strike:
+            if strike is not None and i >= strike and (number not in marked or f['flip']):
                 x, half, low, high = boxes[number][:4]      # (a fifth: its depth, 4 unless given)
                 body += struct.pack('>hhhhh', boxes[number][4] if len(boxes[number]) > 4 else 4, x, low, half, high)
             else:
@@ -358,6 +379,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         # its end: back to an earlier frame of its own, round and round; else it stays (the program ends an
         # animation that is played once by going back to its own last frame)
         own = end is not None and end[0] & 1 and (end[2] << 8 | end[3]) == address and end[1] < len(shown) - 1
+        # (one of 'tails' goes back to a frame of its own past its first, its end naming that frame's place)
+        if number in tails and end is not None and end[0] & 1 and (end[2] << 8 | end[3]) == address + 4 * end[1]:
+            own = end[1] < len(shown) - 1
         if own and len(shown) > 1:
             body += struct.pack('>BBI', 0, 1, base + head + places[end[1]])
         else:
@@ -424,8 +448,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     leaves = 0
     if len(set_animations) > throw:
         thrown = [f for f in Sp.frames(sp, bank_s, set_animations[throw]) if not f['end']]
-        marked = [i for i, f in enumerate(thrown) if f['flip']]
-        leaves = min(255, sum(max(1, f['time']) for f in thrown[:marked[0] if marked else len(thrown) // 2]))
+        leaves_at = [i for i, f in enumerate(thrown) if f['flip']]
+        leaves = min(255, sum(max(1, f['time']) for f in thrown[:leaves_at[0] if leaves_at else len(thrown) // 2]))
     out += bytes([sp[setup + 4], sp[setup + 5], leaves]) + held
     out += sp[GOON_JUMP_CHANCES:GOON_JUMP_CHANCES + 32] + sp[GOON_RANK_BASE:GOON_RANK_BASE + 1]
     out += sp[GOON_RANK_PLAYERS:GOON_RANK_PLAYERS + 4] + b'\0'
@@ -442,7 +466,11 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         out += struct.pack('>II', base + head + len(body), tables[1] - tables[0])
         body += sp[tables[0]:tables[1]]
     else:
-        out += sp[numbers:numbers + 8] if numbers else bytes([marked_at(number) for number in marks]).ljust(8, b'\0')
+        own_numbers = bytearray(sp[numbers:numbers + 8] if numbers else bytes(8))
+        if marks:           # (with numbers of the program's too, the marks are the last of the eight)
+            at = 8 - len(marks) if numbers else 0
+            own_numbers[at:at + len(marks)] = bytes(marked_at(number) for number in marks)
+        out += own_numbers
     assert len(out) == head
     return bytes(out + body)
 
@@ -493,7 +521,7 @@ def walk_set(p, start, turtle):
     return pointers, slots, runs, end
 
 
-def armed(choice, slot, weapon):
+def armed(choice, slot, weapon, use):
     """A slot's choice with a weapon in hand. The program shows its standing, walking and jumping animations
     (0 to 7) 8 times the weapon's kind less 3 further on, the weapon's own set of them; an attack is the weapon's
     swing or throw (the throw of a held enemy stays)"""
@@ -502,7 +530,7 @@ def armed(choice, slot, weapon):
     def moved(number):
         return number + shift if 0 <= number < 8 else number
     if slot is not None and slot[0] == 3 and slot[1] != 5:
-        return WEAPON_USE[weapon]
+        return use
     if isinstance(choice, int):
         return moved(choice)
     if choice[0] == 'cycle':
@@ -521,6 +549,7 @@ def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None
     the character's with that weapon in hand). The set's bytes, the turtle's set's start and end, how many
     animations and sprite lists, and how long into the weapon's use it strikes or throws"""
     start = SET_STARTS[turtle]
+    use = WEAPON_USE_OWN.get((weapon, simpsons_kind), WEAPON_USE.get(weapon))      # (the animation of the thing's use)
     pointers, slots, runs, end = walk_set(p, start, turtle)
     limit = SET_STARTS[turtle + 1] if turtle < 3 else end
     end = max(end, limit) if turtle < 3 else end
@@ -560,7 +589,7 @@ def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None
         if isinstance(choice, dict):
             choice = choice.get(name, choice.get('*', 0))
         if weapon:
-            choice = armed(choice, slot, weapon)
+            choice = armed(choice, slot, weapon, use)
         attacks = [i for i, frame in enumerate(frames) if T.s16(p, frame + 8) >= 0]
         picks = plan(choice, len(frames), attacks, lambda n: source_frames(sp, bank_s, animations, n))
         for i, frame in enumerate(frames):
@@ -594,7 +623,7 @@ def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None
     moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
     moves += [(move, number, box_x, box_half, strikes, True) for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
     if weapon:          # every one of them the weapon's swing or throw; its reach is the strike frame's (below)
-        moves = [(move, WEAPON_USE[weapon], None, WEAPON_HALF, None, in_air) for move, _, _, _, _, in_air in moves]
+        moves = [(move, use, None, WEAPON_HALF, None, in_air) for move, _, _, _, _, in_air in moves]
     use_delay = 0
     for move, number, box_x, box_half, strikes, in_air in sorted(moves):
         source = source_frames(sp, bank_s, animations, number)
@@ -618,7 +647,7 @@ def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None
                 tail += b''.join(entries)
             offset, count = lists[key]
             records += struct.pack('>BBI', max(1, f['time']), count - 1, base + offset) + body_box
-            if i >= strike and weapon != WEAPON_THROWN:
+            if i >= strike and weapon not in WEAPONS_NO_BLOW:
                 records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
                                        box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
             else:
@@ -710,8 +739,8 @@ def main():
     # sprite list and its count. After the records, the attract mode's profiles: how many, then a typed text and a
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
-    # other goons' blocks (MORE_GOONS)
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS))
+    # other goons' blocks (MORE_GOONS), and that of the players' blows
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4)
     profiles = []
     report = []
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
@@ -794,12 +823,23 @@ def main():
     struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4, DATA_BASE + len(blob))
     blob += pickups_block(p, sp, cells, bank, DATA_BASE + len(blob), weapon_sets)
     for number, goon in enumerate(MORE_GOONS):
-        kind = goon['kind']
+        kind = goon.get('kind', GOON_KIND)
         if len(blob) & 1:
             blob += b'\0'
         struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * number, DATA_BASE + len(blob))
         blob += goon_block(sp, cells, bank, DATA_BASE + len(blob), p, **goon)
         report.append(f"goon {kind:02X}: cells so far {bank.next}")
+    # the players' blows: what each takes and its kind, two bytes each: the combo's four moves', then an attack's
+    # from high and from low in a jump
+    if len(blob) & 1:
+        blob += b'\0'
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS), DATA_BASE + len(blob))
+    blob += b''.join(sp[PLAYER_MOVES + 4 * move + 2:PLAYER_MOVES + 4 * move + 4] for move in range(4))
+    blob += b''.join(sp[at:at + 2] for at in PLAYER_JUMP_ATTACKS)
+    # ... and, after them, the program's table of how far from an object's place a zoomed sprite goes, by the zoom
+    # (from 10 to FF: 240 numbers of 16 bits, 256 at its own size)
+    steps = Sp.place(ZOOM_STEPS_BANK, Sp.r16(sp, ZOOM_STEPS_POINTER))
+    blob += sp[steps:steps + 2 * 240]
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
@@ -854,6 +894,10 @@ def main():
     for rate, data in voices:
         sounds += data
     open(os.path.join(out, 'sounds.bin'), 'wb').write(sounds)
+    # the other game's sound board's ROMs, for it to run on in the game (runtime/src/mod_simpsons_board.c)
+    open(os.path.join(out, 'sound_program.bin'), 'wb').write(open(os.path.join(simp_rom, SOUND_PROGRAM), 'rb').read())
+    open(os.path.join(out, 'sound_samples.bin'), 'wb').write(
+        b''.join(open(os.path.join(simp_rom, name), 'rb').read() for name in SOUND_SAMPLES))
     open(os.path.join(out, 'sprites.bin'), 'wb').write(bank.data[:bank.next * 128])
     open(os.path.join(out, 'palette.bin'), 'wb').write(palette)
     open(os.path.join(out, 'pages.bin'), 'wb').write(bank.pages[:bank.next])

@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 29895b3..0a2b96e 100644
+index 29895b3..a67819d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -36,6 +36,8 @@ add_library(tmnt_runtime STATIC
+@@ -36,9 +36,32 @@ add_library(tmnt_runtime STATIC
  	runtime/src/assets.c
  	runtime/src/music.c
  	runtime/src/png.c
@@ -11,11 +11,35 @@ index 29895b3..0a2b96e 100644
  )
  target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
  
++# MOD: the other game's sound board beside this one's, so that its sounds are made as it makes them: the Simpsons
++# decompilation's sound program and chips (its sources, where setup.sh cloned it beside this one) with
++# runtime/src/mod_simpsons_board.c, in a library of their own whose names stay inside it (the two games' sound
++# programs have many in common); without that decompilation the game is built without it, and plays its own sounds
++# in their place
++set(MOD_SIMPSONS_DECOMP ${CMAKE_SOURCE_DIR}/../simpsons-decomp CACHE PATH "The Simpsons decompilation, for its sound board")
++if(EXISTS ${MOD_SIMPSONS_DECOMP}/src/sound/main.c AND NOT MSVC)
++	file(GLOB MOD_SIMPSONS_SOUND_PROGRAM CONFIGURE_DEPENDS ${MOD_SIMPSONS_DECOMP}/src/sound/*.c)
++	add_library(mod_simpsons_sound SHARED runtime/src/mod_simpsons_board.c
++		${MOD_SIMPSONS_DECOMP}/runtime/src/sound_cpu.c ${MOD_SIMPSONS_DECOMP}/runtime/src/sound_board.c
++		${MOD_SIMPSONS_DECOMP}/runtime/src/ym2151.c ${MOD_SIMPSONS_DECOMP}/runtime/src/k053260.c
++		${MOD_SIMPSONS_SOUND_PROGRAM})
++	target_include_directories(mod_simpsons_sound PRIVATE ${MOD_SIMPSONS_DECOMP}/runtime/include
++		${MOD_SIMPSONS_DECOMP}/runtime/src ${MOD_SIMPSONS_DECOMP}/src/sound)
++	set_target_properties(mod_simpsons_sound PROPERTIES C_VISIBILITY_PRESET hidden
++		LIBRARY_OUTPUT_DIRECTORY ${TMNT_BIN_DIR} BUILD_RPATH_USE_ORIGIN ON)
++	target_compile_definitions(tmnt_runtime PRIVATE MOD_SIMPSONS_SOUND=1)
++	target_link_libraries(tmnt_runtime PUBLIC mod_simpsons_sound)
++	set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
++endif()
++
+ # The reader of the player's ROM set: for the tools that run the original code, never for the game
+ add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
+ target_link_libraries(tmnt_rom_set PUBLIC tmnt_runtime)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..e230814 100644
+index a0895c2..897413d 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,68 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,89 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -50,20 +74,33 @@ index a0895c2..e230814 100644
 +uint32_t mod_air_gravity(uint32_t player, uint32_t move);
 +void mod_track_presses(uint32_t player, uint32_t pressed);
 +uint32_t mod_flurry_move(uint32_t player);
++uint32_t mod_blow(uint32_t player, uint32_t move);
++uint32_t mod_zoom_step(unsigned zoom);
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
++#define MOD_GOON_TYPES 42u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
 +                                                   takes hold, 17 the donut, 18 the zombie that goes under the ground, 19 the
-+                                                   devil on a cloud, 20 the saxophone) */
++                                                   devil on a cloud, 20 the saxophone, 21 to 26 the men in suits,
++                                                   27 the clown on a ball, 28 the goon with a hose, 29 the man with a
++                                                   mallet, 30 the ghost on a rope, 31 the swarm, 32 to 34 the
++                                                   goon with other behaviours, 35 the one with a hat with another,
++                                                   36 the robot; 37 to 39 the animals that harm nobody: a cat,
++                                                   a squirrel, a dog, and 40 and 41 the bluebird and the rabbit that stands about) */
 +int mod_goons_wanted(void);
 +void mod_set_held_by_goon(uint32_t player, int held);
 +/* the things to pick up: their block of data.bin (mod/tools/build_simpsons.py, pickups_block), where in it the
 +   weapons, the characters' sets with them and the foods are, and the weapon a player has in hand */
-+enum { MOD_PICKUPS_PELLET = 20, MOD_PICKUPS_HEIGHTS = 24, MOD_PICKUPS_WEAPONS = 40, MOD_PICKUPS_SETS = 88, MOD_PICKUPS_SET = 16,
-+	MOD_PICKUPS_TAKING = 280, MOD_PICKUPS_FOODS = 296 };
++enum { MOD_PICKUPS_PELLET = 20, MOD_PICKUPS_HEIGHTS = 24, MOD_PICKUPS_WEAPONS = 40, MOD_PICKUPS_SETS = 104, MOD_PICKUPS_SET = 16,
++	MOD_PICKUPS_TAKING = 360, MOD_PICKUPS_FOODS = 376 };
++/* (a thing held is one of four: the three weapons, 6 to 8, and 9, an animal carried over the head: objects/mod_goon.c) */
++#define MOD_HELD_ANIMAL 9u
++int mod_animal_take(uint32_t turtle);
++void mod_animal_throw(unsigned player);
++void mod_animal_let_go(unsigned player);
 +uint32_t mod_pickups_block(void);
 +unsigned mod_weapon(uint32_t player);
 +void mod_take_weapon(uint32_t player, unsigned weapon);
@@ -75,8 +112,16 @@ index a0895c2..e230814 100644
 +/* their voices (runtime/src/mod_sound.c): MOD_VOICES a character */
 +enum { MOD_VOICE_ATTACK, MOD_VOICE_HURT, MOD_VOICE_DEFEATED, MOD_VOICE_SCREAM, MOD_VOICE_STUNNED, MOD_VOICE_EATING,
 +	MOD_VOICES };
++/* ... and the other game's sound effects that are one sample, after the four characters' voices: the mop's swing */
++enum { MOD_EFFECT_MOP = 4 * MOD_VOICES };
++/* ... and those its sound program makes on its chips, by the word that game's program queues for its sound board
++   (runtime/src/mod_simpsons_board.c runs it): a jump in, a landing, an enemy hit; the mop's swing, the hammer's
++   blow, and the slingshot's shot or a weapon thrown away */
++enum { MOD_SOUND_JUMP_IN = 0x0301, MOD_SOUND_LANDING = 0x2000, MOD_SOUND_HIT = 0x6300, MOD_SOUND_MOP = 0x6A00,
++	MOD_SOUND_HAMMER = 0x1E00, MOD_SOUND_THROW = 0x1900 };
 +void mod_sound_load(const char *folder);
 +void mod_sound_play(unsigned sample);
++int mod_sound_command(unsigned word);
 +void mod_voice(unsigned player, unsigned voice);
 +float mod_sound_next(uint32_t rate);
 +void mod_characters_from_environment(void);
@@ -195,10 +240,10 @@ index 996f6f0..9200d6d 100644
  uint8_t game_speech[GAME_SPEECH_SIZE];
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..f68ff3b
+index 0000000..6da15a7
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,411 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -253,6 +298,13 @@ index 0000000..f68ff3b
 +	return data ? (uint32_t)data[0] << 24 | (uint32_t)data[1] << 16 | (uint32_t)data[2] << 8 | data[3] : 0u;
 +}
 +
++static unsigned mod_data8(uint32_t address)
++{
++	const uint8_t *data = assets_data_at(address);
++
++	return data ? data[0] : 0u;
++}
++
 +int mod_characters_available(void)
 +{
 +	return assets_data_at(MOD_DATA) != NULL;
@@ -289,7 +341,7 @@ index 0000000..f68ff3b
 +void mod_take_weapon(uint32_t player, unsigned weapon)
 +{
 +	player &= 3u;
-+	if (mod_player_character[player] < 4u || mod_pickups_block() == 0u || weapon < 6u || weapon > 8u)
++	if (mod_player_character[player] < 4u || mod_pickups_block() == 0u || weapon < 6u || weapon > MOD_HELD_ANIMAL)
 +		return;
 +	g_weapon[player] = (uint8_t)weapon;
 +	g_weapon_uses[player] = (uint8_t)read32(mod_pickups_block() + MOD_PICKUPS_WEAPONS + 16u * (weapon - 6u) + 8u);
@@ -366,7 +418,7 @@ index 0000000..f68ff3b
 +	if (g_weapon[player & 3u] != 0u)
 +	{
 +		const uint32_t set = mod_pickups_block() + MOD_PICKUPS_SETS
-+			+ MOD_PICKUPS_SET * (3u * (character - 4u) + (g_weapon[player & 3u] - 6u));
++			+ MOD_PICKUPS_SET * (4u * (character - 4u) + (g_weapon[player & 3u] - 6u));
 +
 +		if (!g_weapon_using[player & 3u] && g_weapon[player & 3u] == 8u && g_weapon_uses[player & 3u] == 0u)
 +			g_weapon[player & 3u] = 0u;
@@ -457,6 +509,7 @@ index 0000000..f68ff3b
 +/* The quick presses of the stick: every frame, with whether the player pressed a direction on it. A press within
 +   12 frames of the one before is a quick one, up to four */
 +static uint8_t g_since_press[4] = { 14, 14, 14, 14 }, g_quick_presses[4], g_flurries[4];
++static uint8_t g_flurried[4];   /* the player's attack on the ground is the one after four quick presses */
 +
 +void mod_track_presses(uint32_t player, uint32_t pressed)
 +{
@@ -476,8 +529,10 @@ index 0000000..f68ff3b
 +uint32_t mod_flurry_move(uint32_t player)
 +{
 +	player &= 3u;
++	g_flurried[player] = 0u;
 +	if (!mod_own_moves(player) || g_since_press[player] >= 8u || g_quick_presses[player] < 4u)
 +		return 0u;
++	g_flurried[player] = 1u;
 +	g_quick_presses[player] = 0u;
 +	if (++g_flurries[player] >= 8u)
 +	{
@@ -485,6 +540,44 @@ index 0000000..f68ff3b
 +		return 4u;
 +	}
 +	return 2u;
++}
++
++/* What an extra character's blow is in its own game, for that game's enemies here: what it takes of an enemy's life
++   there (the high byte) and its kind (the low: 11 and 12 ordinary, 13 sends flying, 14 knocks down), by the turtle
++   game's move it is (0, 1, 2 and 4 its combo's four; 8 the jump kick; 9 and 10 an attack from high in a jump, 11
++   from low). 0 for a turtle's, which is of no kind of that game's. The combo's and the jump attacks' are that
++   program's tables' (the block mod/tools/build_simpsons.py writes after the enemies'); the others its code's. */
++#define MOD_BLOWS_SLOT (MOD_GOON_TYPES - 1u)     /* (after the enemies' blocks' addresses: mod_goon_block_of) */
++uint32_t mod_blow(uint32_t player, uint32_t move)
++{
++	static const uint8_t k_combo[5] = { 0, 1, 2, 2, 3 };    /* (the turtle's move behind it, 3, as the third) */
++	const uint32_t blows = mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_BLOWS_SLOT) : 0u;
++	unsigned which;
++
++	player &= 3u;
++	if (!mod_own_moves(player) || !blows)
++		return 0u;
++	if (g_weapon[player] == 6u || g_weapon[player] == 7u)
++		return 0x0813u;
++	if (move == 8u)
++		return 0x0C13u;
++	if (move < 5u && g_flurried[player])
++		return 0x0414u;
++	which = move == 9u || move == 10u ? 4u : move == 11u ? 5u : move < 5u ? k_combo[move] : 0u;
++	return ((uint32_t)mod_data8(blows + 2u * which) << 8) | mod_data8(blows + 2u * which + 1u);
++}
++
++/* The other game's program's step for a zoom (10 to FF; 40 the sprite's own size), in 256ths: how far from a zoomed
++   object's place the middle of one of its sprites goes for each pixel it is from it at its own size. From that
++   program's table (after the blows, in their block); without it, what the zoom makes of a pixel. */
++uint32_t mod_zoom_step(unsigned zoom)
++{
++	const uint32_t blows = mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_BLOWS_SLOT) : 0u;
++
++	zoom = zoom < 0x10u ? 0x10u : zoom > 0xFFu ? 0xFFu : zoom;
++	if (!blows)
++		return 0x4000u / zoom;
++	return ((uint32_t)mod_data8(blows + 12u + 2u * (zoom - 0x10u)) << 8) | mod_data8(blows + 12u + 2u * (zoom - 0x10u) + 1u);
 +}
 +
 +/* The attract mode's profiles: the game's six, then the extra characters'. How many there are; an extra one's
@@ -533,7 +626,7 @@ index 0000000..f68ff3b
 +{
 +	if (type == 0u)
 +		return mod_goon_block();
-+	return mod_characters_available() && type <= 20u ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
++	return mod_characters_available() && type < MOD_GOON_TYPES ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
 +}
 +
 +/* Whether plain Foot soldiers come as goons: asked for in the environment (TMNT_GOONS=1), for now */
@@ -562,19 +655,159 @@ index 0000000..f68ff3b
 +			text++;
 +	}
 +}
+diff --git a/runtime/src/mod_simpsons_board.c b/runtime/src/mod_simpsons_board.c
+new file mode 100644
+index 0000000..f7fb366
+--- /dev/null
++++ b/runtime/src/mod_simpsons_board.c
+@@ -0,0 +1,129 @@
++/**
++ *    Name:        mod_simpsons_board.c
++ *    Description: MOD: the other game's sound board, running beside this game's
++ *
++ *    The Simpsons decompilation has that game's Z80 sound program as C and its two sound chips, the YM2151 and the
++ *    K053260 (simpsons-decomp's src/sound/, runtime/src/sound_cpu.c, sound_board.c, ym2151.c and k053260.c). This
++ *    file is built with them into a library of its own (CMakeLists.txt: mod_simpsons_sound; apart from the game
++ *    because the two games' sound programs have names in common), and is all of it the game sees: it gives that
++ *    board what it has of the rest of its machine (the board's clock and the ports between its two CPUs; the sound
++ *    program's ROM and the samples' ROMs as that decompilation's tools lay them out), hands it the commands its
++ *    main CPU would (a command and its argument in the ports, and the Z80's interrupt), runs it a frame at a time
++ *    as its sound is wanted, and hands its sound back.
++ *
++ *    The ROMs are the player's own: assets/simpsons/sound_program.bin and sound_samples.bin, which
++ *    mod/tools/build_simpsons.py copies from the ROM set.
++ */
++#include "game/data.h"
++#include "simpsons/machine.h"
++#include "simpsons/sound_board.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define EXPORTED __attribute__((visibility("default")))
++
++/* what the sound board takes from the rest of that game's runtime */
++simpsons_machine simpsons_board;
++uint8_t game_sound[GAME_SOUND_SIZE];
++uint8_t game_samples[GAME_SAMPLES_SIZE];
++
++#define QUEUED      32
++#define FIXED       0x8000u         /* the program's first 32 KB are at 0000; the rest, its banks, from 10000 */
++#define WARM_UP     240             /* frames the board runs before anything is asked of it: its program's start */
++
++static int g_running;
++static uint16_t g_queue[QUEUED];
++static unsigned g_queue_first, g_queue_count;
++static const int16_t *g_frame;      /* the frame's samples, stereo */
++static size_t g_frame_count;
++static double g_position;           /* where in the frame the next sample of the mix is */
++
++static size_t read_file(const char *folder, const char *name, uint8_t *into, size_t size)
++{
++	char path[1024];
++	FILE *file;
++	size_t count;
++
++	snprintf(path, sizeof(path), "%s/simpsons/%s", folder, name);
++	if (!(file = fopen(path, "rb")))
++		return 0u;
++	count = fread(into, 1, size, file);
++	fclose(file);
++	return count;
++}
++
++/* A frame of the board: the next command waiting goes to it as its main CPU sends one (the two ports, the Z80's
++   interrupt), the board's clock moves a frame on, and the frame's samples are there */
++static void run_frame(void)
++{
++	if (g_queue_count)
++	{
++		simpsons_board.sound_ports[0] = (uint8_t)(g_queue[g_queue_first] >> 8);
++		simpsons_board.sound_ports[1] = (uint8_t)g_queue[g_queue_first];
++		g_queue_first = (g_queue_first + 1u) % QUEUED;
++		g_queue_count--;
++		simpsons_sound_irq();
++	}
++	simpsons_board.cycles += SIMPSONS_FRAME_CYCLES;
++	simpsons_sound_end_frame(simpsons_board.cycles);
++	g_frame = simpsons_sound_mix(&g_frame_count);
++	g_frame_count /= 2u;            /* (the mix counts its values: two a sample, left and right) */
++}
++
++/* Starts the board on the ROMs in the assets' folder; 0 when they are not there or it does not start */
++EXPORTED int mod_simpsons_sound_start(const char *folder)
++{
++	static uint8_t program[0x20000];
++
++	g_running = 0;
++	if (read_file(folder, "sound_program.bin", program, sizeof(program)) != sizeof(program)
++		|| read_file(folder, "sound_samples.bin", game_samples, GAME_SAMPLES_SIZE) != GAME_SAMPLES_SIZE)
++		return 0;
++	memset(game_sound, 0, GAME_SOUND_SIZE);
++	memcpy(game_sound, program, FIXED);
++	memcpy(game_sound + 0x10000u, program + FIXED, sizeof(program) - FIXED);
++	memset(&simpsons_board, 0, sizeof(simpsons_board));
++	if (simpsons_sound_init() != NULL)
++		return 0;
++	g_queue_first = g_queue_count = 0u;
++	for (int frame = 0; frame < WARM_UP; frame++)
++		run_frame();
++	g_frame_count = 0u;
++	g_position = 0.0;
++	g_running = 1;
++	return 1;
++}
++
++/* A command for the board, as that game's program queues one: the command in the word's high byte, its argument in
++   the low. 0 when the board is not running */
++EXPORTED int mod_simpsons_sound_command(unsigned word)
++{
++	if (!g_running)
++		return 0;
++	if (g_queue_count < QUEUED)
++		g_queue[(g_queue_first + g_queue_count++) % QUEUED] = (uint16_t)word;
++	return 1;
++}
++
++/* The board's next sample for a mix at 'rate' (the two sides as one), running it a frame on when the frame it has
++   is used up */
++EXPORTED float mod_simpsons_sound_next(uint32_t rate)
++{
++	const double step = rate ? (double)simpsons_sound_mix_rate() / (double)rate : 1.0;
++	size_t at;
++
++	if (!g_running)
++		return 0.0f;
++	while ((size_t)g_position >= g_frame_count)
++	{
++		g_position -= (double)g_frame_count;
++		run_frame();
++		if (!g_frame_count)
++			return 0.0f;
++	}
++	at = (size_t)g_position;
++	g_position += step;
++	return ((float)g_frame[2u * at] + (float)g_frame[2u * at + 1u]) / 65536.0f;
++}
 diff --git a/runtime/src/mod_sound.c b/runtime/src/mod_sound.c
 new file mode 100644
-index 0000000..c6b21b1
+index 0000000..ebd4b3a
 --- /dev/null
 +++ b/runtime/src/mod_sound.c
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,196 @@
 +/**
 + *    Name:        mod_sound.c
 + *    Description: MOD: the extra characters' voices, samples of their own mixed into the board's sound
 + *
 + *    assets/simpsons/sounds.bin (mod/tools/build_simpsons.py): a count, then a record a sample (its offset in
 + *    the file, its length and its rate, 32 bits each, big endian), then the samples, 8 bits unsigned. A sample is
-+ *    a character's voice: MOD_VOICES of them a character, in the order of the extra characters.
++ *    a character's voice: MOD_VOICES of them a character, in the order of the extra characters; after them the
++ *    other game's sound effects that are one sample (MOD_EFFECT_*).
++ *
++ *    The other game's sounds that its sound program makes on its chips come from that program itself, running
++ *    beside this game's (runtime/src/mod_simpsons_board.c, when the game is built with it): mod_sound_command
++ *    hands it a command as that game's program would, and what it plays is mixed in here.
 + */
 +#include "game/data.h"
 +
@@ -584,6 +817,16 @@ index 0000000..c6b21b1
 +
 +#define PLAYING 8
 +#define GAIN    0.35f
++
++#ifdef MOD_SIMPSONS_SOUND
++int mod_simpsons_sound_start(const char *folder);
++int mod_simpsons_sound_command(unsigned word);
++float mod_simpsons_sound_next(uint32_t rate);
++#else
++static int mod_simpsons_sound_start(const char *folder) { (void)folder; return 0; }
++static int mod_simpsons_sound_command(unsigned word) { (void)word; return 0; }
++static float mod_simpsons_sound_next(uint32_t rate) { (void)rate; return 0.0f; }
++#endif
 +
 +typedef struct
 +{
@@ -630,6 +873,16 @@ index 0000000..c6b21b1
 +		g_count = 0;
 +	fclose(file);
 +	memset(g_playing, 0, sizeof(g_playing));
++	mod_simpsons_sound_start(folder);
++}
++
++/* One of the other game's sounds, by the word its program queues for its sound board (the command, and its
++   argument): 0 when that board is not here to play it */
++int mod_sound_command(unsigned word)
++{
++	if (getenv("TMNT_MOD_VOICES"))
++		fprintf(stderr, "sound command %04x\n", word);
++	return mod_simpsons_sound_command(word);
 +}
 +
 +/* A sample starts: again from its start when it is playing, else in a free place or the oldest one's */
@@ -675,9 +928,14 @@ index 0000000..c6b21b1
 +	g_skip[player & 3u] = 1u;
 +}
 +
-+/* The voice of a player's character: nothing for a turtle */
++/* The voice of a player's character: nothing for a turtle. The other game's sound board plays it when it is here,
++   by that game's own word for it: its command 3F with, for the argument, the voice (20 the attack's shout, 24 hurt,
++   28 defeated, 00 knocked flying, 04 stunned, 0C eating) plus the character's number there (Marge, Homer, Bart,
++   Lisa); else the voice's sample */
 +void mod_voice(unsigned player, unsigned voice)
 +{
++	static const uint8_t k_voices[MOD_VOICES] = { 0x20, 0x24, 0x28, 0x00, 0x04, 0x0C };
++	static const uint8_t k_there[4] = { 3, 2, 0, 1 };       /* (the extra characters are Lisa, Bart, Marge, Homer) */
 +	const unsigned character = mod_player_character[player & 3u];
 +
 +	if (g_skip[player & 3u])
@@ -685,7 +943,8 @@ index 0000000..c6b21b1
 +		g_skip[player & 3u] = 0u;
 +		return;
 +	}
-+	if (character >= 4u && voice < MOD_VOICES)
++	if (character >= 4u && voice < MOD_VOICES
++		&& !mod_sound_command(0x3F00u | (unsigned)(k_voices[voice] + k_there[(character - 4u) & 3u])))
 +		mod_sound_play((character - 4u) * MOD_VOICES + voice);
 +}
 +
@@ -710,6 +969,7 @@ index 0000000..c6b21b1
 +		mixed += ((float)each->data[(size_t)each->position] - 128.0f) / 128.0f;
 +		each->position += each->step;
 +	}
++	mixed = mixed * GAIN + mod_simpsons_sound_next(rate);      /* (and what the other game's sound board plays) */
 +	/* for tests: the voices alone, 16 bits at the mix's rate, into the file TMNT_MOD_VOICES names */
 +	{
 +		static FILE *dump;
@@ -724,13 +984,13 @@ index 0000000..c6b21b1
 +		}
 +		if (dump)
 +		{
-+			const int16_t value = (int16_t)(mixed * GAIN * 32767.0f > 32767.0f ? 32767 : mixed * GAIN * 32767.0f < -32768.0f ? -32768
-+				: mixed * GAIN * 32767.0f);
++			const int16_t value = (int16_t)(mixed * 32767.0f > 32767.0f ? 32767 : mixed * 32767.0f < -32768.0f ? -32768
++				: mixed * 32767.0f);
 +
 +			fwrite(&value, sizeof(value), 1, dump);
 +		}
 +	}
-+	return mixed * GAIN;
++	return mixed;
 +}
 diff --git a/runtime/src/sound_board.c b/runtime/src/sound_board.c
 index 45098b8..421d57b 100644
@@ -747,7 +1007,7 @@ index 45098b8..421d57b 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..736b916 100644
+index 7f83bcc..ac0408e 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -44,7 +44,9 @@
@@ -838,48 +1098,109 @@ index 7f83bcc..736b916 100644
  	{
  		tmnt_video_sprites_shown[code % SPRITES] = 1;
  		if (tmnt_video_sprite_palettes)
-@@ -464,11 +493,51 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -464,11 +493,112 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  	}
  }
  
 +static const int x_offset[8] = { 0, 1, 4, 5, 16, 17, 20, 21 };
 +static const int y_offset[8] = { 0, 2, 8, 10, 32, 34, 40, 42 };
 +
-+/* MOD: a sprite of the extra bank's cells drawn bigger, 'zoom' 64ths of its size (more than 64), from its top
-+   left corner: the board's sprite chip can only make one smaller, and the turtle game never does, so for those
-+   cells the chip's zoom bits (2 to 7 of the sprite's bytes 4 and 6) mean this here. Each pixel on the screen takes
-+   the cell's pixel it falls on. */
-+static void draw_zoomed(int code, int colour, bool flip_x, bool flip_y, int w, int h, int ox, int oy, bool shadow, int zoom)
++/* MOD: a sprite of the extra bank's cells drawn bigger or smaller, as the other game's sprite chip (the K053247)
++   draws one: by a zoom of which 40 is the sprite's own size and a smaller number is bigger (20 twice, 80 half), about
++   its middle, each of its cells as many pixels as the zoom makes of its 16, placed so that they meet (MAME's
++   k053247_draw_yxloop_gx and drawgfx's zoom, which simpsons-decomp's runtime/src/video.c has too). The board's own
++   sprite chip can only make a sprite smaller, and the turtle game never does: for the extra bank's cells its zoom bits
++   (2 to 7 of the sprite's bytes 4 and 6) carry this zoom, and the sprite's place is that of its middle. */
++static void draw_cell_zoomed(int cell, int colour, bool flip_x, bool flip_y, int left, int top, int wide, int high, bool shadow)
 +{
-+	const int wide = (16 * w * zoom + 63) / 64, high = (16 * h * zoom + 63) / 64, base = colour * 16;
++	const uint8_t *cells = &mod_sprites[(size_t)((cell - SPRITES) % (2 * SPRITES)) * 128u];
++	const int base = colour * 16;
++	int32_t dx, dy, right, bottom, source_x = 0, source_y = 0;
 +
-+	for (int dy = 0; dy < high; dy++)
++	if (wide < 1 || high < 1)
++		return;
++	dx = (16 << 16) / wide;
++	dy = (16 << 16) / high;
++	right = left + wide - 1;
++	if (left > CLIP_RIGHT || right < CLIP_LEFT)
++		return;
++	if (left < CLIP_LEFT)
 +	{
-+		const int screen_y = oy + dy, from_y = dy * 64 / zoom;
-+		const int cell_y = flip_y ? h - 1 - from_y / 16 : from_y / 16, row = flip_y ? 15 - from_y % 16 : from_y % 16;
++		source_x = (CLIP_LEFT - left) * dx;
++		left = CLIP_LEFT;
++	}
++	if (right > CLIP_RIGHT)
++		right = CLIP_RIGHT;
++	bottom = top + high - 1;
++	if (top > CLIP_BOTTOM || bottom < CLIP_TOP)
++		return;
++	if (top < CLIP_TOP)
++	{
++		source_y = (CLIP_TOP - top) * dy;
++		top = CLIP_TOP;
++	}
++	if (bottom > CLIP_BOTTOM)
++		bottom = CLIP_BOTTOM;
++	if (flip_x)
++	{
++		source_x = (int32_t)(wide - 1) * dx - source_x;
++		dx = -dx;
++	}
++	if (flip_y)
++	{
++		source_y = (int32_t)(high - 1) * dy - source_y;
++		dy = -dy;
++	}
++	for (int y = top; y <= bottom; y++, source_y += dy)
++	{
++		const int row = (source_y >> 16) & 15;
++		const uint8_t *halves = cells + (row & 8) * 8 + (row & 7) * 4;
++		const uint64_t pens = row_pens(halves) | (uint64_t)row_pens(halves + 32) << 32;
++		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH + left];
++		int32_t sx = source_x;
 +
-+		if (screen_y < CLIP_TOP || screen_y > CLIP_BOTTOM)
++		if (!pens)
 +			continue;
-+		for (int dx = 0; dx < wide; dx++)
++		for (int x = 0; x <= right - left; x++, sx += dx)
 +		{
-+			const int screen_x = ((ox + dx) & 0x1FF) - 96, from_x = dx * 64 / zoom;
-+			const int cell_x = flip_x ? w - 1 - from_x / 16 : from_x / 16, column = flip_x ? 15 - from_x % 16 : from_x % 16;
-+			const int cell = code + x_offset[cell_x] + y_offset[cell_y];
-+			const uint8_t *halves = &mod_sprites[(size_t)((cell - SPRITES) % (2 * SPRITES)) * 128u] + (row & 8) * 8 + (row & 7) * 4;
-+			const uint64_t pens = row_pens(halves) | (uint64_t)row_pens(halves + 32) << 32;
-+			const int pen = (int)((pens >> (4 * column)) & 15);
-+			uint16_t *pixel;
++			const int pen = (int)((pens >> (4 * ((sx >> 16) & 15))) & 15);
 +
-+			if (!pen || screen_x < CLIP_LEFT || screen_x > CLIP_RIGHT)
++			if (!pen)
 +				continue;
-+			pixel = &g_bitmap[screen_y * BITMAP_WIDTH + screen_x];
 +			if (pen == 15 && shadow)
 +			{
-+				if (*pixel < ALL_PENS)
-+					*pixel = (uint16_t)(*pixel + ALL_PENS);
++				if (line[x] < ALL_PENS)
++					line[x] = (uint16_t)(line[x] + ALL_PENS);
 +			}
 +			else
-+				*pixel = (uint16_t)(base + pen);
++				line[x] = (uint16_t)(base + pen);
++		}
++	}
++}
++
++/* ('piece': a sprite of that game's that is not one of this board's sizes is two or four here, side by side or one
++   above another; 0 for a whole one, else which of them this is (1 and 2 the two, 3 to 6 the four, 8 more when they
++   are one above another). The middle given is then the whole sprite's, and this piece's cells are drawn where
++   they are in it, so the pieces meet as the cells of one sprite do.) */
++static void draw_zoomed(int code, int colour, bool flip_x, bool flip_y, int w, int h, int middle_x, int middle_y, bool shadow, int value,
++	int piece)
++{
++	const int zoom = (0x400000 + (value >> 1)) / value;     /* (16.16: 10000 its own size) */
++	const int count = !piece ? 1 : (piece & 7) >= 3 ? 4 : 2, index = !piece ? 0 : (piece & 7) - (count == 4 ? 3 : 1);
++	const bool down = (piece & 8) != 0;
++	const int all_w = down ? w : count * w, all_h = down ? count * h : h, from_x = down ? 0 : index * w, from_y = down ? index * h : 0;
++	const int ox = middle_x - ((zoom * all_w) >> 13), oy = middle_y - ((zoom * all_h) >> 13);
++
++	for (int y = 0; y < h; y++)
++	{
++		const int sy = oy + ((zoom * (from_y + y) + (1 << 11)) >> 12), high = oy + ((zoom * (from_y + y + 1) + (1 << 11)) >> 12) - sy;
++
++		for (int x = 0; x < w; x++)
++		{
++			const int sx = ox + ((zoom * (from_x + x) + (1 << 11)) >> 12), wide = ox + ((zoom * (from_x + x + 1) + (1 << 11)) >> 12) - sx;
++
++			draw_cell_zoomed(code + x_offset[flip_x ? w - 1 - x : x] + y_offset[flip_y ? h - 1 - y : y], colour, flip_x, flip_y,
++				sx, sy, wide, high, shadow);
 +		}
 +	}
 +}
@@ -892,7 +1213,7 @@ index 7f83bcc..736b916 100644
  	static const int width[8] = { 1, 2, 1, 2, 4, 2, 4, 8 };
  	static const int height[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
  	int sorted[128];
-@@ -493,7 +562,19 @@ static void draw_sprites(void)
+@@ -493,7 +623,19 @@ static void draw_sprites(void)
  		shadow = !(tmnt_board.shadow_config & 4) && ((tmnt_board.shadow_config & 2) || (colour & 0x80));
  		/* tmnt.cpp's sprite callback */
  		code |= (colour & 0x10) << 9;
@@ -913,19 +1234,23 @@ index 7f83bcc..736b916 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -515,6 +596,11 @@ static void draw_sprites(void)
+@@ -515,6 +657,15 @@ static void draw_sprites(void)
  			flip_x = !flip_x;
  			flip_y = !flip_y;
  		}
-+		if (code >= SPRITES && (sprite[6] & 0xFC) != 0)        /* MOD: one of the extra bank's, bigger */
++		if (code >= SPRITES && (sprite[6] & 0xFC) != 0)        /* MOD: one of the extra bank's, bigger or smaller */
 +		{
-+			draw_zoomed(code, colour, flip_x, flip_y, w, h, ox, oy, shadow, 64 + (sprite[6] >> 2));
++			/* (the zoom: its top six bits in byte 6's, its low two in byte 4's, whose top four say which piece of a
++			   sprite this is; the place is the sprite's as if it were its own size about its middle, or about the
++			   middle of the sprite it is a piece of) */
++			draw_zoomed(code, colour, flip_x, flip_y, w, h, ((ox + 8 * w) & 0x1FF) - 96, oy + 8 * h, shadow,
++				(sprite[6] & 0xFC) | ((sprite[4] >> 2) & 3), sprite[4] >> 4);
 +			continue;
 +		}
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,7 +639,7 @@ static void update_colours(void)
+@@ -553,7 +704,7 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -934,7 +1259,7 @@ index 7f83bcc..736b916 100644
  	}
  	memcpy(g_palette_seen, palette, sizeof(g_palette_seen));
  }
-@@ -563,6 +649,16 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -563,6 +714,16 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  	if (frame)
  	{
  		update_colours();
@@ -951,7 +1276,7 @@ index 7f83bcc..736b916 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -571,6 +667,26 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -571,6 +732,26 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
  		draw_layer(0, false);
@@ -979,7 +1304,7 @@ index 7f83bcc..736b916 100644
  		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
  		{
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index ae4773a..f206f99 100644
+index ae4773a..ea0d2e9 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -990,41 +1315,85 @@ index ae4773a..f206f99 100644
  	sprite_place = SPRITE_RAM;
  	count = 0x7Fu;
  	priority = 0x4Fu;
-@@ -128,16 +129,22 @@ uint32_t draw_sprites(uint32_t object)
+@@ -61,6 +62,8 @@ uint32_t build_draw_list(void)
+ 		{
+ 			OBJECT(object)->draw_next = 0u;
+ 			draw_depth = (uint16_t)(OBJECT(object)->depth + OBJECT(object)->screen_y + 0x38u);
++			if (mod_object_in_front(object))        /* MOD: one drawn in front of every other, wherever it is */
++				draw_depth = 0u;
+ 			if (draw_depth >= 0x180u)
+ 			{
+ 				frame = OBJECT(object)->frame;
+@@ -128,18 +131,54 @@ uint32_t draw_sprites(uint32_t object)
  			do
  			{
  				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
-+				const int mod_zoom = (int)mod_object_zoom(object);     /* MOD: 64ths bigger, 0 when it is its own size */
++				/* MOD: the other game's zoom of the object (40 its own size, a smaller number bigger; 0 when it is its
++				   own), and that game's program's step for it, in 256ths: how far from the object's place the middle of
++				   a sprite goes for each pixel it is from it at its own size */
++				static const uint8_t mod_heights[8] = { 16, 16, 32, 32, 32, 64, 64, 128 };
++				const int mod_zoom = (int)mod_object_zoom(object), mod_step = mod_zoom ? (int)mod_zoom_step((unsigned)mod_zoom) : 0;
++				const int mod_height = mod_heights[(SPRITE(sprite)->size_code & 0xE0u) >> 5];
++				/* (a sprite of that game's that is two or four here, side by side or one above another: which of them
++				   this is, in the low bits of its flips (mod/tools/build_simpsons.py, convert_list), so that zoomed
++				   they are placed and drawn as the one sprite they are there, about its middle) */
++				const unsigned mod_piece = mod_zoom ? SPRITE(sprite)->flips & 0x0Fu : 0u;
++				const int mod_count = !mod_piece ? 1 : (mod_piece & 7u) >= 3u ? 4 : 2;
++				const bool mod_down = (mod_piece & 8u) != 0u;
++				int mod_index = !mod_piece ? 0 : (int)(mod_piece & 7u) - (mod_count == 4 ? 3 : 1);
 +
  				left = (uint16_t)SPRITE(sprite)->x;
  				t1 = (uint32_t)OBJECT(object)->flags << 1;
  				flip = t1;
  				if ((int8_t)t1 < 0)
++				{
  					left = (uint16_t)(0u - left - SPRITE_SIZE(size)->width);
-+				if (mod_zoom)           /* MOD: its sprites as much further from its place (rounded down) */
-+					left = (uint16_t)(((int16_t)left * (64 + mod_zoom) - (((int16_t)left * (64 + mod_zoom)) & 63)) / 64);
++					if (!mod_down)          /* MOD: (the other way round on the screen) */
++						mod_index = mod_count - 1 - mod_index;
++				}
++				if (mod_zoom)           /* MOD: its middle as much further from the object's place, or nearer */
++				{
++					/* (the middle of the whole sprite this one is a piece of) */
++					const int middle = (int16_t)left + (mod_down ? SPRITE_SIZE(size)->width : (mod_count - 2 * mod_index) * SPRITE_SIZE(size)->width) / 2;
++
++					left = (uint16_t)((middle < 0 ? -((mod_step * -middle) >> 8) : (mod_step * middle) >> 8) - SPRITE_SIZE(size)->width / 2);
++				}
  				left += OBJECT(object)->screen_x;
  				screen_x_high = left;
- 				if ((int16_t)left < 0x1A0 && SPRITE_SIZE(size)->left < (int16_t)left)
+-				if ((int16_t)left < 0x1A0 && SPRITE_SIZE(size)->left < (int16_t)left)
++				/* (MOD: a zoomed one is drawn about its middle, and may reach the screen from further off) */
++				if (mod_zoom ? (int16_t)left + SPRITE_SIZE(size)->width / 2 > 0 && (int16_t)left + SPRITE_SIZE(size)->width / 2 < 0x200
++					: (int16_t)left < 0x1A0 && SPRITE_SIZE(size)->left < (int16_t)left)
  				{
  					t2 = OBJECT(object)->height_whole + SPRITE(sprite)->y + OBJECT(object)->screen_y;
 +					if (mod_zoom)
-+						t2 = (uint16_t)(OBJECT(object)->height_whole + (SPRITE(sprite)->y * (64 + mod_zoom) + 63) / 64 + OBJECT(object)->screen_y);
++					{
++						/* (how far above the object's place the whole sprite's middle is) */
++						const int middle = SPRITE(sprite)->y - (mod_down ? (mod_count - 2 * mod_index) * mod_height : mod_height) / 2;
++
++						t2 = (uint16_t)(OBJECT(object)->height_whole + (middle < 0 ? -((mod_step * -middle) >> 8) : (mod_step * middle) >> 8)
++							+ mod_height / 2 + OBJECT(object)->screen_y);
++					}
  					bottom = t2;
- 					if ((int16_t)t2 >= 0 && (int16_t)bottom < SPRITE_SIZE(size)->bottom)
+-					if ((int16_t)t2 >= 0 && (int16_t)bottom < SPRITE_SIZE(size)->bottom)
++					if (mod_zoom ? (int16_t)t2 - mod_height / 2 > -0x80 && (int16_t)t2 - mod_height / 2 < 0x180
++						: (int16_t)t2 >= 0 && (int16_t)bottom < SPRITE_SIZE(size)->bottom)
  					{
-@@ -160,7 +167,9 @@ uint32_t draw_sprites(uint32_t object)
+ 						left &= 0x1FFu;
+ 						screen_x_high = left;
+@@ -160,7 +199,10 @@ uint32_t draw_sprites(uint32_t object)
  						if ((int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu)
  							io_write8(sprite_place + 3u, SPRITE(sprite)->colour);
  						else
 -							io_write8(sprite_place + 3u, object_colour | (SPRITE(sprite)->colour & 0x90u));
 +							io_write8(sprite_place + 3u, object_colour | (SPRITE(sprite)->colour & 0xF0u));    /* MOD: bits 5 and 6, the extra bank */
-+						left |= (uint16_t)(mod_zoom << 10);    /* MOD: the chip's zoom bits (runtime/src/video.c, draw_zoomed) */
-+						bottom |= (uint16_t)(mod_zoom << 10);
++						left |= (uint16_t)((mod_zoom >> 2) << 10);      /* MOD: the chip's zoom bits (runtime/src/video.c, draw_zoomed) */
++						bottom |= (uint16_t)(((mod_zoom & 3) << 10)
++							| ((mod_piece ? (mod_down ? 8 : 0) | (1 + (mod_count == 4 ? 2 + mod_index : mod_index)) : 0) << 12));
  						io_write16(sprite_place + 6u, left);
  						io_write8(sprite_place + 7u, (uint8_t)left);
  						io_write16(sprite_place + 4u, bottom);
-@@ -921,8 +930,12 @@ void run_objects(void)
+@@ -921,8 +963,12 @@ void run_objects(void)
  	{
  		if (OBJECT(object)->flags != 0u)
  		{
@@ -1039,7 +1408,7 @@ index ae4773a..f206f99 100644
  			switch (routine_entry)
  			{
  			case krang_appear_ADDRESS:
-@@ -2157,7 +2170,8 @@ void update_object_screen_place(uint32_t object)
+@@ -2157,7 +2203,8 @@ void update_object_screen_place(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -1049,7 +1418,7 @@ index ae4773a..f206f99 100644
  		edge_x = (uint16_t)screen_x;
  		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= 0x1C0 || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < 0x40 || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2185,9 @@ void update_object_screen_place(uint32_t object)
+@@ -2171,6 +2218,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -1060,10 +1429,10 @@ index ae4773a..f206f99 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..9ece190 100644
+index 886f6e7..483b004 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,23 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,24 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -1078,6 +1447,7 @@ index 886f6e7..9ece190 100644
 +void mod_title_heads(void);
 +uint32_t mod_goon_run(uint32_t object);    /* MOD: objects/mod_goon.c */
 +uint32_t mod_object_zoom(uint32_t object);
++int mod_object_in_front(uint32_t object);
 +/* MOD: objects/mod_pickups.c */
 +uint32_t mod_pickup_run(uint32_t object);
 +void mod_enemy_beaten(uint32_t object);
@@ -1089,10 +1459,10 @@ index 886f6e7..9ece190 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..a607e46
+index 0000000..0ede8b2
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,2868 @@
+@@ -0,0 +1,5923 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -1110,8 +1480,9 @@ index 0000000..a607e46
 + *    are taken, backing off while it is down) and the moves that go with each (0 to 5 and 7); the strikes after a
 + *    wait (attacks 00, 01) and at once (02, 03), the jump at its target or a short run (04), the grab (0F), the
 + *    dash and strike (17), the stand off (18); its reactions to a hit (flinching, knocked down, sent flying, lying
-+ *    and getting up, dying). Not here: the walk round ground it cannot cross and the climb of a step (its moves
-+ *    0D and the climbing state), and its ways in (it comes in beside a Foot soldier: come_beside).
++ *    and getting up, dying). Stopped on its way, it goes round as there (its move 0D). That game's climb of a step
++ *    is not here: on the turtle game's floors it hops over a ledge's edge as a Foot soldier does (edge). Its ways
++ *    in are some of that game's (goon_in), from where a Foot soldier comes in (come_beside).
 + */
 +#include "game.h"
 +
@@ -1125,7 +1496,14 @@ index 0000000..a607e46
 +enum { ENTER = 0, THINK = 2, ATTACK = 3, HIT = 4, REACT = 5, RISING = 6, HAT_OUT = 8, HAT_BACK = 9, BOMB_FLYING = 10, BOMB_BURSTING = 11,
 +	/* the two that fly: on its way in, flying about a player, attacking, hurt, beaten; the devil's bolt; the
 +	   saxophone's note flying and bursting */
-+	FLY_IN = 12, FLY = 13, FLY_ATTACK = 14, FLY_HURT = 15, FLY_BEATEN = 16, BOLT = 17, NOTE_FLYING = 18, NOTE_BURSTING = 19 };
++	FLY_IN = 12, FLY = 13, FLY_ATTACK = 14, FLY_HURT = 15, FLY_BEATEN = 16, BOLT = 17, NOTE_FLYING = 18, NOTE_BURSTING = 19,
++	JUMP_IN = 20,           /* the man in a suit's way in */
++	NINJA_IN = 21,          /* the ninja's ways in */
++	GHOST = 22, SWARM = 23,         /* the ghost on a rope; the swarm */
++	GOON_IN = 24,           /* the goons' ways in */
++	EDGE = 25,              /* a hop up or down a ledge of the stage's, as a Foot soldier's */
++	ANIMAL = 29,            /* an animal that harms nobody */
++	ROBOT_HURT = 26, PIECE = 27, PART = 28 };       /* the robot hit or beaten; a piece of it; the part it sends off */
 +
 +/* the animations of its set */
 +enum
@@ -1136,6 +1514,10 @@ index 0000000..a607e46
 +	A_STRIKE_BACK = 0x32, A_DASH_STRIKE = 0x38,
 +	A_CROUCH = 0x26, A_LEAP = 0x27, A_LAND = 0x28,          /* its jump attack: about to jump, in the air, landing */
 +	A_HAT = 0x2A, A_THROW_HAT = 0x2B, A_CATCH_HAT = 0x2C,   /* the goon with a hat: its hat flying, its throw, its catch */
++	/* on their ways in: the goon hanging from its balloon, the balloon, running in with a bomb and throwing it; the
++	   one with a hat's pose and its leap; the one with an umbrella floating down and landed */
++	A_HANGING = 0x30, A_BALLOON = 0x36, A_BOMB_RUN = 0x33, A_BOMB_THROW = 0x29, A_POSE = 0x22, A_UP = 0x04,
++	A_FLOAT = 0x21, A_FLOATED = 0x22,
 +	/* the goons with an umbrella or a shovel: its thrust or far strike, its push or close strike, its swing, and
 +	   the umbrella open after its push */
 +	A_ARMED_FAR = 0x11, A_ARMED_CLOSE = 0x12, A_ARMED_SWING = 0x20, A_UMBRELLA_OPEN = 0x25,
@@ -1149,13 +1531,29 @@ index 0000000..a607e46
 +	A_BLOW = 0x10, A_LEAPING = 0x11,        /* the lumberjack's, the gorilla's and the rabbit's one blow; the gorilla's leap */
 +	/* the ninjas: the slash, the throw, going in smoke and coming out of it, the somersault, the strike hopping
 +	   back, the crouch to jump, the dive and its landing, the star, the run, the low strike, the crouch before it */
++	/* (on its way in: in the air, running in, the one that leaves it, landed crouching, climbing) */
++	N_AIR = 0x04, N_RUN_IN = 0x10, N_COPY = 0x17, N_CROUCHED = 0x1E, N_CLIMB = 0x26,
 +	N_SLASH = 0x11, N_THROW = 0x12, N_VANISH = 0x15, N_APPEAR = 0x16, N_SOMERSAULT = 0x18, N_HOP_STRIKE = 0x19,
 +	N_JUMP_CROUCH = 0x1A, N_DIVE = 0x1C, N_LAND = 0x1D, N_STAR = 0x1F, N_RUN = 0x22, N_LOW_STRIKE = 0x24, N_CROUCH = 0x27,
 +	/* the zombie that takes hold: its hand out of the ground, its climb out, and holding a player, one a character */
 +	G_HAND = 0x10, G_CLIMB = 0x11, G_HOLD = 0x12,
 +	/* the donut: its throw, the small one it throws, its wind-up and its roll */
 +	D_THROW = 0x10, D_SMALL = 0x12, D_WIND_UP = 0x13, D_ROLL = 0x14,
++	D_LANDING = 0x11, A_FAT_HANGING = 0x2F,         /* on their ways in: the donut landing; the fat goon under its balloon */
++	/* ... the fat goon carrying a thing in and throwing it; the goon walking up, and its pose stepping out; the one
++	   with a hat's step out of its pose */
++	A_FAT_CARRY = 0x26, A_FAT_THROW = 0x27, A_WALK_UP = 0x11, A_STEP_OUT = 0x31, A_HAT_STEP = 0x20,
 +	A_ZOMBIE_SINK = 0x13,   /* the zombie's other: into the ground */
++	/* the clown on a ball: its two ways to pause, and its one animation for its strike, its jump and its hops */
++	K_PAUSE = 0x06, K_PAUSE_2 = 0x07, K_ROCK = 0x10,
++	/* the ghost on a rope: at the foot of its drop, and hanging; the swarm: rising and flying */
++	H_DOWN = 0x00, H_HANGING = 0x01, B_RISING = 0x1D, B_FLYING = 0x1E,
++	/* the robot: breaking down, winding up, its blows, its shocks far and near, sending a part off, the part as it
++	   hangs and as it goes, its shock stepping forward */
++	R_BREAK = 0x08, R_WIND_UP = 0x0B, R_PUNCH = 0x10, R_SHOCK_FAR = 0x11, R_SHOCK_NEAR = 0x12, R_LAUNCH = 0x17,
++	R_PART = 0x18, R_PART_GOING = 0x19, R_ADVANCE = 0x1D,
++	/* the goon with a hose: its wind-up, and the puff it lets out */
++	H_WIND_UP = 0x10, H_PUFF = 0x13,
 +	/* the devil on a cloud: flying, calling its lightning, appearing, hurt, falling, landed; its bolt */
 +	C_FLY = 0x01, C_LIGHTNING = 0x03, C_APPEAR = 0x04, C_HURT = 0x05, C_FALL = 0x06, C_LANDED = 0x08, C_BOLT = 0x09,
 +	/* the saxophone: flying, beaten, hurt, its throw of single notes, of three in a row */
@@ -1188,6 +1586,7 @@ index 0000000..a607e46
 +	uint8_t swings;         /* the lumberjack's swings so far */
 +	uint8_t hat;            /* it is no goon but a thing one threw: 1 a hat, 2 a bomb, 3 a ninja's star */
 +	uint8_t way_round;      /* the way it circles its target */
++	uint8_t stuck;          /* frames it has been walking and not moving: something stops it */
 +	uint8_t shown;          /* frames its animation has shown */
 +	/* one that flies: its heading (sixteen ways round, and a fraction), the way and the rate it sweeps, where it
 +	   is in its bobbing, the player it flies about, its height kept while it is hurt, its notes left to throw,
@@ -1196,7 +1595,11 @@ index 0000000..a607e46
 +	uint8_t sweep_way, sweep_rate, bob, flying_at, kept, shots;
 +	uint16_t stay;
 +	uint8_t variant;        /* which of its table's seven ways in and ways to sweep it has */
-+	uint8_t zoom;           /* its size in 64ths, while it is bigger than its own (0: its own) */
++	uint8_t zoom;           /* its zoom as the other game's sprite chip has it, while it is not its own size: 40 its own,
++	                           a smaller number bigger (20 twice), a bigger one smaller (80 half); 0: its own */
++	uint8_t front;          /* it is drawn in front of everything (as there while it rises on its way in) */
++	uint8_t life;           /* a man in a suit's life with its helmet, as that game counts it */
++	uint8_t block;          /* the block its data is in when that is not its type's (0: its type's) */
 +	int8_t depth_to_target; /* where its target is in depth, for its walk's animation */
 +	uint32_t its_hat;       /* the hat it threw */
 +} goon;
@@ -1205,9 +1608,81 @@ index 0000000..a607e46
 +/* the type of the goon being run: 0 the goon, 1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with
 +   bombs, 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie, 10 the lumberjack, 11 the gorilla, 12 the one-eared rabbit, 13 to 15 the ninjas: the one that fights hand to
 +   hand, the plain one, the one that throws stars, 16 the zombie that takes hold, 17 the donut, 18 the zombie that goes
-+   under the ground, 19 the devil on a cloud, 20 the saxophone (its block: mod_goon_block_of) */
++   under the ground, 19 the devil on a cloud, 20 the saxophone, 21 to 26 the men in suits: with tongs, with tongs
++   and a rod, bare-handed, each in its helmet and then without it, 27 the clown on a ball, 28 the goon with a hose,
++   29 the man with a mallet, 30 the ghost on a rope, 31 the swarm (its block: mod_goon_block_of) */
 +static unsigned g_type;
-+#define TYPES 21u
++#define TYPES MOD_GOON_TYPES
++/* ... and the block its data is in: its type's, but for the goons that are another's type with a behaviour of their
++   own (32 to 34 the goon's, 35 the one with a hat's), which have a block each */
++static unsigned g_block;
++
++/* where a Foot soldier is each frame of its way in, for the enemy that takes it after it (follow_in) */
++typedef struct
++{
++	uint32_t x, y;
++	uint16_t height;
++	uint8_t shown;
++} step_in;
++
++static step_in g_path[64][256];
++static uint32_t g_follow[64];           /* the soldier whose way in an object follows (0: none) */
++static uint16_t g_recorded[64], g_played[64];
++/* ... and where a thing of the stage's that a Foot soldier comes out of (a door it kicks down, a window it jumps
++   through, a manhole) has been for its last frames: when it becomes that soldier, the enemy that comes in with it
++   takes those places as its way in */
++#define TRAIL 128u
++static step_in g_trail[64][TRAIL];
++static uint8_t g_trail_head[64], g_trail_len[64], g_trailed[64];
++static uint64_t g_trail_frame[64];
++
++enum { J_JUMP, J_STRAIGHT, J_LEAP, J_WALK };    /* a man in a suit's ways in */
++/* a ninja's ways in: in a puff of smoke, as two, running in, rising in front and hopping in, leaping in from the
++   front, dashing in, falling in from above */
++enum { W_SMOKE, W_SPLIT, W_RUN, W_RISE, W_LEAP, W_DASH, W_FALL, W_WAYS };
++/* a goon's ways in: beside a Foot soldier, as all the others; down under a balloon; running in; running in with a
++   bomb to throw; the one with a hat's leap in from the front; the one with an umbrella's float down; the one with
++   a shovel's charge in */
++enum { E_PLAIN, E_BALLOON, E_RUN, E_BOMB, E_LEAP, E_FLOAT, E_CHARGE,
++	/* ... and the fat goon's, down from afar under a balloon; the gorilla's walk in; the donut's drop in; the goon
++	   with a hose's walk in at a slant */
++	E_FAT_BALLOON, E_WALK, E_DROP, E_SLANT,
++	E_CARRY, E_POSE,        /* ... the fat goon's with a thing to throw; the goon's and the one with a hat's poses */
++	E_FOLLOW,               /* ... and the way in of the Foot soldier it comes in beside, after it */
++	E_FOOT,                 /* ... the goon's and the one with a hat's pose at the screen's foot */
++	E_STEEP };              /* ... the goon's and the fat goon's walk in up the screen, a little across */
++#define WAYS_IN_STEPS 0x5Au     /* in its block's tables: after the sixteen ways in, how each goes (a step, a slowdown) */
++
++/* a man in a suit, with its helmet or without */
++static bool suit(unsigned type)
++{
++	return type >= 21u && type <= 26u;
++}
++
++/* an enemy that takes a blow as that game's enemies with hit animations of their own do (its enemies/hurt.c): the
++   men in suits, the clown on a ball, the goon with a hose */
++static bool as_there(unsigned type)
++{
++	return type >= 21u && type <= 28u;      /* (the man with a mallet takes a blow as the fat goons do) */
++}
++
++/* How far back on the screen a thing that is to stand on the floor may be put: as far as the players stand (the
++   floor's depth is not the other game's, which is half its screen's height everywhere). */
++static int floor_back(void)
++{
++	int back = 0x10;
++
++	for (unsigned player = 0; player < 4u; player++)
++		if ((OBJECT(OBJECT_ADDRESS(player))->flags & 0x80u) != 0u && (int16_t)OBJECT(OBJECT_ADDRESS(player))->screen_y > back)
++			back = (int16_t)OBJECT(OBJECT_ADDRESS(player))->screen_y;
++	return back;
++}
++
++/* a man in a suit that has its helmet yet: beaten, it loses it and is the next type, for one blow more */
++static bool helmeted(unsigned type)
++{
++	return type == 21u || type == 23u || type == 25u;
++}
 +
 +/* one that flies, with code of its own (fly) */
 +static bool flyer(unsigned type)
@@ -1236,14 +1711,14 @@ index 0000000..a607e46
 +
 +static uint32_t animation_address(unsigned number)
 +{
-+	const uint32_t block = mod_goon_block_of(g_type);
++	const uint32_t block = mod_goon_block_of(g_block);
 +
 +	return number < DATA32(block) ? DATA32(block + 4u + 4u * number) : DATA32(block + 4u);
 +}
 +
 +static uint32_t behaviour(void)        /* 88 bytes: 5 entries of 8, 4 ranges of 12; then 5 waits, its life, its points */
 +{
-+	const uint32_t block = mod_goon_block_of(g_type);
++	const uint32_t block = mod_goon_block_of(g_block);
 +
 +	return block + 4u + 4u * DATA32(block);
 +}
@@ -1263,6 +1738,14 @@ index 0000000..a607e46
 +{
 +	g->animation = 0xFFu;
 +	play(object, g, number);
++}
++
++/* one of the other game's sounds, which its own sound board plays when the game is built with it (the word that
++   game's program queues for it); else the turtle game's sound named, if one is */
++static void effect(unsigned word, uint8_t otherwise)
++{
++	if (!mod_sound_command(word) && otherwise)
++		queue_sound(otherwise);
 +}
 +
 +static unsigned roll(uint32_t object)
@@ -1354,7 +1837,7 @@ index 0000000..a607e46
 +	face(object, dx);
 +	/* (the goon has one walk, and the zombie; the one with a hat walks sideways level with its target in depth, else seen from the
 +	   front or from the back by where its target is) */
-+	play(object, g, run ? run : g->type == 0u || (g->type >= 9u && g->type <= 12u) || g->type >= 16u || abs(g->depth_to_target) < 0x10 ? A_WALK
++	play(object, g, run ? run : g->type == 0u || (g->type >= 9u && g->type <= 12u) || (g->type >= 16u && g->type != 29u) || abs(g->depth_to_target) < 0x10 ? A_WALK
 +		: g->depth_to_target > 0 ? A_WALK_BACK : A_WALK_FRONT);
 +}
 +
@@ -1367,7 +1850,10 @@ index 0000000..a607e46
 +
 +static bool in_air(uint32_t object)
 +{
-+	return (int16_t)OBJECT(object)->height > (int16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++	/* (above its floor by up to 224: further is under it, the height having gone round) */
++	const uint16_t above = (uint16_t)(OBJECT(object)->height - ((uint16_t)OBJECT(object)->floor_height << 8));
++
++	return above != 0u && above < 0xE000u;
 +}
 +
 +/* a frame in the air under a gravity; true when it is on its floor (again) */
@@ -1586,6 +2072,8 @@ index 0000000..a607e46
 +	{
 +		entry = behaviour() + 8u * (g->entry < 5u ? g->entry : 0u);
 +		g->move = (uint8_t)choose(object, entry, entry + 4u);
++		if (getenv("TMNT_GOONS_MOVE"))          /* (for tests: every move the one named, in hex) */
++			g->move = (uint8_t)strtoul(getenv("TMNT_GOONS_MOVE"), NULL, 16);
 +		g->step = 0u;
 +		g->timer = 0xFFu;
 +		g->aim = 1u;
@@ -1721,6 +2209,49 @@ index 0000000..a607e46
 +		if (--g->timer == 0u)
 +			g->move = NO_MOVE;
 +		break;
++	case 0x0D:      /* round what it cannot cross (taken when something stops its walk): for 96 frames at an angle to its
++	                   target, a random way round, the other way each time it is stopped; stopped a third time, straight on
++	                   for 16 frames, along what stops it; then its side of its target given back */
++		if (g->step == 0u)
++		{
++			g->way_round = (uint8_t)(roll(object) < 0x80u);
++			g->paces = 3u;
++			g->timer = 0x60u;
++			g->stuck = 0u;
++			g->step = 1u;
++		}
++		if (--g->timer == 0u)
++		{
++			leave_side(g);
++			g->move = NO_MOVE;
++			break;
++		}
++		if (g->step == 2u)
++			break;
++		if (g->stuck >= 2u)
++		{
++			g->stuck = 0u;
++			if (--g->paces == 0u)
++			{
++				const bool across = (OBJECT(object)->contacts & 0x18u) != 0u;   /* (stopped going across: in depth) */
++
++				stand_still(object);
++				if (across)
++					OBJECT(object)->y_speed = dy < 0 ? -0x100 : 0x100;
++				else
++					OBJECT(object)->x_speed = dx < 0 ? -0x100 : 0x100;
++				g->timer = 0x10u;
++				g->step = 2u;
++				break;
++			}
++			g->way_round = !g->way_round;
++		}
++		if (g->way_round)
++			aim(object, g, (-383 * dx - 924 * dy) / 1000, (924 * dx - 383 * dy) / 1000, walk_speed(), 0u);
++		else
++			aim(object, g, (383 * dx + 924 * dy) / 1000, (-924 * dx + 383 * dy) / 1000, walk_speed(), 0u);
++		OBJECT(object)->y_speed = (int16_t)(OBJECT(object)->y_speed / 2);
++		break;
 +	case 8:         /* level with its target in depth, then to and fro before it: 32 frames a way at 1 a frame, 4 ways */
 +		if (g->step == 0u)
 +		{
@@ -1750,6 +2281,26 @@ index 0000000..a607e46
 +			}
 +		}
 +		face(object, dx);
++		break;
++	case 9:         /* stands still (its target is down) */
++		stand_still(object);
++		play(object, g, A_STAND);
++		if (--g->timer == 0u)
++			g->move = NO_MOVE;
++		break;
++	case 0x0A:      /* level with its target in depth, then toward it across to 32 short of it, 1 a frame */
++		if (ay >= 3)
++			aim(object, g, 0, dy, 0x100, 0u);
++		else if (ax >= 0x20)
++			aim(object, g, dx, 0, 0x100, 0u);
++		else
++		{
++			stand_still(object);
++			play(object, g, A_STAND);
++		}
++		face(object, dx);
++		if (--g->timer == 0u)
++			g->move = NO_MOVE;
 +		break;
 +	case 0x0C:      /* to a point 80 to its side of its target, aiming again every 8 frames; level with it in depth, at it */
 +		if (g->step == 0u)
@@ -1795,7 +2346,25 @@ index 0000000..a607e46
 +		}
 +		break;
 +	}
-+	move_object_blocked(object);
++	{
++		/* (walking and not moving, something stops it: after 8 frames of that on its way to its target it goes
++		   round, as there before ground it cannot cross) */
++		const uint32_t from_x = OBJECT(object)->x, from_y = OBJECT(object)->y;
++
++		move_object_blocked(object);
++		if ((OBJECT(object)->x_speed != 0 || OBJECT(object)->y_speed != 0) && OBJECT(object)->x == from_x && OBJECT(object)->y == from_y)
++			g->stuck = (uint8_t)(g->stuck < 255u ? g->stuck + 1u : 255u);
++		else
++			g->stuck = 0u;
++		if (g->stuck >= 8u && (g->move == 0u || g->move == 1u || g->move == 5u || g->move == 0x0Au || g->move == 0x0Cu))
++		{
++			if (getenv("TMNT_GOONS_LOG"))
++				fprintf(stderr, "goon %u frame %llu is stopped (contacts %02x): it goes round\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++					(unsigned long long)tmnt_board.frame, OBJECT(object)->contacts);
++			g->move = 0x0Du;
++			g->step = 0u;
++		}
++	}
 +}
 +
 +/* ---- the jump ---- */
@@ -1911,8 +2480,11 @@ index 0000000..a607e46
 +	{
 +		if (g->type == 16u)             /* (the zombie's goes round of its own) */
 +			play(object, g, G_HOLD + (unsigned)theirs);
-+		else if (g->type >= 5u)         /* (the fat goon's hold is one animation, again and again) */
++		else if (g->type >= 5u)         /* (the fat goon's hold is one animation, again and again; its squeeze sounds
++		                                   every 16 frames) */
 +		{
++			if ((tmnt_board.frame & 15u) == 0u)
++				effect(MOD_SOUND_LANDING, 0u);
 +			if (OBJECT(object)->frame_time == 0u)
 +				replay(object, g, A_FAT_HOLD + (unsigned)theirs);
 +		}
@@ -2016,6 +2588,7 @@ index 0000000..a607e46
 +	memset(h, 0, sizeof(*h));
 +	h->hat = 1u;
 +	h->type = 1u;
++	h->block = (uint8_t)g_block;
 +	h->target = 4u;
 +	h->animation = 0xFFu;
 +	h->timer = 0x20u;
@@ -2091,6 +2664,7 @@ index 0000000..a607e46
 +	memset(t, 0, sizeof(*t));
 +	t->hat = 3u;
 +	t->type = (uint8_t)g_type;
++	t->block = (uint8_t)g_block;
 +	t->target = 4u;
 +	t->animation = 0xFFu;
 +	t->timer = 96u;
@@ -2146,6 +2720,7 @@ index 0000000..a607e46
 +	memset(b, 0, sizeof(*b));
 +	b->hat = 2u;
 +	b->type = (uint8_t)g_type;
++	b->block = (uint8_t)g_block;
 +	b->target = 4u;
 +	b->animation = 0xFFu;
 +	b->seen = tmnt_board.frame + 1u;
@@ -2159,9 +2734,11 @@ index 0000000..a607e46
 +	OBJECT(bomb)->attack = 0u;
 +	OBJECT(bomb)->health = 0u;
 +	OBJECT(bomb)->health_bars = 0u;
++	OBJECT(bomb)->damage = 0x203u;          /* (its burst is three times an ordinary blow there: two bars every time, as
++	                                           the mallet's) */
 +	OBJECT(bomb)->routine = BOMB_FLYING;
 +	OBJECT(bomb)->state = 0u;
-+	set_animation(0u, bomb, animation_address(DATA32(mod_goon_block_of(g_type)) - 2u));
++	set_animation(0u, bomb, animation_address(DATA32(mod_goon_block_of(g_block)) - 2u));
 +	if (getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu throws a bomb (object %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, (unsigned)((bomb - OBJECT_ADDRESS(0)) / 0x50u));
@@ -2178,8 +2755,8 @@ index 0000000..a607e46
 +		OBJECT(bomb)->x_speed = 0;
 +		OBJECT(bomb)->attack = (OBJECT(bomb)->flags & 0x40u) ? 0x80u : 0u;
 +		OBJECT(bomb)->flags = (uint8_t)((OBJECT(bomb)->flags & 0x40u) | 0x84u);
-+		set_animation(0u, bomb, animation_address(DATA32(mod_goon_block_of(g_type)) - 1u));
-+		queue_sound(0x11u);             /* (the turtle game's sound of a burst) */
++		set_animation(0u, bomb, animation_address(DATA32(mod_goon_block_of(g_block)) - 1u));
++		effect(0x6F00u, 0x11u);         /* (its burst's sound there, or the turtle game's sound of a burst) */
 +		b->timer = 4u;
 +		OBJECT(bomb)->routine = BOMB_BURSTING;
 +		return;
@@ -2196,10 +2773,361 @@ index 0000000..a607e46
 +	}
 +}
 +
++/* ---- the robot ---- */
++
++/* The other game's seventh stage's robot (its src/enemies/robot.c). Its tables are in its block whole, and where
++   each is in them, here (RB_*; the places its tables of sparks name are that program's, from RB_PLACE on).
++   Its shocks are an animation each, the lightning in its frames; what strikes is sparks that are not seen: on the
++   frames its table for the shock names, a box put where the record named says (in front of it and above the
++   floor), for as long as the record's number has in its sparks' times.
++   Its blows and its sparks strike twice as hard as an ordinary blow. Hit, it flashes and strikes back at once,
++   out of the blows' reach, and then does what its table of that says by turns (send a part off, its blows, a
++   shock, its combination...), the first and the fifth out of reach; beaten, it breaks down flashing, waits 64
++   frames, and bursts into its eight pieces, which fly out, fall, bounce once and end in sparks.
++   Not here: its music. */
++#define RB_PLACE 0x7B10u
++enum { RB_PIECES = 0x000, RB_SPARK_TIMES = 0x0BC, RB_SPARKS_ADVANCE = 0x106, RB_SPARKS_NEAR = 0x12C, RB_SPARKS_FAR = 0x166,
++	RB_AFTER_HIT = 0x1A8, RB_STATUS = 0x1B0, RB_PART_SIZES = 0x212 };
++
++static uint32_t robot_table(unsigned offset)
++{
++	return DATA32(behaviour() + 188u) + offset;
++}
++
++/* which frame of an animation shows after it has shown for a time */
++static unsigned frame_shown(unsigned number, unsigned shown)
++{
++	uint32_t frame = animation_address(number);
++	unsigned index = 0, time = 0;
++
++	for (; index < 32u && DATA8(frame) != 0u; index++)
++	{
++		time += DATA8(frame);
++		if (shown < time)
++			break;
++		frame += (DATA8(frame + 8u) & 0x80u) != 0u ? 10u : 18u;
++	}
++	return index;
++}
++
++/* a spark: a box that is not seen, where its record says from the robot, for the record's time */
++static void robot_spark(uint32_t object, uint32_t record)
++{
++	uint32_t spark = 0;
++	goon *s;
++	const int across_it = DATA16S(record), up = DATA8(record + 4u);
++
++	if (!free_for_thing(object, &spark))
++		return;
++	memcpy(OBJECT(spark), OBJECT(object), 0x50u);
++	s = goon_of(spark);
++	memset(s, 0, sizeof(*s));
++	s->hat = 4u;
++	s->type = (uint8_t)g_type;
++	s->block = (uint8_t)g_block;
++	s->target = 4u;
++	s->animation = 0xFFu;
++	s->seen = tmnt_board.frame + 1u;
++	s->timer = DATA8(robot_table(RB_SPARK_TIMES) + (DATA8(record + 6u) & 3u));
++	OBJECT(spark)->x += (uint32_t)(((OBJECT(object)->flags & 0x40u) ? -across_it : across_it) * 256);
++	OBJECT(spark)->height = (uint16_t)((OBJECT(object)->floor_height + up) << 8);
++	OBJECT(spark)->x_speed = 0;
++	OBJECT(spark)->y_speed = 0;
++	OBJECT(spark)->height_speed = 0;
++	OBJECT(spark)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x04u);     /* (striking, not shown) */
++	OBJECT(spark)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++	OBJECT(spark)->health = 0u;
++	OBJECT(spark)->health_bars = 0u;
++	OBJECT(spark)->shadow = 0u;
++	OBJECT(spark)->routine = BOLT;
++	OBJECT(spark)->state = 0u;
++	set_animation(0u, spark, animation_address(DATA32(mod_goon_block_of(g_block)) - 2u));
++}
++
++static void robot_shock_start(uint32_t object, goon *g, unsigned animation)
++{
++	replay(object, g, animation);
++	g->lying = 0u;          /* (the frame of it whose sparks are out, plus one) */
++}
++
++/* a frame of a shock: on a new frame of its animation, the spark its table has for it, and its sound on its
++   seventh frame; true at its end */
++static bool robot_shock(uint32_t object, goon *g, unsigned table)
++{
++	const unsigned frame = frame_shown(g->animation, g->shown);
++
++	if (frame + 1u != g->lying && frame < 16u)
++	{
++		const unsigned place = DATA16(robot_table(table) + 2u * frame);
++
++		g->lying = (uint16_t)(frame + 1u);
++		if (frame == 6u)
++			effect(0x2300u, 0u);
++		if (place >= RB_PLACE && place < 0x8000u)
++			robot_spark(object, robot_table(place - RB_PLACE));
++	}
++	return over(object, g);
++}
++
++/* its action's end: within the blows' reach again */
++static void robot_over(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	OBJECT(object)->flags |= 2u;
++	OBJECT(object)->colour = 0xFFu;
++	stand_still(object);
++	g->move = NO_MOVE;
++	OBJECT(object)->routine = THINK;
++}
++
++/* the part it sends off: a thing of its own that hangs 92 above it, big, for 32 frames, then goes off into the
++   back, half a pixel a frame for 22 frames of its 48, in the sizes its table has, with a sound */
++static void robot_send_part(uint32_t object)
++{
++	uint32_t part = 0;
++	goon *p;
++
++	if (!free_for_thing(object, &part))
++		return;
++	memcpy(OBJECT(part), OBJECT(object), 0x50u);
++	p = goon_of(part);
++	memset(p, 0, sizeof(*p));
++	p->hat = 9u;
++	p->type = (uint8_t)g_type;
++	p->block = (uint8_t)g_block;
++	p->target = 4u;
++	p->animation = 0xFFu;
++	p->seen = tmnt_board.frame + 1u;
++	p->timer = 0x20u;
++	p->zoom = 0xC0u;        /* (a third of its size, as there: it grows as it comes) */
++	OBJECT(part)->height = (uint16_t)(OBJECT(object)->height + 0x5C00u);
++	OBJECT(part)->x_speed = 0;
++	OBJECT(part)->y_speed = 0;
++	OBJECT(part)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x80u);
++	OBJECT(part)->attack = 0u;
++	OBJECT(part)->health = 0u;
++	OBJECT(part)->health_bars = 0u;
++	OBJECT(part)->shadow = 0u;
++	OBJECT(part)->colour = 0xFFu;
++	OBJECT(part)->routine = PART;
++	OBJECT(part)->state = 0u;
++	set_animation(0u, part, animation_address(R_PART));
++}
++
++static void run_part(uint32_t part, goon *p)
++{
++	if (OBJECT(part)->state == 0u)
++	{
++		if (--p->timer != 0u)
++			return;
++		set_animation(0u, part, animation_address(R_PART_GOING));
++		OBJECT(part)->y_speed = 0x80;
++		effect(0x2300u, 0u);
++		p->timer = 0x30u;
++		OBJECT(part)->state = 1u;
++		return;
++	}
++	move_object(part);
++	if (--p->timer == 0u)
++	{
++		p->hat = 0u;
++		p->zoom = 0u;
++		remove_object(part);
++		return;
++	}
++	if (p->timer == 0x1Au)
++		OBJECT(part)->y_speed = 0;
++	p->zoom = DATA8(robot_table(RB_PART_SIZES) + p->timer);         /* (its zoom by the frame, that program's table) */
++}
++
++/* a piece of the beaten robot: after its wait it shows, flying out (a pixel a frame its own way, up at its own
++   speed) under a gravity of 40; landed, it bounces once (up at 2, a gravity of 30), and where it lands again it
++   is sparks, to their end */
++static void run_piece(uint32_t piece, goon *p)
++{
++	switch (OBJECT(piece)->state)
++	{
++	case 0:
++		if (--p->timer == 0u)
++		{
++			OBJECT(piece)->flags |= 0x80u;
++			OBJECT(piece)->state = 1u;
++		}
++		break;
++	case 1:
++		if (fall(piece, 0x40))
++		{
++			OBJECT(piece)->height_speed = 0x200;
++			OBJECT(piece)->state = 2u;
++		}
++		break;
++	case 2:
++		if (fall(piece, 0x30) && OBJECT(piece)->height_speed <= 0)
++		{
++			stand_still(piece);
++			set_animation(0u, piece, animation_address(DATA32(mod_goon_block_of(g_block)) - 1u));
++			p->lying = (uint16_t)time_of(DATA32(mod_goon_block_of(g_block)) - 1u);
++			OBJECT(piece)->state = 3u;
++		}
++		break;
++	default:
++		if (p->lying == 0u || --p->lying == 0u)
++		{
++			p->hat = 0u;
++			remove_object(piece);
++		}
++		break;
++	}
++}
++
++static void swarm_heading(uint32_t object, unsigned way, unsigned speed);
++
++static void robot_burst(uint32_t object)
++{
++	effect(0x6E00u, 0u);
++	for (unsigned number = 0; number < 8u; number++)
++	{
++		const uint32_t record = robot_table(RB_PIECES) + 4u * number;   /* (how fast up, its wait, its animation, its way) */
++		uint32_t piece = 0;
++		goon *p;
++
++		if (!free_for_thing(object, &piece))
++			break;
++		memcpy(OBJECT(piece), OBJECT(object), 0x50u);
++		p = goon_of(piece);
++		memset(p, 0, sizeof(*p));
++		p->hat = 8u;
++		p->type = (uint8_t)g_type;
++		p->block = (uint8_t)g_block;
++		p->target = 4u;
++		p->animation = 0xFFu;
++		p->seen = tmnt_board.frame + 1u;
++		p->timer = DATA8(record + 1u) ? DATA8(record + 1u) : 1u;
++		OBJECT(piece)->height = (uint16_t)(OBJECT(object)->height + 0x4000u);
++		OBJECT(piece)->height_speed = (int16_t)(DATA8(record) << 8);
++		swarm_heading(piece, DATA8(record + 3u), 0x20u);
++		OBJECT(piece)->flags = 0u;
++		OBJECT(piece)->kind = GOON_KIND;
++		OBJECT(piece)->attack = 0u;
++		OBJECT(piece)->health = 0u;
++		OBJECT(piece)->health_bars = 0u;
++		OBJECT(piece)->colour = 0xFFu;
++		OBJECT(piece)->routine = PIECE;
++		OBJECT(piece)->state = 0u;
++		set_animation(0u, piece, animation_address(DATA8(record + 2u) & 0x7Fu));
++	}
++}
++
++/* the engine set it here: a blow landed on it */
++static void robot_hit(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	effect(MOD_SOUND_HIT, 0xA8u);
++	stand_still(object);
++	g->move = NO_MOVE;
++	leave_side(g);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu hit: the robot, type %u, bars %u, health %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, g->type, OBJECT(object)->health_bars, OBJECT(object)->health);
++	if (OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u)
++	{
++		replay(object, g, R_BREAK);
++		g->step = 2u;
++	}
++	else
++	{
++		OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++		OBJECT(object)->flags |= 4u;    /* (its strike back) */
++		replay(object, g, R_PUNCH);
++		g->step = 0u;
++	}
++	OBJECT(object)->routine = ROBOT_HURT;
++}
++
++static void robot_hurt(uint32_t object, goon *g)
++{
++	OBJECT(object)->colour = (tmnt_board.frame & 1u) != 0u ? 0x07u : 0xFFu;        /* (flashing, in the sprite palette 7) */
++	fall(object, 0x60);
++	switch (g->step)
++	{
++	case 0:         /* (its strike back, to its end; then what its table says by turns) */
++		if (!over(object, g))
++			break;
++		OBJECT(object)->flags &= (uint8_t)~0xCu;
++		OBJECT(object)->colour = 0xFFu;
++		g->swings--;
++		g->action = DATA8(robot_table(RB_AFTER_HIT) + (g->swings & 7u));
++		if ((DATA8(robot_table(RB_STATUS) + (g->swings & 7u)) & 4u) == 0u)
++			OBJECT(object)->flags |= 2u;
++		g->step = 0u;
++		g->move = NO_MOVE;
++		OBJECT(object)->routine = ATTACK;
++		break;
++	case 2:         /* (beaten: breaking down, to its animation's end) */
++		if (over(object, g))
++		{
++			g->timer = 0x40u;
++			g->step = 3u;
++		}
++		break;
++	default:        /* (... its wait, and its pieces) */
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->colour = 0xFFu;
++			robot_burst(object);
++			mod_enemy_beaten(object);
++			remove_object(object);
++		}
++		break;
++	}
++}
++
++/* A thing an enemy lets out that stays where it is put, in front of it and above or below its height, for its
++   animation once through, striking on the frames of it that have a box (its thrower's set's animation). Not 0
++   when there was an object for it */
++static uint32_t put_thing(uint32_t object, unsigned animation, int forward, int up)
++{
++	uint32_t thing = 0;
++	goon *t;
++	int height;
++
++	if (!free_for_thing(object, &thing))
++		return 0u;
++	memcpy(OBJECT(thing), OBJECT(object), 0x50u);
++	t = goon_of(thing);
++	memset(t, 0, sizeof(*t));
++	t->hat = 4u;
++	t->type = (uint8_t)g_type;
++	t->block = (uint8_t)g_block;
++	t->target = 4u;
++	t->animation = 0xFFu;
++	t->seen = tmnt_board.frame + 1u;
++	t->timer = (uint8_t)time_of(animation);
++	OBJECT(thing)->x += (uint32_t)(((OBJECT(object)->flags & 0x40u) ? -forward : forward) * 256);
++	height = (int)OBJECT(object)->height_whole + up;
++	OBJECT(thing)->height = (uint16_t)((height > (int)OBJECT(object)->floor_height ? height : (int)OBJECT(object)->floor_height) << 8);
++	OBJECT(thing)->x_speed = 0;
++	OBJECT(thing)->y_speed = 0;
++	OBJECT(thing)->height_speed = 0;
++	OBJECT(thing)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x84u);
++	OBJECT(thing)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++	OBJECT(thing)->health = 0u;
++	OBJECT(thing)->health_bars = 0u;
++	OBJECT(thing)->shadow = 0u;
++	OBJECT(thing)->colour = 0xFFu;
++	OBJECT(thing)->routine = BOLT;
++	OBJECT(thing)->state = 0u;
++	set_animation(0u, thing, animation_address(animation));
++	return thing;
++}
++
 +/* ---- attacking ---- */
 +
 +static void strike(uint32_t object, goon *g, unsigned number)
 +{
++	/* (what its blow takes: a Foot soldier's blow's, two bars every third time; the umbrella's push is twice an
++	   ordinary blow there, a bar every time, as the robot's blows; the mallet's three times, two bars every time) */
++	OBJECT(object)->damage = g->type == 29u ? 0x203u : g->type == 36u || (g->type == 2u && number == A_ARMED_CLOSE) ? 0x102u : 0x201u;
 +	OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;      /* (the side it strikes from) */
 +	OBJECT(object)->flags &= (uint8_t)~8u;
 +	OBJECT(object)->flags |= 4u;
@@ -2243,6 +3171,7 @@ index 0000000..a607e46
 +		else if (OBJECT(object)->frame_time == 0u)
 +			attack_over(object, g);
 +		break;
++	case 0x3D:      /* the goon with a hat that never throws it backs off, the same */
 +	case 0x3E:      /* the fat goon backs off: away from its target, 1 a frame, for 32 frames */
 +		if (g->step == 0u)
 +		{
@@ -2312,13 +3241,17 @@ index 0000000..a607e46
 +			attack_over(object, g);
 +		break;
 +	case 0x13:      /* ... its push with it open, held, then the umbrella open before it and done */
-+		if (g->step == 0u)
++		if (g->step == 0u)      /* (as there: its box out from its marked frame, held 16 frames) */
 +		{
 +			face(object, dx);
 +			strike(object, g, A_ARMED_CLOSE);
++			g->lying = (uint16_t)strikes_at(A_ARMED_CLOSE);
++			g->timer = 0x10u;
 +			g->step = 1u;
 +		}
-+		else if (OBJECT(object)->frame_time == 0u)
++		else if (g->lying != 0u)
++			g->lying--;
++		else if (--g->timer == 0u)
 +		{
 +			replay(object, g, A_UMBRELLA_OPEN);
 +			attack_over(object, g);
@@ -2338,7 +3271,7 @@ index 0000000..a607e46
 +		{
 +			if (--g->timer == 0u)
 +			{
-+				strike(object, g, DATA32(mod_goon_block_of(g_type)) - 1u);      /* (its set's last: the run with the box) */
++				strike(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);      /* (its set's last: the run with the box) */
 +				OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x200 : 0x200;
 +				g->timer = (uint8_t)(8u + (unsigned)(abs(dx) & 0xFF) / 8u);
 +				g->step = 2u;
@@ -2481,6 +3414,7 @@ index 0000000..a607e46
 +			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x200 : 0x200;
 +			replay(object, g, N_RUN);
 +			g->lying = (uint16_t)(3u * time_of(N_RUN));
++			g->swings = 0u;         /* (it has not bounced) */
 +			g->step = 1u;
 +		}
 +		if (g->step == 1u)
@@ -2498,11 +3432,29 @@ index 0000000..a607e46
 +					attack_over(object, g);
 +			}
 +		}
-+		else if (fall(object, 0x20))
++		else
 +		{
-+			stand_still(object);
-+			g->action = 0x2Bu;
-+			g->step = 0u;
++			/* (as there: past the screen's side in its leap, once, it comes back off it the other way, up again at 2
++			   a frame, with its dive's box out) */
++			if (g->swings == 0u && ((int16_t)OBJECT(object)->screen_x < 0x58 || (int16_t)OBJECT(object)->screen_x > 0x1A7))
++			{
++				OBJECT(object)->x_speed = (int16_t)-OBJECT(object)->x_speed;
++				OBJECT(object)->height_speed = 0x200;
++				face(object, OBJECT(object)->x_speed);
++				strike(object, g, N_AIR);
++				g->swings = 1u;
++				if (getenv("TMNT_GOONS_LOG"))
++					fprintf(stderr, "goon %u frame %llu bounces off the screen's side\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++						(unsigned long long)tmnt_board.frame);
++			}
++			if (fall(object, 0x20))
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				stand_still(object);
++				g->swings = 0u;
++				g->action = 0x2Bu;
++				g->step = 0u;
++			}
 +		}
 +		break;
 +	case 0x32:      /* ... its vanishing: goes in smoke (it cannot be hit from where its animation says), moves unseen
@@ -2512,6 +3464,7 @@ index 0000000..a607e46
 +		case 0:
 +			stand_still(object);
 +			replay(object, g, N_VANISH);
++			effect(0x6C00u, 0u);            /* (its smoke's sound) */
 +			g->timer = (uint8_t)time_of(N_VANISH);
 +			g->lying = 21u;         /* (its ninth frame, the marked one) */
 +			g->step = 1u;
@@ -2555,10 +3508,18 @@ index 0000000..a607e46
 +			face(object, dx);
 +			strike(object, g, A_BLOW);
 +			g->timer = (uint8_t)time_of(A_BLOW);
++			g->lying = 0u;
++			if (g->action == 0x22u)         /* (the lumberjack's swing sounds as it starts and on its marked frame) */
++			{
++				effect(MOD_SOUND_MOP, 0u);
++				g->lying = (uint16_t)strikes_at(A_BLOW);
++			}
 +			g->step = 1u;
 +		}
 +		else if (g->step == 1u)
 +		{
++			if (g->lying != 0u && --g->lying == 0u)
++				effect(MOD_SOUND_MOP, 0u);
 +			if (--g->timer != 0u)
 +				break;
 +			OBJECT(object)->flags &= (uint8_t)~0xCu;
@@ -2590,7 +3551,7 @@ index 0000000..a607e46
 +		else
 +		{
 +			if (g->timer != 0u && --g->timer == 0u)
-+				strike(object, g, DATA32(mod_goon_block_of(g_type)) - 1u);
++				strike(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);
 +			if (fall(object, 0x30))
 +			{
 +				stand_still(object);
@@ -2654,15 +3615,17 @@ index 0000000..a607e46
 +		case 1:
 +			if (--g->timer != 0u)
 +				break;
++			effect(MOD_SOUND_JUMP_IN, 0u);
 +			OBJECT(object)->x_speed = dx < 0 ? -0x100 : 0x100;
 +			OBJECT(object)->height_speed = 0x400;
 +			g->step = 2u;
 +			break;
 +		case 2:
 +			if (OBJECT(object)->height_speed < 0 && (OBJECT(object)->flags & 4u) == 0u)     /* (coming down: its box out) */
-+				strike(object, g, DATA32(mod_goon_block_of(g_type)) - 1u);
++				strike(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);
 +			if (fall(object, OBJECT(object)->height_speed >= 0 ? 0x10 : 0x40))
 +			{
++				effect(MOD_SOUND_LANDING, 0u);
 +				OBJECT(object)->flags &= (uint8_t)~0xCu;
 +				stand_still(object);
 +				replay(object, g, A_ZOMBIE_SWIPE);
@@ -2722,6 +3685,7 @@ index 0000000..a607e46
 +				stand_still(object);
 +				face(object, dx);
 +				replay(object, g, A_ZOMBIE_RISE);
++				effect(0x7B00u, 0u);
 +				g->lying = DATA8(behaviour() + 189u);
 +				g->step = 3u;
 +			}
@@ -2736,6 +3700,226 @@ index 0000000..a607e46
 +			}
 +			break;
 +		}
++		break;
++	case 0x23:      /* the robot's shock, near, and far (24): turned to its target, its animation with its sparks */
++	case 0x24:
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			robot_shock_start(object, g, g->action == 0x23u ? R_SHOCK_NEAR : R_SHOCK_FAR);
++			g->step = 1u;
++		}
++		else if (robot_shock(object, g, g->action == 0x23u ? RB_SPARKS_NEAR : RB_SPARKS_FAR))
++			robot_over(object, g);
++		break;
++	case 0x39:      /* ... its shock stepping forward, half a pixel a frame */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x80 : 0x80;
++			robot_shock_start(object, g, R_ADVANCE);
++			g->step = 1u;
++		}
++		else
++		{
++			move_object_blocked(object);
++			if (robot_shock(object, g, RB_SPARKS_ADVANCE))
++				robot_over(object, g);
++		}
++		break;
++	case 0x25:      /* ... its blows, out of the blows' reach itself as it strikes */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			OBJECT(object)->flags &= (uint8_t)~2u;
++			strike(object, g, R_PUNCH);
++			g->step = 1u;
++		}
++		else if (over(object, g))
++			robot_over(object, g);
++		break;
++	case 0x28:      /* ... its combination: a wind-up of 64 frames with a sound, a shock near and one far, a wind-up of 32,
++	                   a turn round, and the two shocks again (its 'shots': where it is in it) */
++		if (g->step == 0u)
++		{
++			stand_still(object);
++			g->shots = 0u;
++			g->step = 1u;
++		}
++		switch (g->shots)
++		{
++		case 0:
++		case 3:
++			if (g->step == 1u)
++			{
++				replay(object, g, R_WIND_UP);
++				effect(0x2700u, 0u);
++				g->timer = g->shots == 0u ? 0x40u : 0x20u;
++				g->step = 2u;
++			}
++			else if (--g->timer == 0u)
++			{
++				OBJECT(object)->flags |= 2u;
++				if (g->shots == 3u)             /* (and round it turns) */
++					OBJECT(object)->flags ^= 0x40u;
++				g->shots++;
++				g->step = 1u;
++			}
++			break;
++		case 1:
++		case 2:
++		case 4:
++		case 5:
++			if (g->step == 1u)
++			{
++				robot_shock_start(object, g, (g->shots & 1u) == (g->shots < 3u ? 1u : 0u) ? R_SHOCK_NEAR : R_SHOCK_FAR);
++				g->step = 2u;
++			}
++			else if (robot_shock(object, g, g->animation == R_SHOCK_NEAR ? RB_SPARKS_NEAR : RB_SPARKS_FAR))
++			{
++				g->shots++;
++				g->step = 1u;
++			}
++			break;
++		default:
++			robot_over(object, g);
++			break;
++		}
++		break;
++	case 0x2A:      /* ... it sends a part of itself off: its animation of that with a sound, the part out at its end, a
++	                   wait of 128 frames, a sound */
++		if (g->step == 0u)
++		{
++			stand_still(object);
++			replay(object, g, R_LAUNCH);
++			effect(0x2700u, 0u);
++			g->step = 1u;
++		}
++		else if (g->step == 1u)
++		{
++			if (over(object, g))
++			{
++				OBJECT(object)->flags |= 2u;
++				robot_send_part(object);
++				g->timer = 0x80u;
++				g->step = 2u;
++			}
++		}
++		else if (--g->timer == 0u)
++		{
++			effect(0x2700u, 0u);
++			robot_over(object, g);
++		}
++		break;
++	case 0x0E:      /* the man with a mallet's strike, that game's strongest: its swing at once, its box out and its
++	                   sound from its marked frame */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			strike(object, g, A_FAT_REACH);
++			g->lying = (uint16_t)strikes_at(A_FAT_REACH);
++			g->step = 1u;
++		}
++		else
++		{
++			if (g->lying != 0u && --g->lying == 0u)
++				effect(MOD_SOUND_LANDING, 0u);
++			if (over(object, g))
++				attack_over(object, g);
++		}
++		break;
++	case 0x1C:      /* the clown on a ball's strike: its animation once through, its box out on its marked frames */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			strike(object, g, K_ROCK);
++			g->step = 1u;
++		}
++		else if (over(object, g))
++			attack_over(object, g);
++		break;
++	case 0x1E:      /* ... its jump: straight up at 6 a frame near its target, else up at 4 and 1.5 a frame at it, under
++	                   a gravity of 20, its box out on the marked frames; to its landing */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			strike(object, g, K_ROCK);
++			OBJECT(object)->height_speed = 0x600;
++			if (abs(dx) >= 0x20)
++			{
++				OBJECT(object)->height_speed = 0x400;
++				OBJECT(object)->x_speed = dx < 0 ? -0x180 : 0x180;
++			}
++			g->step = 1u;
++		}
++		else if (fall(object, 0x20))
++			attack_over(object, g);
++		break;
++	case 0x20:      /* ... its pause, one of two ways, for a time by the rank (its block's numbers) */
++		if (g->step == 0u)
++		{
++			stand_still(object);
++			replay(object, g, (roll(object) & 1u) ? K_PAUSE_2 : K_PAUSE);
++			g->timer = DATA8(behaviour() + 188u + (rank() >> 3)) ? DATA8(behaviour() + 188u + (rank() >> 3)) : 1u;
++			g->step = 1u;
++		}
++		else if (--g->timer == 0u)
++			attack_over(object, g);
++		break;
++	case 0x34:      /* ... its hops away from its target: four, the first up at 6 a frame and the others at 4, half a
++	                   pixel a frame across under a gravity of 60, no further than the screen's sides */
++		if (g->step == 0u)
++		{
++			stand_still(object);
++			replay(object, g, K_ROCK);
++			OBJECT(object)->height_speed = 0x600;
++			OBJECT(object)->x_speed = dx < 0 ? 0x80 : -0x80;
++			g->shots = 4u;
++			g->step = 1u;
++			break;
++		}
++		if ((int16_t)OBJECT(object)->screen_x < 0x50 || (int16_t)OBJECT(object)->screen_x > 0x1AF)
++			OBJECT(object)->x_speed = 0;
++		if (fall(object, 0x60))
++		{
++			if (--g->shots == 0u)
++				attack_over(object, g);
++			else
++				OBJECT(object)->height_speed = 0x400;
++		}
++		break;
++	case 0x08:      /* the goon with a hose: its wind-up, then a puff out in front of it, three times in four, with its
++	                   sound */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			replay(object, g, H_WIND_UP);
++			g->step = 1u;
++		}
++		else if (over(object, g))
++		{
++			if ((++g->swings & 3u) != 0u && put_thing(object, H_PUFF, 0x40, 0x10))
++				effect(0x6100u, 0u);
++			attack_over(object, g);
++		}
++		break;
++	case 0x3C:      /* the man in a suit's blow */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			strike(object, g, A_BLOW);
++			g->step = 1u;
++		}
++		else if (over(object, g))
++			attack_over(object, g);
 +		break;
 +	case 0x3A:      /* the donut's roll: winds up, then rolls the way it faces, 3 a frame for 32 frames, its box out */
 +		if (g->step == 0u)
@@ -2776,7 +3960,8 @@ index 0000000..a607e46
 +			break;
 +		}
 +		if (g->lying != 0u && --g->lying == 0u)
-+			throw_star(object, D_SMALL, 8);
++			if (throw_star(object, D_SMALL, 8))
++				effect(0x2600u, 0u);
 +		if (--g->timer == 0u)
 +			attack_over(object, g);
 +		break;
@@ -2853,7 +4038,7 @@ index 0000000..a607e46
 +			break;
 +		case 2:
 +			if (g->timer != 0u && --g->timer == 0u)         /* (coming down: its set's last animation, the box out) */
-+				strike(object, g, DATA32(mod_goon_block_of(g_type)) - 1u);
++				strike(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);
 +			if (fall(object, 0x40))
 +			{
 +				OBJECT(object)->flags &= (uint8_t)~0xCu;
@@ -2893,6 +4078,7 @@ index 0000000..a607e46
 +		{
 +			if (g->lying != 0u && --g->lying == 0u)
 +			{
++				effect(0x7600u, 0u);
 +				OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x80 : 0x80;
 +				OBJECT(object)->flags ^= 0x40u;
 +				OBJECT(object)->attack ^= 0x80u;
@@ -2948,6 +4134,7 @@ index 0000000..a607e46
 +				}
 +				OBJECT(object)->y_speed = 0;
 +				strike(object, g, A_SLIDE);
++				effect(0x4800u, 0u);
 +				g->timer = 0x20u;
 +				g->step = 2u;
 +			}
@@ -3102,9 +4289,62 @@ index 0000000..a607e46
 +   There the blow's kind picks one (two kinds flinch, one sends flying, one knocks down); with no life left or hit
 +   in the air it is knocked down or sent flying by turns. Here the kinds are the turtle game's, a turtle's moves:
 +   the combo's first two blows are the two flinches, its third and last, the throw and every blow from the air
-+   knock down (a pairing of this mod's: the turtle game's Foot soldiers only flinch until their life is out). */
++   knock down (a pairing of this mod's: the turtle game's Foot soldiers only flinch until their life is out). An extra
++   character's blow is of the kind it is in its own game (mod_blow), and picks the reaction as there: 11 and 12 the
++   two flinches, 13 sends flying, 14 knocks down. */
 +
-+enum { R_FLINCH, R_KNOCKED, R_FLYING, R_DOWN, R_LYING, R_GETTING_UP, R_DYING };
++enum { R_FLINCH, R_KNOCKED, R_FLYING, R_DOWN, R_LYING, R_GETTING_UP, R_DYING, R_HELMET_OFF, R_SUIT_UP, R_SUIT_DROP };
++
++/* A man in a suit's helmet, knocked off: a thing of its own that goes up (4 a frame) and back under a gravity of
++   60, and where it lands is a burst that hurts nobody (its block's last two animations). */
++static void throw_helmet(uint32_t object)
++{
++	uint32_t helmet = 0;
++	goon *h;
++
++	if (!free_for_thing(object, &helmet))
++		return;
++	memcpy(OBJECT(helmet), OBJECT(object), 0x50u);
++	h = goon_of(helmet);
++	memset(h, 0, sizeof(*h));
++	h->hat = 6u;
++	h->type = (uint8_t)g_type;
++	h->block = (uint8_t)g_block;
++	h->target = 4u;
++	h->animation = 0xFFu;
++	h->seen = tmnt_board.frame + 1u;
++	OBJECT(helmet)->height = (uint16_t)(OBJECT(object)->height + 0x3000u);
++	OBJECT(helmet)->x_speed = 0;
++	OBJECT(helmet)->y_speed = 0x40;
++	OBJECT(helmet)->height_speed = 0x400;
++	OBJECT(helmet)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x80u);
++	OBJECT(helmet)->attack = 0u;
++	OBJECT(helmet)->health = 0u;
++	OBJECT(helmet)->health_bars = 0u;
++	OBJECT(helmet)->colour = 0xFFu;
++	OBJECT(helmet)->routine = NOTE_FLYING;
++	OBJECT(helmet)->state = 0u;
++	set_animation(0u, helmet, animation_address(DATA32(mod_goon_block_of(g_block)) - 2u));
++}
++
++static void run_helmet(uint32_t helmet, goon *h)
++{
++	if (OBJECT(helmet)->routine == NOTE_FLYING)
++	{
++		if (!fall(helmet, 0x60))
++			return;
++		stand_still(helmet);
++		set_animation(0u, helmet, animation_address(DATA32(mod_goon_block_of(g_block)) - 1u));
++		h->lying = (uint16_t)time_of(DATA32(mod_goon_block_of(g_block)) - 1u);
++		OBJECT(helmet)->routine = NOTE_BURSTING;
++		return;
++	}
++	if (h->lying == 0u || --h->lying == 0u)
++	{
++		h->hat = 0u;
++		remove_object(helmet);
++	}
++}
 +
 +static void lie_or_die(uint32_t object, goon *g, unsigned lying_frames)
 +{
@@ -3116,6 +4356,8 @@ index 0000000..a607e46
 +		mod_enemy_beaten(object);       /* (it may leave a thing to pick up; its point is the engine's, with the blow) */
 +		/* (the newer ones as there: its defeat's animation to its end, then the 16 frames it blinks) */
 +		g->timer = g->type >= 16u && time_of(A_DYING) > 0x10u ? (uint8_t)(time_of(A_DYING) < 239u ? time_of(A_DYING) + 0x10u : 255u) : 0x20u;
++		/* (the zombie that takes hold has a sound on its defeat's marked frame: how far in, its block's last number) */
++		g->lying = g->type == 16u ? DATA8(behaviour() + 188u + 7u) : 0u;
 +		g->step = R_DYING;
 +	}
 +	else
@@ -3134,11 +4376,12 @@ index 0000000..a607e46
 +	const bool faces_left = (OBJECT(object)->flags & 0x40u) != 0u;
 +	const bool dead = OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u;
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;      /* (a turtle's blows are 12 kinds, by its move) */
-+	bool pushed_right, behind, knocks, swung, thrown_down;
++	const unsigned kind_there = by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) & 0xFFu : 0u;
++	bool pushed_right, behind, knocks, swung, thrown_down, second = move == 1u;
 +	uint8_t sound = 0xA8u;
 +
 +	OBJECT(object)->flags &= (uint8_t)~0xEu;
-+	queue_sound(sound);
++	effect(MOD_SOUND_HIT, sound);   /* (that game's own sound of an enemy hit, or without its sound board this one's) */
 +	stand_still(object);
 +	g->move = NO_MOVE;
 +	leave_side(g);
@@ -3154,18 +4397,77 @@ index 0000000..a607e46
 +	knocks = by_player && (move == 2u || move == 4u || move == 5u || move >= 8u);
 +	/* (a swing of the mop or the hammer a character has picked up: there the kind of blow that sends it flying) */
 +	swung = by_player && (mod_weapon((attacker - OBJECT_ADDRESS(0)) / 0x50u) == 6u || mod_weapon((attacker - OBJECT_ADDRESS(0)) / 0x50u) == 7u);
++	if (kind_there)                 /* (an extra character's blow: of its kind there) */
++	{
++		knocks = kind_there == 0x14u;
++		swung = kind_there == 0x13u;
++		second = kind_there == 0x12u;
++	}
 +	if (few(g->type))               /* (an enemy with few animations has none of being sent flying: knocked down) */
 +	{
 +		knocks = knocks || swung || dead || in_air(object) || g->thrown == 2u;
 +		swung = false;
 +	}
 +	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu hit: blow %02x, %s%s%s, health %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++		fprintf(stderr, "goon %u frame %llu hit: blow %02x, %s%s%s, type %u, bars %u, health %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, OBJECT(object)->hit, behind ? "from behind" : "from the front",
-+			in_air(object) ? ", in the air" : "", g->thrown ? ", thrown off" : "", OBJECT(object)->health);
++			in_air(object) ? ", in the air" : "", g->thrown ? ", thrown off" : "", g->type, OBJECT(object)->health_bars, OBJECT(object)->health);
 +	g->lying = 0u;
 +	g->hitter = by_player ? (uint8_t)((attacker - OBJECT_ADDRESS(0)) / 0x50u + 1u) : 0u;
 +	OBJECT(object)->routine = REACT;
++	/* The men in suits take a blow and react as there (the program's enemies/hurt.c and its table of hit
++	   animations). An extra character's blow is what it is in that game (mod_blow): it takes what it takes there
++	   of the man's life with its helmet (4 of its 12 an ordinary one, 8 a weapon's, all 12 the jump kick), and is of
++	   its kind there; a turtle's takes an ordinary one's 4, and is of the kind of this mod's pairing.
++	   Its life gone, its helmet flies off, and it stands there, out of the blows' reach, for its animation of that;
++	   then it is its other kind, which one blow beats: it drops where it is, shows its defeat to the end and blinks
++	   out. A blow that sends flying or knocks down (13, 14), any blow in the air, or an ordinary one of kind 11 from
++	   the front sends it up at 4 a frame and 2 a frame the way the blow pushes, under a gravity of 60, to lie 16
++	   frames and get up; any other is a flinch. */
++	if (as_there(g->type))
++	{
++		const unsigned blow = by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) : 0u, kind = blow & 0xFFu;
++		const bool paired = by_player && (move == 2u || move == 4u || move == 5u || move >= 8u);
++		const bool down = (kind ? kind >= 0x13u : paired) || in_air(object);
++		const bool first = kind ? kind == 0x11u : move == 1u;
++
++		g->thrown = 0u;
++		if (helmeted(g->type))
++		{
++			const unsigned takes = blow ? blow >> 8 : 4u;
++
++			g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
++			if (getenv("TMNT_GOONS_LOG"))
++				fprintf(stderr, "goon %u frame %llu its blow there: kind %02x, takes %u, leaves %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++					(unsigned long long)tmnt_board.frame, kind, takes, g->life);
++			if (g->life == 0u || dead)
++			{
++				OBJECT(object)->health_bars = 0u;
++				OBJECT(object)->health = 1u;
++				throw_helmet(object);
++				replay(object, g, A_DYING);
++				g->step = R_HELMET_OFF;
++				return;
++			}
++			OBJECT(object)->health_bars = 0x40u;    /* (the engine's count of its life is not what it goes by) */
++			OBJECT(object)->health = 0x10u;
++		}
++		if (dead)
++			g->step = R_SUIT_DROP;
++		else if (down || (!behind && first))
++		{
++			replay(object, g, !down ? A_FLINCH : behind ? A_KNOCKED_BACK : A_KNOCKED_FORWARD);
++			OBJECT(object)->x_speed = pushed_right ? 0x200 : -0x200;
++			OBJECT(object)->height_speed = 0x400;
++			g->step = R_SUIT_UP;
++		}
++		else
++		{
++			replay(object, g, behind ? A_FLINCH_BEHIND : A_FLINCH);
++			g->step = R_FLINCH;
++		}
++		return;
++	}
 +	thrown_down = g->thrown == 2u;          /* (the fat goon thrown off: knocked down) */
 +	if (g->thrown)          /* thrown off by the player it held: flinches going back */
 +	{
@@ -3197,7 +4499,7 @@ index 0000000..a607e46
 +	}
 +	else
 +	{
-+		replay(object, g, behind ? A_FLINCH_BEHIND : move == 1u ? A_FLINCH_2 : A_FLINCH);
++		replay(object, g, behind ? A_FLINCH_BEHIND : second ? A_FLINCH_2 : A_FLINCH);
 +		g->step = R_FLINCH;
 +	}
 +}
@@ -3249,8 +4551,36 @@ index 0000000..a607e46
 +			OBJECT(object)->routine = THINK;
 +		}
 +		break;
++	case R_HELMET_OFF:      /* (down to the floor if the blow met it in the air) */
++		fall(object, 0x60);
++		if (over(object, g))
++		{
++			g->type++;
++			g_type = g->type;
++			g_block = g->type;
++			replay(object, g, A_STAND);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case R_SUIT_UP:         /* a man in a suit knocked up: down again, it lies 16 frames */
++		if (fall(object, 0x60))
++		{
++			stand_still(object);
++			g->timer = 0x10u;
++			g->step = R_LYING;
++		}
++		break;
++	case R_SUIT_DROP:       /* ... beaten: to the floor where it is, then its defeat */
++		if (fall(object, 0x60))
++			lie_or_die(object, g, 0x10u);
++		break;
 +	case R_DYING:           /* blinks for its last 16 frames, and is gone */
-+		if (g->timer < 0x10u)
++		if (g->type == 16u && g->lying != 0u && --g->lying == 0u)
++			effect(0x5100u, 0u);
++		if (g->timer < 0x10u && as_there(g->type))      /* (shown every other frame, as there) */
++			OBJECT(object)->flags ^= 0x80u;
++		else if (g->timer < 0x10u)
 +			OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x80u) | ((g->timer & 2u) ? 0x80u : 0u));
 +		if (--g->timer == 0u)
 +			remove_object(object);
@@ -3270,9 +4600,9 @@ index 0000000..a607e46
 +   apart, flying on, which burst where they land, a blow for two frames. A blow stops one for 30 frames, shaking,
 +   every other frame in its scene's last sprite palette; beaten, it falls. After its stay (600 frames the devil,
 +   1200 the saxophone) it rises away.
-+   The saxophone leaps in from the front, drawn big: from the middle of the screen, 90 up and twice its size, it
-+   goes right (3 a frame, less 1/16 each frame), back and up (2 a frame, less 1/16), shrinking a 64th a frame; once
-+   it falls it shrinks two a frame to its own size, swings back left (its speed across less its table's slowdown
++   The saxophone leaps in from the front, drawn small: from the middle of the screen, 90 up and half its size, it
++   goes right (3 a frame, less 1/16 each frame), back and up (2 a frame, less 1/16), its zoom a step nearer its own size each frame; once
++   it falls its zoom goes two steps a frame to its own size, swings back left (its speed across less its table's slowdown
 +   each frame) and comes down (a gravity of 20) to its flying height, hovers 32 frames, flies on 18 by its heading
 +   and joins the fight. */
 +
@@ -3384,6 +4714,7 @@ index 0000000..a607e46
 +	{
 +		OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + FLY_HEIGHT) << 8);
 +		replay(object, g, C_APPEAR);
++		effect(0x6C00u, 0u);            /* (its sound of appearing) */
 +		g->step = 2u;
 +	}
 +	else
@@ -3412,6 +4743,7 @@ index 0000000..a607e46
 +	memset(b, 0, sizeof(*b));
 +	b->hat = 4u;
 +	b->type = (uint8_t)g_type;
++	b->block = (uint8_t)g_block;
 +	b->target = 4u;
 +	b->animation = 0xFFu;
 +	b->seen = tmnt_board.frame + 1u;
@@ -3431,6 +4763,7 @@ index 0000000..a607e46
 +	OBJECT(bolt)->routine = BOLT;
 +	OBJECT(bolt)->state = 0u;
 +	set_animation(0u, bolt, animation_address(C_BOLT));
++	effect(0x4C00u, 0u);
 +	if (getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu lets a bolt down (object %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, (unsigned)((bolt - OBJECT_ADDRESS(0)) / 0x50u));
@@ -3462,6 +4795,7 @@ index 0000000..a607e46
 +	memset(n, 0, sizeof(*n));
 +	n->hat = 5u;
 +	n->type = (uint8_t)g_type;
++	n->block = (uint8_t)g_block;
 +	n->target = 4u;
 +	n->animation = 0xFFu;
 +	n->seen = tmnt_board.frame + 1u;
@@ -3494,9 +4828,9 @@ index 0000000..a607e46
 +		OBJECT(note)->x_speed = 0;
 +		OBJECT(note)->attack = (OBJECT(note)->flags & 0x40u) ? 0x80u : 0u;
 +		OBJECT(note)->flags = (uint8_t)((OBJECT(note)->flags & 0x40u) | 0x84u);
-+		set_animation(0u, note, animation_address(DATA32(mod_goon_block_of(g_type)) - 1u));
++		set_animation(0u, note, animation_address(DATA32(mod_goon_block_of(g_block)) - 1u));
 +		n->timer = 2u;
-+		n->lying = (uint16_t)time_of(DATA32(mod_goon_block_of(g_type)) - 1u);
++		n->lying = (uint16_t)time_of(DATA32(mod_goon_block_of(g_block)) - 1u);
 +		OBJECT(note)->routine = NOTE_BURSTING;
 +		return;
 +	}
@@ -3518,7 +4852,7 @@ index 0000000..a607e46
 +	const bool beaten = OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u;
 +
 +	OBJECT(object)->flags &= (uint8_t)~0xEu;
-+	queue_sound(0xA8u);
++	effect(g_type == 19u ? MOD_SOUND_HIT : 0x5300u, 0xA8u);        /* (the saxophone has a sound of its own for it) */
 +	stand_still(object);
 +	OBJECT(object)->height_speed = 0;
 +	if (getenv("TMNT_GOONS_LOG"))
@@ -3549,17 +4883,19 @@ index 0000000..a607e46
 +		if (g->step == 0u)              /* (the saxophone, put where its leap starts: its place on the screen is known now) */
 +		{
 +			OBJECT(object)->x += (uint32_t)((0x100 - (int16_t)OBJECT(object)->screen_x) * 256);
-+			OBJECT(object)->y += (uint32_t)((0x18 - (int16_t)OBJECT(object)->screen_y) * 256);
++			OBJECT(object)->y += (uint32_t)((0x10 + 36 - (int16_t)OBJECT(object)->screen_y) * 256);        /* (36 up from the screen's foot, as there) */
 +			enemy_set_floor(object);
 +			OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + 90) << 8);
 +			OBJECT(object)->x_speed = 0x300;
 +			OBJECT(object)->y_speed = 0x80;
 +			OBJECT(object)->height_speed = 0x200;
 +			OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x40u) | 0x80u);
++			effect(MOD_SOUND_JUMP_IN, 0u);
 +			g->zoom = 0x80u;
++			g->front = 1u;
 +			g->step = 3u;
 +		}
-+		else if (g->step == 3u)         /* (its leap, up and shrinking) */
++		else if (g->step == 3u)         /* (its leap, up and growing) */
 +		{
 +			move_object(object);
 +			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + OBJECT(object)->height_speed);
@@ -3569,6 +4905,7 @@ index 0000000..a607e46
 +			if (OBJECT(object)->height_speed < 0)
 +			{
 +				OBJECT(object)->y_speed = (int16_t)-DATA16S(fly_table(LEAP_DEPTH_SPEEDS) + 2u * g->variant);
++				g->front = 0u;
 +				g->step = 4u;
 +			}
 +		}
@@ -3683,6 +5020,8 @@ index 0000000..a607e46
 +			OBJECT(object)->routine = FLY;
 +			break;
 +		}
++		if (g->step == 0u && g->shots == 3u)    /* (its three in a row sound at the first) */
++			effect(0x0F00u, 0u);
 +		replay(object, g, g->step ? S_THROW : S_VOLLEY);
 +		throw_note(object, g->step ? 4u + (g->shots & 1u) : (g->shots & 3u));
 +		g->timer = 7u;
@@ -3708,6 +5047,7 @@ index 0000000..a607e46
 +				break;
 +			if (g_type == 19u)
 +				replay(object, g, C_LANDED);
++			effect(g_type == 19u ? 0x4800u : 0x7700u, 0u);  /* (each lands with its own sound) */
 +			g->step = 1u;
 +		}
 +		if (over(object, g))
@@ -3716,7 +5056,7 @@ index 0000000..a607e46
 +	}
 +}
 +
-+/* how much bigger an object is drawn, in 64ths (0: its own size), for the engine's sprite lists */
++/* an object's zoom as the other game's sprite chip has it (0: its own size), for the engine's sprite lists */
 +uint32_t mod_object_zoom(uint32_t object)
 +{
 +	const goon *g;
@@ -3724,9 +5064,734 @@ index 0000000..a607e46
 +	if (object < OBJECT_ADDRESS(0) || (OBJECT(object)->kind & 0x7Fu) != GOON_KIND)
 +		return 0u;
 +	g = goon_of(object);
-+	if (g->hat || g->zoom <= 0x40u)
++	{
++		static int forced = -1;         /* (for tests: TMNT_GOONS_ZOOM=20 draws every enemy of the mod's at that zoom) */
++
++		if (forced < 0)
++			forced = getenv("TMNT_GOONS_ZOOM") ? (int)strtoul(getenv("TMNT_GOONS_ZOOM"), NULL, 16) & 0xFF : 0;
++		if (forced >= 0x10 && g->hat == 0u)
++			return forced == 0x40 ? 0u : (uint32_t)forced;
++	}
++	if (g->zoom == 0u || g->zoom == 0x40u)
 +		return 0u;
-+	return g->zoom - 0x40u < 63u ? g->zoom - 0x40u : 63u;
++	return g->zoom < 0x10u ? 0x10u : g->zoom;       /* (that game's program takes it no bigger than four times) */
++}
++
++/* whether an object is drawn in front of every other, for the engine's list of what it draws */
++int mod_object_in_front(uint32_t object)
++{
++	return object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && !goon_of(object)->hat
++		&& goon_of(object)->front;
++}
++
++/* ---- the ghost on a rope ---- */
++
++/* The other game's third stage has a ghost hanging on a rope, 128 above the floor (its src/enemies/ghost_on_rope.c).
++   Every 4 frames it looks for the nearest player, and with one within 64 of it across and in depth it comes down,
++   2 a frame, with a sound; 16 above the floor it stops, its box out, for 8 to 39 frames, then goes up again as
++   fast. A blow stops it; it flashes 8 frames and falls, and where it lands, in a puff and with a sound, it is a
++   plain goon on its back, which gets up to fight with one blow's worth of life.
++   Here it hangs where it came in, on the screen, and when no blow has brought it down in 20 seconds it goes: the
++   turtle game waits for its enemies to be beaten. */
++static void ghost_hit(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	effect(MOD_SOUND_HIT, 0xA8u);
++	stand_still(object);
++	OBJECT(object)->height_speed = 0;
++	g->timer = 8u;
++	g->step = 5u;
++	OBJECT(object)->routine = GHOST;
++}
++
++static void ghost(uint32_t object, goon *g)
++{
++	const unsigned nearest = nearest_player(object);
++	const uint32_t player = OBJECT_ADDRESS(nearest & 3u);
++	const int floor = OBJECT(object)->floor_height;
++
++	switch (g->step)
++	{
++	case 0:         /* (put on the screen, as far back as the players stand at most: its place there is known now) */
++	{
++		int to_x = (int16_t)OBJECT(object)->screen_x, to_y = (int16_t)OBJECT(object)->screen_y;
++
++		to_x = to_x < 0x80 ? 0x80 : to_x > 0x180 ? 0x180 : to_x;
++		to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++		OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++		OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++		enemy_set_floor(object);
++		OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + 0x80) << 8);
++		stand_still(object);
++		OBJECT(object)->flags |= 0x82u;
++		g->stay = 1200u;
++		g->step = 1u;
++		break;
++	}
++	case 1:         /* (watching) */
++		if (g->stay == 0u || --g->stay == 0u)
++		{
++			remove_object(object);
++			break;
++		}
++		if ((tmnt_board.frame & 3u) != 0u || nearest > 3u)
++			break;
++		if (abs(across(object, player)) < 0x40 && abs(in_depth(object, player)) < 0x40)
++		{
++			face(object, across(object, player));
++			effect(0x5000u, 0u);
++			g->step = 2u;
++		}
++		break;
++	case 2:         /* (coming down) */
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height - 0x200u);
++		if ((int)OBJECT(object)->height_whole < floor + 0x10)
++		{
++			if (nearest < 4u)
++				face(object, across(object, player));
++			strike(object, g, H_DOWN);
++			g->timer = (uint8_t)((roll(object) & 0x1Fu) + 8u);
++			g->step = 3u;
++		}
++		break;
++	case 3:         /* (at the foot of its drop, its box out) */
++		if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u)
++			fprintf(stderr, "ghost %u frame %llu strikes a player\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame);
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->flags &= (uint8_t)~0xCu;
++			replay(object, g, H_HANGING);
++			g->step = 4u;
++		}
++		break;
++	case 4:         /* (going up) */
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x200u);
++		if ((int)OBJECT(object)->height_whole >= floor + 0x80)
++			g->step = 1u;
++		break;
++	case 5:         /* (hit: flashing, every other frame in its scene's last sprite palette) */
++		OBJECT(object)->colour = (g->timer & 1u) != 0u ? 0x0Fu : 0xFFu;
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->colour = 0xFFu;
++			g->step = 6u;
++		}
++		break;
++	default:        /* (falling; landed, a plain goon on its back) */
++		if (!fall(object, 0x60))
++			break;
++		effect(0x6C00u, 0u);
++		put_thing(object, DATA32(mod_goon_block_of(g_block)) - 1u, 0, 0);       /* (its puff: the block's last animation) */
++		g->type = 0u;
++		g->block = 0u;
++		g_type = 0u;
++		g_block = 0u;
++		OBJECT(object)->health = 1u;
++		OBJECT(object)->health_bars = 0u;
++		stand_still(object);
++		replay(object, g, A_ON_BACK);
++		g->target = 4u;
++		g->move = NO_MOVE;
++		g->timer = 0x18u;
++		g->step = R_LYING;
++		OBJECT(object)->routine = REACT;
++		break;
++	}
++}
++
++/* ---- the swarm ---- */
++
++/* That game's swarm that buzzes out of a thing knocked down and chases the players (its src/objects/
++   buzzing_chaser.c). No blow reaches it. It rises a quarter of a pixel a frame for 32 frames along a widening
++   spiral (its way round turning faster and its speed falling, every other frame), spirals 32 frames more, and then
++   its box is out: it flies at the nearest player, 2 a frame, for 64 frames, of which the last 15 round in a circle,
++   keeping 48 above where the player is; three times, with its buzz each time; then it circles 32 frames more,
++   harmless, and flies off to the left, 4 a frame. */
++
++/* a way round of 256, and a speed in 32nds of a pixel a frame, as the object's speeds across and in depth (there
++   the way round 0 is right and 64 is back) */
++static void swarm_heading(uint32_t object, unsigned way, unsigned speed)
++{
++	/* (a sine without the library's: Bhaskara's, good to a part in 600) */
++	const float turn = (float)(way & 0x7Fu) * (3.14159265f / 128.0f);
++	const float sine = 16.0f * turn * (3.14159265f - turn) / (5.0f * 9.8696044f - 4.0f * turn * (3.14159265f - turn));
++	const float quarter = (float)((way + 0x40u) & 0x7Fu) * (3.14159265f / 128.0f);
++	const float cosine = 16.0f * quarter * (3.14159265f - quarter) / (5.0f * 9.8696044f - 4.0f * quarter * (3.14159265f - quarter));
++
++	OBJECT(object)->x_speed = (int16_t)(((way + 0x40u) & 0x80u ? -cosine : cosine) * (float)speed * 8.0f);
++	OBJECT(object)->y_speed = (int16_t)((way & 0x80u ? -sine : sine) * (float)speed * 8.0f);
++}
++
++/* the way round from it to another object, as nearly as the corners of a diamond give it */
++static unsigned swarm_way_to(uint32_t object, uint32_t other)
++{
++	const int dx = across(object, other), dy = in_depth(object, other);
++	const int sum = abs(dx) + abs(dy);
++	const int part = sum ? 64 * abs(dy) / sum : 0;          /* (0 to 64 within its quarter) */
++
++	return (unsigned)(dx >= 0 ? (dy >= 0 ? part : 256 - part) : (dy >= 0 ? 128 - part : 128 + part)) & 0xFFu;
++}
++
++static void swarm(uint32_t object, goon *g)
++{
++	const uint32_t player = OBJECT_ADDRESS(g->flying_at & 3u);
++
++	switch (g->step)
++	{
++	case 0:         /* (it buzzes out where it came in, on the screen) */
++	{
++		int to_x = (int16_t)OBJECT(object)->screen_x, to_y = (int16_t)OBJECT(object)->screen_y;
++
++		to_x = to_x < 0x80 ? 0x80 : to_x > 0x180 ? 0x180 : to_x;
++		to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++		OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++		OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++		enemy_set_floor(object);
++		OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++		stand_still(object);
++		OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x80u);
++		OBJECT(object)->shadow = 0u;
++		effect(0x7200u, 0u);
++		g->timer = 0x20u;
++		g->way_round = 1u;      /* (how fast its way round turns) */
++		g->kept = 0x40u;        /* (its speed) */
++		g->heading = 0u;        /* (its way round) */
++		g->shots = 4u;          /* (its chases left) */
++		g->flying_at = (uint8_t)nearest_player(object);
++		g->step = 1u;
++		break;
++	}
++	case 1:         /* (rising along its spiral, then 32 frames more level) */
++	case 2:
++		if ((g->timer & 1u) != 0u)
++		{
++			g->way_round++;
++			g->kept--;
++			g->heading = (uint16_t)((g->heading + g->way_round) & 0xFFu);
++			swarm_heading(object, g->heading, g->kept);
++		}
++		move_object(object);
++		if (g->step == 1u)
++			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x40u);
++		if (--g->timer != 0u)
++			break;
++		if (g->step == 1u)
++		{
++			replay(object, g, B_FLYING);
++			g->timer = 0x20u;
++			g->step = 2u;
++			break;
++		}
++		OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++		OBJECT(object)->flags |= 4u;
++		g->timer = 1u;
++		g->step = 3u;
++		break;
++	case 3:         /* (chasing) */
++		if (--g->timer == 0u)
++		{
++			effect(0x7200u, 0u);
++			g->timer = 0x40u;
++			g->flying_at = (uint8_t)nearest_player(object);
++			if (--g->shots == 0u || g->flying_at > 3u)
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				g->timer = 0x20u;
++				g->step = 4u;
++				break;
++			}
++			g->heading = (uint16_t)swarm_way_to(object, OBJECT_ADDRESS(g->flying_at & 3u));
++			swarm_heading(object, g->heading, 0x40u);
++		}
++		else if (g->flying_at > 3u || OBJECT(player)->routine == 4u || g->timer < 0x0Fu)        /* (round in a circle: its
++		                                                                                         player down, or its last frames) */
++		{
++			g->heading = (uint16_t)((g->heading + 0x10u) & 0xFFu);
++			swarm_heading(object, g->heading, 0x40u);
++		}
++		else
++		{
++			g->heading = (uint16_t)swarm_way_to(object, player);
++			swarm_heading(object, g->heading, 0x40u);
++		}
++		if (g->flying_at < 4u && (g->timer & 0x0Fu) == 0u)      /* (every 16 frames, toward 48 above its player) */
++			OBJECT(object)->height_speed = (int)OBJECT(object)->height_whole <= (int)OBJECT(player)->height_whole + 0x30 ? 0x40 : -0x40;
++		if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u)
++			fprintf(stderr, "swarm %u frame %llu strikes a player\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame);
++		OBJECT(object)->flags &= (uint8_t)~8u;          /* (it strikes again as it goes) */
++		move_object(object);
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + OBJECT(object)->height_speed);
++		break;
++	case 4:         /* (round 32 frames more, harmless) */
++		g->heading = (uint16_t)((g->heading + 0x10u) & 0xFFu);
++		swarm_heading(object, g->heading, 0x40u);
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->x_speed = -0x400;
++			OBJECT(object)->y_speed = 0;
++			g->step = 5u;
++		}
++		break;
++	default:        /* (off to the left) */
++		move_object(object);
++		if ((int16_t)OBJECT(object)->screen_x < 0x40)
++			remove_object(object);
++		break;
++	}
++}
++
++/* ---- the animals ---- */
++
++/* The other game's animals that harm nobody (its objects/running_animal.c): a cat, a squirrel and a dog (types 37 to
++   39). One runs in from the screen's side, a pixel a frame for 64 frames, out of the blows' reach; stops and stands
++   for its time (64, 96 or 128 frames), where a blow reaches it; runs on 64 frames more, stands again, and then
++   runs off for good. Hit, it is knocked away as there: in its knocked look it flies up the screen, 3 a frame and
++   rising half a pixel a frame, growing a step of its zoom a frame (to twice its size at most; here for 20 frames,
++   there until no floor is ahead); then it stops and comes down, faster by 10/256 a frame, back to its own size;
++   landed, it runs off at 2 a frame.
++   A player with nothing in hand that presses attack beside one standing picks it up, as there (an extra
++   character: objects/mod_pickups.c, where it is the fourth of the things held): it is carried over the player's
++   head, in its carried look, as high as that game's table says for the character. The player's next attack is its
++   throw: where the throw's animation says, the animal flies the way the player faces, 2 a frame (the dog 4) and
++   falling under a gravity of 20, with its yelp; an enemy it touches takes a blow of the player's, twice as hard as
++   a bare-handed one, as a weapon thrown away. Landed, it is knocked away as when hit. Jump and attack together
++   put it down. */
++enum { M_RUN = 0x00, M_STAND = 0x01 };
++
++static bool animal(unsigned type)
++{
++	return type >= 37u && type <= 41u;      /* (40 the bluebird, 41 the rabbit that stands about: below) */
++}
++
++static void animal_enter(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0x82u;       /* (not shown until it is put where it starts) */
++	OBJECT(object)->health_bars = 0x40u;            /* (no blow beats it) */
++	OBJECT(object)->health = 0x10u;
++	replay(object, g, g->type == 40u ? 2u : g->type == 41u ? 1u : M_RUN);
++	g->paces = 2u;          /* (the runs it has before it runs off) */
++	g->step = g->type == 40u ? 10u : g->type == 41u ? 20u : 0u;
++	OBJECT(object)->routine = ANIMAL;
++}
++
++static void animal_hit(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	stand_still(object);
++	if (g->type == 40u)             /* (the bluebird: it jumps up, and flies off) */
++	{
++		replay(object, g, 2u);
++		g->timer = 0x10u;
++		g->step = 13u;
++		OBJECT(object)->routine = ANIMAL;
++		return;
++	}
++	if (g->type == 41u)             /* (the rabbit: it cries out and runs off to the left) */
++	{
++		effect(0x6300u, 0u);
++		replay(object, g, 1u);
++		OBJECT(object)->x_speed = -0x200;
++		face(object, -1);
++		g->step = 22u;
++		OBJECT(object)->routine = ANIMAL;
++		return;
++	}
++	replay(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);
++	OBJECT(object)->height_speed = 0x80;
++	g->zoom = 0x40u;
++	g->step = 4u;
++	OBJECT(object)->routine = ANIMAL;
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the animal is knocked away\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame);
++}
++
++static void thrown_hits(uint32_t object, const goon *g);
++
++static void animal_run(uint32_t object, goon *g)
++{
++	static const uint8_t k_stops[3] = { 0x40, 0x60, 0x80 };
++	const bool right = (int16_t)OBJECT(object)->screen_x >= 0x100;
++
++	switch (g->step)
++	{
++	case 0:         /* (put where it runs in from: its place on the screen is known now) */
++		{
++			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			int to_y = (int16_t)OBJECT(object)->screen_y;
++
++			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++			OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++			OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++			enemy_set_floor(object);
++			OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++			stand_still(object);
++			OBJECT(object)->x_speed = right ? -0x100 : 0x100;
++			face(object, OBJECT(object)->x_speed);
++			g->heading = (uint16_t)(right ? 1u : 0u);       /* (the way it runs: left) */
++			OBJECT(object)->flags |= 0x80u;
++			g->timer = 0x40u;
++			g->step = 1u;
++		}
++		break;
++	case 1:         /* (running) */
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			replay(object, g, M_STAND);
++			OBJECT(object)->flags |= 2u;
++			g->timer = k_stops[(g->type - 37u) % 3u];
++			g->step = 2u;
++		}
++		break;
++	case 2:         /* (standing) */
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->flags &= (uint8_t)~2u;
++			replay(object, g, M_RUN);
++			OBJECT(object)->x_speed = g->heading ? -0x100 : 0x100;
++			face(object, OBJECT(object)->x_speed);
++			g->timer = 0x40u;
++			g->step = --g->paces != 0u ? 1u : 3u;
++		}
++		break;
++	case 3:         /* (running off) */
++		move_object(object);
++		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 32)
++		{
++			g->zoom = 0u;
++			remove_object(object);
++		}
++		break;
++	/* The bluebird, as there (its objects/bluebird.c): it flies in from the screen's side, a pixel a frame and half a
++	   pixel down, for 64 frames; comes down under a gravity of 20 and sits, looking round, where a blow reaches it,
++	   for 128 frames or until it is hit; then it jumps up, 2 a frame for 16 frames, hangs 32 frames, and flies off
++	   to the right, rising, faster each frame up to 2 a frame. */
++	case 10:
++		{
++			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			int to_y = (int16_t)OBJECT(object)->screen_y;
++
++			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++			OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++			OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++			enemy_set_floor(object);
++			OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + 64) << 8);
++			stand_still(object);
++			OBJECT(object)->x_speed = right ? -0x100 : 0x100;
++			OBJECT(object)->height_speed = -0x80;
++			face(object, OBJECT(object)->x_speed);
++			OBJECT(object)->flags |= 0x80u;
++			g->timer = 0x40u;
++			g->step = 11u;
++		}
++		break;
++	case 11:
++		fall(object, 0);
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->x_speed = 0;
++			g->step = 12u;
++		}
++		break;
++	case 12:
++		if (fall(object, 0x20))
++		{
++			replay(object, g, 1u);
++			OBJECT(object)->flags |= 2u;
++			g->timer = 0x80u;
++			g->step = 14u;
++		}
++		break;
++	case 14:        /* (it sits, looking round) */
++		if ((g->timer & 31u) == 0u)
++			replay(object, g, g->animation ^ 2u);
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->flags &= (uint8_t)~2u;
++			replay(object, g, 2u);
++			g->timer = 0x10u;
++			g->step = 13u;
++		}
++		break;
++	case 13:        /* (its jump up) */
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x200u);
++		if (--g->timer == 0u)
++		{
++			g->timer = 0x20u;
++			g->step = 15u;
++		}
++		break;
++	case 15:        /* (it hangs there) */
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->x_speed = 0x100;
++			face(object, 1);
++			g->step = 16u;
++		}
++		break;
++	case 16:        /* (... and off) */
++		if (OBJECT(object)->x_speed < 0x200)
++			OBJECT(object)->x_speed = (int16_t)(OBJECT(object)->x_speed + 8);
++		OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x80u);
++		if ((int16_t)OBJECT(object)->screen_x > 0x1A0 + 32 || OBJECT(object)->height_whole > 200u)
++			remove_object(object);
++		break;
++	/* The rabbit that stands about (its objects/rabbit.c): there it stands in its scene; here it runs in, 2 a frame
++	   for 32 frames, and stands where a blow reaches it. A blow beats it, as there: it cries out and runs off to the
++	   left at 2 a frame. Left alone for 8 seconds it runs off too. */
++	case 20:
++		{
++			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			int to_y = (int16_t)OBJECT(object)->screen_y;
++
++			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++			OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++			OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++			enemy_set_floor(object);
++			OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++			stand_still(object);
++			OBJECT(object)->x_speed = right ? -0x200 : 0x200;
++			face(object, OBJECT(object)->x_speed);
++			OBJECT(object)->flags |= 0x80u;
++			g->timer = 0x20u;
++			g->step = 21u;
++		}
++		break;
++	case 21:
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			replay(object, g, 0u);
++			OBJECT(object)->flags |= 2u;
++			g->lying = 480u;
++			g->step = 23u;
++		}
++		break;
++	case 23:
++		if (--g->lying == 0u)
++		{
++			OBJECT(object)->flags &= (uint8_t)~2u;
++			replay(object, g, 1u);
++			OBJECT(object)->x_speed = -0x200;
++			face(object, -1);
++			g->step = 22u;
++		}
++		break;
++	case 22:
++		move_object(object);
++		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 32)
++			remove_object(object);
++		break;
++	case 6:         /* (carried over a player's head) */
++		{
++			static const uint8_t k_up[4] = { 41, 53, 58, 61 };      /* (that game's heights for Lisa, Bart, Marge, Homer) */
++			const unsigned player = g->flying_at & 3u;
++			const uint32_t turtle = OBJECT_ADDRESS(player);
++
++			if (mod_weapon(player) != MOD_HELD_ANIMAL || !in_play(player))  /* (the player holds it no more: down, and off) */
++			{
++				g->zoom = 0x40u;
++				OBJECT(object)->height_speed = 0;
++				g->step = 5u;
++				break;
++			}
++			OBJECT(object)->x = OBJECT(turtle)->x;
++			OBJECT(object)->y = OBJECT(turtle)->y;
++			OBJECT(object)->height = (uint16_t)(OBJECT(turtle)->height + ((uint16_t)k_up[mod_player_character[player] & 3u] << 8));
++			OBJECT(object)->flags = (uint8_t)((OBJECT(turtle)->flags & 0x40u) | 0x81u);
++		}
++		break;
++	case 7:         /* (thrown: it flies, striking the enemies it touches, until it lands) */
++		thrown_hits(object, g);
++		if (fall(object, 0x20))
++			animal_hit(object, g);
++		else if ((int16_t)OBJECT(object)->screen_x < 0x60 - 64 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 64)
++		{
++			g->zoom = 0u;
++			remove_object(object);
++		}
++		break;
++	case 4:         /* (knocked away: up the screen, rising, growing) */
++		OBJECT(object)->y += 0x300u;
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x80u);
++		if (g->zoom > 0x20u)
++			g->zoom--;
++		/* (there until no floor is ahead of it; the floors here are not as deep: for 20 frames, or to twice its size) */
++		if (g->zoom <= 0x2Cu)
++		{
++			OBJECT(object)->height_speed = -0x80;
++			g->step = 5u;
++		}
++		break;
++	default:        /* (... and down, to its own size; landed, it runs off) */
++		if (g->zoom < 0x40u)
++			g->zoom++;
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x10);
++		if (!fall(object, 0) || g->zoom < 0x40u)
++			break;
++		g->zoom = 0u;
++		replay(object, g, M_RUN);
++		OBJECT(object)->x_speed = g->heading ? -0x200 : 0x200;
++		face(object, OBJECT(object)->x_speed);
++		g->step = 3u;
++		break;
++	}
++}
++
++/* the animal a player carries; 0 for none */
++static uint32_t carried_by(unsigned player)
++{
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++	{
++		const goon *g = goon_of(object);
++
++		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && animal(g->type)
++			&& OBJECT(object)->routine == ANIMAL && g->step == 6u && (g->flying_at & 3u) == (player & 3u))
++			return object;
++	}
++	return 0u;
++}
++
++int mod_animal_take(uint32_t turtle)
++{
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++	{
++		goon *g = goon_of(object);
++
++		if (OBJECT(object)->flags == 0u || (OBJECT(object)->kind & 0x7Fu) != GOON_KIND || g->hat != 0u || !animal(g->type)
++			|| OBJECT(object)->routine != ANIMAL || g->step != 2u || abs(across(object, turtle)) > 24 || abs(in_depth(object, turtle)) > 8)
++			continue;
++		g_type = g->type;
++		g_block = g->type;
++		OBJECT(object)->flags &= (uint8_t)~0xEu;
++		stand_still(object);
++		replay(object, g, DATA32(mod_goon_block_of(g_block)) - 2u);
++		g->flying_at = (uint8_t)(OBJECT(turtle)->kind & 3u);
++		g->step = 6u;
++		return 1;
++	}
++	return 0;
++}
++
++void mod_animal_let_go(unsigned player)
++{
++	const uint32_t object = carried_by(player);
++
++	if (object)             /* (down where it is, and off) */
++	{
++		goon *g = goon_of(object);
++
++		g->zoom = 0x40u;
++		OBJECT(object)->height_speed = 0;
++		g->step = 5u;
++	}
++}
++
++void mod_animal_throw(unsigned player)
++{
++	const uint32_t object = carried_by(player), turtle = OBJECT_ADDRESS(player & 3u);
++	goon *g;
++
++	if (!object)
++		return;
++	g = goon_of(object);
++	g_type = g->type;
++	g_block = g->type;
++	replay(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);
++	OBJECT(object)->flags = (uint8_t)((OBJECT(turtle)->flags & 0x40u) | 0x81u);
++	OBJECT(object)->x_speed = (int16_t)((OBJECT(turtle)->flags & 0x40u) ? -(g->type == 39u ? 0x400 : 0x200) : (g->type == 39u ? 0x400 : 0x200));
++	OBJECT(object)->y_speed = 0;
++	OBJECT(object)->height_speed = 0;
++	g->heading = (uint16_t)((OBJECT(turtle)->flags & 0x40u) ? 1u : 0u);
++	effect(0x1900u, 0x19u);         /* (the throw's sound there, and the animal's yelp) */
++	effect(0x5F00u, 0u);
++	g->step = 7u;
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the animal is thrown by player %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, player);
++}
++
++/* a thrown animal against the enemies: each it touches takes a blow of its thrower's, as the engine lands one
++   (check_attacks), twice as hard as its bare-handed first */
++static void thrown_hits(uint32_t object, const goon *g)
++{
++	const unsigned player = g->flying_at & 3u;
++	const uint32_t turtle = OBJECT_ADDRESS(player);
++	const unsigned attack = turtle_attack_firsts[mod_turtle_of(player) & 3u];
++	const unsigned damage = 2u * turtle_attack_damages[attack];
++
++	for (uint32_t enemy = OBJECT_ADDRESS(4); enemy < OBJECT_ADDRESS(40); enemy += 0x50u)
++	{
++		uint32_t box;
++		unsigned health;
++		int up;
++
++		if ((OBJECT(enemy)->flags & 2u) == 0u || enemy == object
++			|| ((OBJECT(enemy)->kind & 0x7Fu) == GOON_KIND && goon_of(enemy)->hat == 0u && animal(goon_of(enemy)->type)))
++			continue;
++		box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(enemy)->frame)->body_box;
++		up = (int)OBJECT(object)->height_whole + 8 - (int)OBJECT(enemy)->height_whole;
++		if (abs((int16_t)OBJECT(object)->screen_x - (int16_t)OBJECT(enemy)->screen_x) > 16 + BODY_BOX(box)->half_width
++			|| abs((int16_t)OBJECT(object)->screen_y - (int16_t)OBJECT(enemy)->screen_y) > 16 + OBJECT(enemy)->depth
++			|| up < 0 || up > BODY_BOX(box)->height + 8)
++			continue;
++		OBJECT(enemy)->attacker = (uint16_t)turtle;
++		OBJECT(enemy)->hit_routine = (uint16_t)(((uint32_t)OBJECT(enemy)->routine << 8) | OBJECT(enemy)->state);
++		OBJECT(enemy)->routine = 4u;
++		OBJECT(enemy)->state = 0u;
++		OBJECT(enemy)->flags &= (uint8_t)~2u;
++		OBJECT(enemy)->hit = (uint8_t)(attack | ((OBJECT(object)->flags & 0x40u) ? 0x80u : 0u));
++		health = ((unsigned)OBJECT(enemy)->health_bars << 8) | OBJECT(enemy)->health;
++		if ((health & 0xFFu) > (damage & 0xFFu))
++			health -= damage & 0xFFu;
++		else if (((health & 0xFF00u) | (damage & 0xFFu)) > damage)
++			health = ((health & 0xFF00u) | (damage & 0xFFu)) - damage;
++		else
++		{
++			queue_job((uint16_t)(0x400u | TABLE8(attack_hit_jobs, 3u - player)));  /* (its point) */
++			health = 0u;
++		}
++		OBJECT(enemy)->health_bars = (uint8_t)(health >> 8);
++		OBJECT(enemy)->health = (uint8_t)health;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu: the thrown animal hits object %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, (unsigned)((enemy - OBJECT_ADDRESS(0)) / 0x50u));
++	}
++}
++
++/* An animal comes in now and then, with a Foot soldier that is new: the five in turn. */
++static void bring_animal(uint32_t soldier)
++{
++	static unsigned animals;
++	uint32_t beside = 0, free = 0;
++
++	for (unsigned group = 0; group < 4u; group++)
++		if (soldier >= object_groups[group] && soldier < object_groups[group] + ((uint32_t)object_group_counts[group] + 1u) * 0x50u)
++		{
++			take_free_object_in_group((uint16_t)group, &beside, &free);
++			break;
++		}
++	if (!free || mod_goon_block_of(37u + animals % 5u) == 0u)
++		return;
++	memcpy(OBJECT(beside), OBJECT(soldier), 0x50u);
++	OBJECT(beside)->kind = GOON_KIND;
++	OBJECT(beside)->routine = ENTER;
++	OBJECT(beside)->parameter = (uint8_t)(37u + animals++ % 5u);
++	goon_of(beside)->hat = 0u;
++	g_follow[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	g_trailed[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: an animal comes in (type %u)\n", (unsigned)((beside - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, OBJECT(beside)->parameter);
 +}
 +
 +/* ---- the goon ---- */
@@ -3738,7 +5803,13 @@ index 0000000..a607e46
 +	let_go(g);
 +	memset(g, 0, sizeof(*g));
 +	g->type = (uint8_t)(OBJECT(object)->parameter < TYPES && mod_goon_block_of(OBJECT(object)->parameter) != 0u ? OBJECT(object)->parameter : 0u);
++	if (g->type >= 32u && g->type <= 35u)   /* (a goon, or one with a hat, with a block of its own for its behaviour) */
++	{
++		g->block = g->type;
++		g->type = g->type == 35u ? 1u : 0u;
++	}
 +	g_type = g->type;
++	g_block = g->block ? g->block : g->type;
 +	life = DATA8(behaviour() + 93u);        /* (its own type's) */
 +	g->target = 4u;
 +	g->move = NO_MOVE;
@@ -3750,7 +5821,26 @@ index 0000000..a607e46
 +	OBJECT(object)->health = (uint8_t)(life / 2u ? life / 2u : 1u);    /* (a turtle's blow takes 2: its 8 are 2 blows, as there) */
 +	if (getenv("TMNT_GOONS_LIFE"))        /* (for tests: its life, to see more of its reactions) */
 +		OBJECT(object)->health = (uint8_t)atoi(getenv("TMNT_GOONS_LIFE"));
++	if (helmeted(g->type))          /* (its life with its helmet is counted as there, in 'life'; the engine's count
++	                                   is bars no blow uses up, so that it never counts it beaten, and scores it,
++	                                   while it has its helmet) */
++	{
++		g->life = (uint8_t)(getenv("TMNT_GOONS_LIFE") ? 2 * atoi(getenv("TMNT_GOONS_LIFE")) : (int)life);
++		OBJECT(object)->health = 0x10u;
++		OBJECT(object)->health_bars = 0x40u;
++	}
++	else if (g->type >= 21u && g->type <= 26u)
++		OBJECT(object)->health = 1u;
 +	OBJECT(object)->damage = 0x201u;                                    /* (a Foot soldier's blow's) */
++	if (g->type == 36u)             /* (the robot: less life with one player or three, as there; its blows and its
++	                                   sparks are twice an ordinary one there, here a bar a time) */
++	{
++		OBJECT(object)->health = (players() & 1u) != 0u ? 0x18u : 0x20u;
++		OBJECT(object)->damage = 0x102u;
++	}
++	if (g->type == 29u)             /* (the man with a mallet's is three times an ordinary one there: here every blow
++	                                   of its takes what a Foot soldier's takes every third time, two bars) */
++		OBJECT(object)->damage = 0x203u;
 +	OBJECT(object)->attack = 0u;
 +	OBJECT(object)->hit = 0u;
 +	OBJECT(object)->hit_sound = 0u;
@@ -3760,15 +5850,80 @@ index 0000000..a607e46
 +	enemy_set_floor(object);        /* (as a Foot soldier's: it comes down to it if it comes in above it) */
 +	OBJECT(object)->height_speed = 0;
 +	stand_still(object);
++	if (animal(g->type))
++	{
++		animal_enter(object, g);
++		return;
++	}
 +	if (flyer(g->type))
 +	{
 +		fly_enter(object, g);
++		return;
++	}
++	if (g->type == 30u || g->type == 31u)   /* (the ghost on a rope and the swarm: code of their own) */
++	{
++		OBJECT(object)->flags &= (uint8_t)~0x82u;       /* (not shown until it is put where it starts) */
++		if (g->type == 30u)
++			OBJECT(object)->health = 0x7Fu;         /* (any blow brings it down: its life is not counted) */
++		replay(object, g, g->type == 30u ? H_HANGING : B_RISING);
++		g->step = 0u;
++		OBJECT(object)->routine = g->type == 30u ? GHOST : SWARM;
++		return;
++	}
++	if (g->type >= 13u && g->type <= 15u)   /* (the ninjas' ways in, one of that game's seven by chance: ninja_in; the
++	                                           first, appearing in a puff of smoke with its sound, is all here) */
++	{
++		OBJECT(object)->flags &= (uint8_t)~2u;
++		g->paces = (uint8_t)((roll(object) * W_WAYS) >> 8);
++		g->variant = (uint8_t)roll(object);     /* (and, of a way's places across, one by chance too) */
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu takes way in %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, g->paces);
++		if (getenv("TMNT_GOONS_WAY"))           /* (for tests: every ninja the way in named) */
++			g->paces = (uint8_t)(atoi(getenv("TMNT_GOONS_WAY")) % W_WAYS);
++		if (g->paces == W_SMOKE)
++		{
++			replay(object, g, N_APPEAR);
++			effect(0x6C00u, 0u);
++			g->step = 1u;
++			OBJECT(object)->routine = RISING;
++		}
++		else
++		{
++			OBJECT(object)->flags &= (uint8_t)~0x80u;       /* (not shown until it is put where its way in starts) */
++			replay(object, g, g->paces == W_DASH ? N_RUN : g->paces == W_SPLIT || g->paces == W_RUN ? N_RUN_IN
++				: g->paces == W_RISE ? N_CLIMB : N_AIR);
++			g->step = 0u;
++			OBJECT(object)->routine = NINJA_IN;
++		}
++		return;
++	}
++	if (helmeted(g->type))          /* (the men in suits' ways in, as there: one of the program's sixteen, of which
++	                                   the first four and the last four are the one with tongs', its jump in from the
++	                                   front and its leap in fast across; the next four the one with a rod's, which
++	                                   walks in from the right; the next four the bare-handed one's, which jumps
++	                                   straight up. Each has a wait of its own before it shows) */
++	{
++		static unsigned came[3];
++		const unsigned which = (g->type - 21u) / 2u, turn = came[which]++;
++		const uint32_t ways = DATA32(behaviour() + 188u);
++		unsigned step;
++
++		g->variant = (uint8_t)(which == 0u ? ((turn & 1u) ? 12u : 0u) + ((turn >> 1) & 3u) : 4u * which + (turn & 3u));
++		step = DATA8(ways + WAYS_IN_STEPS + 2u * g->variant);
++		g->paces = step == 4u ? J_WALK : step == 7u ? J_STRAIGHT : step == 0x0Au ? J_LEAP : J_JUMP;
++		OBJECT(object)->flags &= (uint8_t)~0x82u;
++		replay(object, g, A_STAND);
++		g->timer = DATA8(ways + 4u * g->variant) ? DATA8(ways + 4u * g->variant) : 1u;
++		g->step = 0u;
++		OBJECT(object)->routine = JUMP_IN;
 +		return;
 +	}
 +	if (zombie(g->type))            /* (the zombie comes up out of the ground, and cannot be hit until it is out) */
 +	{
 +		OBJECT(object)->flags &= (uint8_t)~2u;
 +		replay(object, g, A_ZOMBIE_RISE);
++		effect(0x7B00u, 0u);            /* (its sound of coming up) */
 +		g->step = 1u;
 +		OBJECT(object)->routine = RISING;
 +		return;
@@ -3782,8 +5937,1071 @@ index 0000000..a607e46
 +		OBJECT(object)->routine = RISING;
 +		return;
 +	}
++	if (g->type == 17u)             /* (the donut's zoom there is 30: a third bigger than its sprites) */
++		g->zoom = 0x30u;
++	/* (the ways in of the goons, the fat goons, the gorilla, the donut and the goon with a hose, one of its kind's
++	   four by chance: goon_in) */
++	if (g->type <= 3u || (g->type >= 5u && g->type <= 8u) || g->type == 11u || g->type == 17u || g->type == 27u || g->type == 28u)
++	{
++		static const uint8_t k_goons[4][8] = {
++			{ E_PLAIN, E_BALLOON, E_RUN, E_BOMB, E_FOOT, E_SLANT, E_WALK, E_STEEP },
++			{ E_PLAIN, E_LEAP, E_PLAIN, E_LEAP, E_POSE, E_FOOT, E_LEAP, E_PLAIN },
++			{ E_PLAIN, E_RUN, E_FLOAT, E_FLOAT, E_PLAIN, E_RUN, E_FLOAT, E_RUN },
++			{ E_PLAIN, E_CHARGE, E_PLAIN, E_CHARGE, E_PLAIN, E_CHARGE, E_PLAIN, E_CHARGE } };
++		static const uint8_t k_fat[8] = { E_PLAIN, E_RUN, E_FAT_BALLOON, E_FAT_BALLOON, E_CARRY, E_CARRY, E_RUN, E_STEEP },
++			k_gorilla[8] = { E_PLAIN, E_WALK, E_PLAIN, E_WALK, E_PLAIN, E_WALK, E_PLAIN, E_WALK },
++			k_donut[8] = { E_PLAIN, E_DROP, E_PLAIN, E_DROP, E_PLAIN, E_DROP, E_PLAIN, E_DROP },
++			k_hose[8] = { E_PLAIN, E_SLANT, E_PLAIN, E_SLANT, E_PLAIN, E_SLANT, E_PLAIN, E_SLANT },
++			k_clown[8] = { E_PLAIN, E_POSE, E_PLAIN, E_POSE, E_PLAIN, E_POSE, E_PLAIN, E_POSE };
++		const uint8_t *k_ways = g->type <= 3u ? k_goons[g->type] : g->type <= 8u ? k_fat : g->type == 11u ? k_gorilla
++			: g->type == 17u ? k_donut : g->type == 27u ? k_clown : k_hose;
++
++		g->paces = k_ways[roll(object) >> 5];
++		if (getenv("TMNT_GOONS_WAY"))           /* (for tests: every one the way in named, of its eight) */
++			g->paces = k_ways[(unsigned)atoi(getenv("TMNT_GOONS_WAY")) & 7u];
++		if (g->paces == E_BOMB && mod_goon_block_of(4u) == 0u)
++			g->paces = E_RUN;
++		g->variant = (uint8_t)roll(object);
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu takes way in %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, g->paces);
++		if (g->paces != E_PLAIN)
++		{
++			OBJECT(object)->flags &= (uint8_t)~0x82u;       /* (not shown until it is put where its way in starts) */
++			replay(object, g, g->paces == E_BALLOON ? A_HANGING : g->paces == E_BOMB ? A_BOMB_RUN : g->paces == E_LEAP ? A_POSE
++				: g->paces == E_FLOAT ? A_FLOAT : g->paces == E_CHARGE ? DATA32(mod_goon_block_of(g_block)) - 1u
++				: g->paces == E_FAT_BALLOON ? A_FAT_HANGING : g->paces == E_WALK ? A_WALK : g->paces == E_DROP ? A_UP
++				: g->paces == E_SLANT ? (g->type == 28u ? A_WALK_FRONT : A_WALK) : g->paces == E_CARRY ? A_FAT_CARRY
++				: g->paces == E_STEEP ? A_WALK_FRONT : g->paces == E_FOOT ? A_WALK_UP : g->paces == E_POSE ? (g->type == 27u ? K_PAUSE : A_POSE) : A_RUN);
++			g->step = 0u;
++			OBJECT(object)->routine = GOON_IN;
++			return;
++		}
++	}
++	if ((g_follow[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] != 0u || g_trailed[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u])
++		&& !getenv("TMNT_GOONS_NO_FOLLOW"))
++	{
++		/* (beside a Foot soldier that has a way in of its stage's: it takes that way in, after the soldier) */
++		const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
++
++		OBJECT(object)->flags &= (uint8_t)~0x82u;
++		play(object, g, A_STAND);
++		if (!g_trailed[n])              /* (a soldier out of a thing of the stage's: its places are there already) */
++			g_recorded[n] = 0u;
++		g_trailed[n] = 0u;
++		g_played[n] = 0u;
++		g->paces = E_FOLLOW;
++		g->lying = 0u;
++		g->step = 0u;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu follows its soldier's way in\n", n, (unsigned long long)tmnt_board.frame);
++		OBJECT(object)->routine = GOON_IN;
++		return;
++	}
 +	play(object, g, A_STAND);
 +	OBJECT(object)->routine = THINK;
++}
++
++/* The ninja's ways in, as there (its places and speeds are that program's, read from it running, as the men in
++   suits'; its 'paces' is the way):
++   - as two: it runs in toward the screen's middle (2 a frame for 32 frames), jumps up where it is (4 a frame),
++     turning over, and as it lands another ninja leaves it: the one goes right and the other left, a pixel a frame
++     for 64 frames, both flickering, with a sound; then both fight. (There it runs along a ledge at the back of
++     its stage and jumps down from it.)
++   - running in: from just past the screen's side, 2 a frame for 48 frames, within the blows' reach all the way;
++   - dashing in: the same with its dash's animation, for as long as that takes three times through (36 frames);
++   - rising in front: at the screen's foot, in front of everything, it rises a pixel a frame for 128 frames, then
++     hops in, 2 a frame back for 10 frames, and comes down under a gravity of 20;
++   - leaping in: from further in front, up at 6 a frame and 2 a frame back for 14 frames, under the same gravity,
++     to land crouching;
++   - falling in: from 192 above the floor, within the blows' reach as it falls.
++   Where across the last three start is one of that game's places for them, as far from the screen's middle. */
++static void ninja_in(uint32_t object, goon *g)
++{
++	static const int16_t k_rise_x[4] = { -32, 32, 64, 0 }, k_leap_x[3] = { -64, 0, 64 }, k_fall_x[3] = { -96, 0, 96 };
++	const int level = floor_back() < 0x34 ? floor_back() : 0x34;   /* (as far back as a man in a suit starts) */
++
++	if (g->step == 0u && g->paces != W_SPLIT)       /* (put where its way in starts: its place on the screen is known now) */
++	{
++		const bool right = (int16_t)OBJECT(object)->screen_x >= 0x100;
++		int to_x = (int16_t)OBJECT(object)->screen_x, to_y = (int16_t)OBJECT(object)->screen_y, up = 0;
++
++		to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++		switch (g->paces)
++		{
++		case W_RUN:
++		case W_DASH:
++			to_x = right ? 0x1A0 + 10 : 0x60 - 10;
++			break;
++		case W_RISE:
++			to_x = 0x100 + k_rise_x[g->variant & 3u];
++			to_y = level - 20 > 0 ? level - 20 : 0;
++			break;
++		case W_LEAP:
++			to_x = 0x100 + k_leap_x[g->variant % 3u];
++			to_y = level - 28 > 0 ? level - 28 : 0;
++			break;
++		default:
++			to_x = 0x100 + k_fall_x[g->variant % 3u];
++			up = 192;
++			break;
++		}
++		OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++		OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++		enemy_set_floor(object);
++		OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + up) << 8);
++		stand_still(object);
++		OBJECT(object)->height_speed = 0;
++		OBJECT(object)->flags |= 0x80u;
++		switch (g->paces)
++		{
++		case W_RUN:
++		case W_DASH:
++			OBJECT(object)->x_speed = right ? -0x200 : 0x200;
++			face(object, OBJECT(object)->x_speed);
++			OBJECT(object)->flags |= 2u;
++			g->timer = g->paces == W_RUN ? 0x30u : 36u;
++			g->step = 10u;
++			break;
++		case W_RISE:
++			g->front = 1u;
++			g->timer = 0x80u;
++			g->step = 20u;
++			break;
++		case W_LEAP:
++			OBJECT(object)->height_speed = 0x600;
++			OBJECT(object)->y_speed = 0x200;
++			g->front = 1u;
++			g->timer = 14u;
++			g->step = 21u;
++			break;
++		default:
++			if (nearest_player(object) < 4u)
++				face(object, across(object, OBJECT_ADDRESS(nearest_player(object))));
++			OBJECT(object)->flags |= 2u;
++			g->timer = 0u;
++			g->step = 21u;
++			break;
++		}
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu starts its way in %u at %d,%d on the screen, %d up\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, g->paces, to_x, to_y, up);
++		return;
++	}
++	switch (g->step)
++	{
++	case 10:        /* (running or dashing in) */
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 20:        /* (rising in front) */
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x100u);
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->y_speed = 0x200;
++			OBJECT(object)->height_speed = 0x100;
++			replay(object, g, N_AIR);
++			g->front = 0u;
++			g->timer = 10u;
++			g->step = 21u;
++		}
++		break;
++	case 21:        /* (in the air, going back for its frames; then down) */
++		if (g->timer != 0u && --g->timer == 0u)
++		{
++			OBJECT(object)->y_speed = 0;
++			g->front = 0u;
++		}
++		if (fall(object, 0x20))
++		{
++			stand_still(object);
++			g->front = 0u;
++			if (g->paces == W_LEAP)
++				replay(object, g, N_CROUCHED);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 0:         /* (as two: its place on the screen is known now) */
++		OBJECT(object)->flags |= 0x80u;
++		OBJECT(object)->x_speed = (int16_t)OBJECT(object)->screen_x >= 0x100 ? -0x200 : 0x200;
++		face(object, OBJECT(object)->x_speed);
++		g->timer = 0x20u;
++		g->step = 1u;
++		break;
++	case 1:
++		move_object(object);
++		if (--g->timer != 0u)
++			break;
++		stand_still(object);
++		OBJECT(object)->height_speed = 0x400;
++		replay(object, g, N_SOMERSAULT);
++		g->step = 2u;
++		break;
++	case 2:
++		if (!fall(object, 0x40))
++			break;
++		{
++			uint32_t copy = 0;
++
++			if (free_for_thing(object, &copy))      /* (the other one: all the first is, going the other way) */
++			{
++				goon *c = goon_of(copy);
++
++				memcpy(OBJECT(copy), OBJECT(object), 0x50u);
++				memset(c, 0, sizeof(*c));
++				c->type = g->type;
++				c->block = g->block;
++				c->target = 4u;
++				c->move = NO_MOVE;
++				c->animation = 0xFFu;
++				c->seen = tmnt_board.frame + 1u;
++				c->timer = 0x40u;
++				c->step = 3u;
++				OBJECT(copy)->x_speed = -0x100;
++				OBJECT(copy)->routine = NINJA_IN;
++				replay(copy, c, N_COPY);
++				effect(0x2800u, 0u);
++				OBJECT(object)->x_speed = 0x100;
++				g->timer = 0x40u;
++				g->step = 3u;
++				if (getenv("TMNT_GOONS_LOG"))
++					fprintf(stderr, "goon %u frame %llu comes in as two (the other is object %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++						(unsigned long long)tmnt_board.frame, (unsigned)((copy - OBJECT_ADDRESS(0)) / 0x50u));
++				break;
++			}
++		}
++		OBJECT(object)->flags |= 2u;    /* (no object for another: it fights at once) */
++		OBJECT(object)->routine = THINK;
++		break;
++	default:        /* (parting, flickering) */
++		move_object(object);
++		OBJECT(object)->flags ^= 0x80u;
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 0x82u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	}
++}
++
++/* ---- the goons' ways in ---- */
++
++/* The balloon a goon comes down under: a thing of its own (the goon's set's animation 36), 60 above its goon and
++   with it; let go (its goon lets go of it, or is hit), it rises, at 1 a frame and 4/256 faster each frame, until it
++   is out of sight. */
++static void send_balloon(uint32_t object)
++{
++	uint32_t balloon = 0;
++	goon *b;
++
++	if (!free_for_thing(object, &balloon))
++		return;
++	memcpy(OBJECT(balloon), OBJECT(object), 0x50u);
++	b = goon_of(balloon);
++	memset(b, 0, sizeof(*b));
++	b->hat = 7u;
++	b->type = 0u;                   /* (the goon's set has it, whoever it carries) */
++	b->block = 0u;
++	b->target = 4u;
++	b->animation = 0xFFu;
++	b->seen = tmnt_board.frame + 1u;
++	b->its_hat = object;            /* (the goon it carries) */
++	OBJECT(balloon)->height = (uint16_t)(OBJECT(object)->height + 0x3C00u);
++	OBJECT(balloon)->flags = 0x80u;
++	OBJECT(balloon)->attack = 0u;
++	OBJECT(balloon)->health = 0u;
++	OBJECT(balloon)->health_bars = 0u;
++	OBJECT(balloon)->colour = 0xFFu;
++	OBJECT(balloon)->routine = 0u;
++	OBJECT(balloon)->state = 0u;
++	stand_still(balloon);
++	OBJECT(balloon)->height_speed = 0;
++	{
++		const unsigned own = g_block;
++
++		g_block = 0u;
++		set_animation(0u, balloon, animation_address(A_BALLOON));
++		g_block = own;
++	}
++}
++
++static void run_balloon(uint32_t balloon, goon *b)
++{
++	const uint32_t carried = b->its_hat;
++
++	if (OBJECT(balloon)->routine == 0u)
++	{
++		const goon *c = goon_of(carried);
++
++		if ((OBJECT(carried)->kind & 0x7Fu) == GOON_KIND && c->hat == 0u && OBJECT(carried)->routine == GOON_IN && c->step == 1u
++			&& c->seen + 2u > tmnt_board.frame)
++		{
++			OBJECT(balloon)->x = OBJECT(carried)->x;
++			OBJECT(balloon)->y = OBJECT(carried)->y;
++			OBJECT(balloon)->height = (uint16_t)(OBJECT(carried)->height + 0x3C00u);
++			return;
++		}
++		OBJECT(balloon)->height_speed = 0x100;
++		OBJECT(balloon)->routine = 1u;
++	}
++	OBJECT(balloon)->height = (uint16_t)(OBJECT(balloon)->height + (uint16_t)OBJECT(balloon)->height_speed);
++	OBJECT(balloon)->height_speed = (int16_t)(OBJECT(balloon)->height_speed + 4);
++	if ((uint16_t)(OBJECT(balloon)->height - ((uint16_t)OBJECT(balloon)->floor_height << 8)) >= 0xE000u || ++b->lying > 240u)
++	{
++		b->hat = 0u;
++		remove_object(balloon);
++	}
++}
++
++/* The turtle game's stages have ways in of their own, which its Foot soldiers take by their parameter (objects/
++   states.c, enemy_enter: out of a door or a lift, along a ledge and down from it, up out of the sewer's water,
++   hanging by their hands, running in). An enemy of the mod's that comes in beside a soldier with one, and has no way
++   in of its own this time, takes the soldier's: where the soldier is each frame of its way in is kept, and the
++   enemy goes through the same places 48 frames after it (or as soon as the soldier is through), walking (or, going
++   up or down, in its jump's animation if it has one), out of the blows' reach; at the path's end it fights. */
++static void follow_in(uint32_t object, goon *g)
++{
++	const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
++	const uint32_t soldier = g_follow[n];
++
++	if (soldier != 0u)
++	{
++		if ((OBJECT(soldier)->kind & 0x7Fu) == 0u && OBJECT(soldier)->routine <= 1u && (OBJECT(soldier)->flags & 1u) != 0u && g_recorded[n] < 255u)
++		{
++			step_in *step = &g_path[n][g_recorded[n]++];
++
++			step->x = OBJECT(soldier)->x;
++			step->y = OBJECT(soldier)->y;
++			step->height = OBJECT(soldier)->height;
++			step->shown = OBJECT(soldier)->flags & 0x80u;
++		}
++		else
++			g_follow[n] = 0u;       /* (the soldier is through, or was hit on its way) */
++	}
++	if (g->lying < 0xFFFFu)
++		g->lying++;
++	if (g_follow[n] != 0u && g->lying < 48u)
++		return;
++	if (g_played[n] < g_recorded[n])
++	{
++		const step_in *step = &g_path[n][g_played[n]++];
++		const int32_t dx = (int32_t)(step->x - OBJECT(object)->x), dy = (int32_t)(step->y - OBJECT(object)->y);
++		const bool up = step->height != OBJECT(object)->height;         /* (going up or down: a leap, a drop) */
++
++		OBJECT(object)->x = step->x;
++		OBJECT(object)->y = step->y;
++		OBJECT(object)->height = step->height;
++		OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x80u) | step->shown);
++		if (g_played[n] > 1u)
++		{
++			if (dx != 0)
++				face(object, dx);
++			/* (in the air the goons and the fat goons show their jump; the others have none) */
++			play(object, g, up && g->type <= 4u ? A_LEAP : up && g->type <= 8u ? A_FAT_JUMP : dx != 0 || dy != 0 ? A_WALK : A_STAND);
++		}
++		return;
++	}
++	if (g_follow[n] != 0u)          /* (it has caught up with a soldier still on its way) */
++		return;
++	enemy_set_floor(object);
++	stand_still(object);
++	OBJECT(object)->height_speed = 0;
++	OBJECT(object)->flags |= 0x82u;
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu is through its soldier's way in (%u frames of it)\n", (unsigned)n,
++			(unsigned long long)tmnt_board.frame, g_recorded[n]);
++	g->paces = E_PLAIN;
++	play(object, g, A_STAND);
++	OBJECT(object)->routine = THINK;
++}
++
++/* What a fat goon carries in on its head (its block's animations of another set, before its last: carried, flying,
++   its burst): 68 above its carrier and with it; thrown, it flies the way its carrier faces, 3.5 a frame and up at 1,
++   under a gravity of 40, striking; it lands with a sound, bounces once and ends in a burst. Its carrier hit, it
++   drops where it is. */
++static uint32_t carried_animation(unsigned which)
++{
++	return animation_address(DATA32(mod_goon_block_of(g_block)) - 4u + which);
++}
++
++static uint32_t send_carried(uint32_t object)
++{
++	uint32_t thing = 0;
++	goon *t;
++
++	if (!free_for_thing(object, &thing))
++		return 0u;
++	memcpy(OBJECT(thing), OBJECT(object), 0x50u);
++	t = goon_of(thing);
++	memset(t, 0, sizeof(*t));
++	t->hat = 10u;
++	t->type = (uint8_t)g_type;
++	t->block = (uint8_t)g_block;
++	t->target = 4u;
++	t->animation = 0xFFu;
++	t->seen = tmnt_board.frame + 1u;
++	t->its_hat = object;            /* (its carrier) */
++	OBJECT(thing)->height = (uint16_t)(OBJECT(object)->height + 0x4400u);
++	OBJECT(thing)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x80u);
++	OBJECT(thing)->attack = 0u;
++	OBJECT(thing)->health = 0u;
++	OBJECT(thing)->health_bars = 0u;
++	/* (twice an ordinary blow there, a bar every time; stronger there with three players or more: two bars) */
++	OBJECT(thing)->damage = players() >= 3u ? 0x203u : 0x102u;
++	OBJECT(thing)->colour = 0xFFu;
++	OBJECT(thing)->routine = 0u;
++	OBJECT(thing)->state = 0u;
++	stand_still(thing);
++	OBJECT(thing)->height_speed = 0;
++	set_animation(0u, thing, carried_animation(0u));
++	return thing;
++}
++
++static void throw_carried(uint32_t object, uint32_t thing)
++{
++	goon *t = goon_of(thing);
++
++	if (!thing || (OBJECT(thing)->kind & 0x7Fu) != GOON_KIND || t->hat != 10u || t->its_hat != object || OBJECT(thing)->routine != 0u)
++		return;
++	OBJECT(thing)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x84u);
++	OBJECT(thing)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++	OBJECT(thing)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x380 : 0x380;
++	OBJECT(thing)->height_speed = 0x100;
++	OBJECT(thing)->routine = 1u;
++	set_animation(0u, thing, carried_animation(1u));
++}
++
++static void run_carried(uint32_t thing, goon *t)
++{
++	const uint32_t carrier = t->its_hat;
++
++	switch (OBJECT(thing)->routine)
++	{
++	case 0:
++		{
++			const goon *c = goon_of(carrier);
++
++			if ((OBJECT(carrier)->kind & 0x7Fu) == GOON_KIND && c->hat == 0u && OBJECT(carrier)->routine == GOON_IN && c->paces == E_CARRY
++				&& c->seen + 2u > tmnt_board.frame)
++			{
++				OBJECT(thing)->x = OBJECT(carrier)->x;
++				OBJECT(thing)->y = OBJECT(carrier)->y;
++				OBJECT(thing)->height = (uint16_t)(OBJECT(carrier)->height + 0x4400u);
++				OBJECT(thing)->flags = (uint8_t)((OBJECT(carrier)->flags & 0x40u) | 0x80u);
++				break;
++			}
++		}
++		OBJECT(thing)->routine = 1u;    /* (its carrier was hit: down where it is, striking nobody) */
++		break;
++	case 1:         /* (it lands with its sound and bounces once, up at 5 a frame, striking nobody any more) */
++		if (!fall(thing, 0x40))
++			break;
++		OBJECT(thing)->flags &= (uint8_t)~0xCu;
++		OBJECT(thing)->height_speed = 0x500;
++		effect(0x6500u, 0u);
++		OBJECT(thing)->routine = 3u;
++		break;
++	case 3:
++		if (!fall(thing, 0x40))
++			break;
++		stand_still(thing);
++		set_animation(0u, thing, carried_animation(2u));
++		effect(0x6500u, 0u);
++		t->lying = (uint16_t)time_of(DATA32(mod_goon_block_of(g_block)) - 2u);
++		OBJECT(thing)->routine = 2u;
++		break;
++	default:
++		if (t->lying == 0u || --t->lying == 0u)
++		{
++			t->hat = 0u;
++			remove_object(thing);
++		}
++		break;
++	}
++}
++
++/* The goons' ways in, of that game's many (its places and speeds are that program's, read from it running; which
++   one, a chance: enter). Its 'paces' is the way:
++   - under a balloon (the goon): from 238 above the floor, at one of that game's six places across with its speed
++     across, it comes down 2 a frame for 104 frames, within the blows' reach; then it lets go, and falls the last
++     30 under a gravity of 20, landing in its jump's landing;
++   - running in (the goon, the one with an umbrella): from 32 past the screen's side, 2 a frame for 96 frames, to
++     the screen's middle, within the blows' reach all the way;
++   - running in with a bomb (the goon): the same carrying one, which it throws where it stops (the bomb is the goon
++     with bombs'); then it fights as the goon it is;
++   - the charge in (the one with a shovel): the same, swinging: its shovel's box is out one frame in four;
++   - floating down (the one with an umbrella): from 240 above the floor, at one of that game's four places across,
++     under its open umbrella, a gravity of 10, within the blows' reach;
++   - the leap in (the one with a hat): it strikes its pose at the screen's foot, in front of everything, and leaps
++     in, up at 9 a frame and 2 a frame back until it is where it was to stand, under a gravity of 40;
++   - down from afar (the fat goon): under a balloon too, four times its size (a zoom of 10) and shrinking a step of its zoom a frame, from 208
++     above the floor and 104 further back, 2 a frame down, 1 forward and 1 across for 104 frames, out of the blows'
++     reach until it lands;
++   - the walk in (the gorilla): from 16 past the screen's side, 1 a frame for 64 frames, then its wait's animation
++     once, out of the blows' reach until then;
++   - the drop in (the donut): from 192 above the floor, 16 past the screen's side, down at 6 a frame, slowing by
++     20/256 each frame, and 1.5 a frame toward the middle, for 64 frames (it ends rising a little); then its landing's
++     animation, down under a gravity of 60; out of the blows' reach until it lands;
++   - the walk in at a slant (the goon with a hose): from the screen's foot, 364/256 a frame back and across, to
++     where it was to stand; then it waits 16 frames;
++   - with a thing to throw (the fat goon): it runs in from 32 past the screen's side with the thing on its head, 2 a
++     frame for 64 frames, lines up with its target in depth for 16 frames at a time, a quarter of a pixel a frame,
++     and after three of those, or with its target near, throws it and waits 32 frames;
++   - the donut's drop in is after its flight (off its shop's sign, there): from the screen's middle at its foot, two
++     thirds of its size (a zoom of 60), it flies across 4 a frame for 48 frames, rising 20/256 faster each frame
++     and growing a step of its zoom a frame to the size it fights at (30), with a sound;
++   - the pose (the goon and the one with a hat, by the same code there): at the screen's foot it waits 32 frames,
++     strikes its pose, and walks up the screen to where it was to stand; (the one with a hat) it stands in its pose where it comes
++     in, within the blows' reach, for 64 frames, and steps out of it; (the clown on a ball) it pauses where it
++     comes in, out of play, until a player is near;
++   - the goon has the walk in from the side too, and the walk in at a slant at its own walk's speed;
++   - up the screen (the goon and the fat goon): from the screen's foot, 354/256 a frame back and 147/256 across,
++     to where it was to stand; then it waits 16 frames. */
++static void goon_in(uint32_t object, goon *g)
++{
++	static const int16_t k_down_x[6] = { 0, 96, -128, 128, -64, 0 }, k_down_speed[6] = { 0x100, 0x100, 0x200, -0x80, 0, 0 };
++	static const int16_t k_float_x[4] = { 128, 64, 0, -64 };
++
++	if (g->paces == E_FOLLOW)
++	{
++		follow_in(object, g);
++		return;
++	}
++	if (g->step == 0u)      /* (put where its way in starts: its place on the screen is known now) */
++	{
++		const bool right = (int16_t)OBJECT(object)->screen_x >= 0x100;
++		int to_x = (int16_t)OBJECT(object)->screen_x, to_y = (int16_t)OBJECT(object)->screen_y, up = 0;
++
++		to_x = to_x < 0x70 ? 0x70 : to_x > 0x190 ? 0x190 : to_x;
++		to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
++		g->kept = (uint8_t)to_y;        /* (how far back it is to stand) */
++		switch (g->paces)
++		{
++		case E_BALLOON:
++			to_x = 0x100 + k_down_x[g->variant % 6u];
++			up = 238;
++			break;
++		case E_FLOAT:
++			to_x = 0x100 + k_float_x[g->variant & 3u];
++			up = 240;
++			break;
++		case E_LEAP:
++			to_y = 0;
++			break;
++		case E_FAT_BALLOON:
++			to_x += right ? 104 : -104;
++			up = 208;
++			break;
++		case E_WALK:
++			to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			break;
++		case E_DROP:
++			to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			up = 192;
++			break;
++		case E_SLANT:
++			to_x += right ? to_y : -to_y;
++			to_y = 0;
++			break;
++		case E_STEEP:           /* (147 across for 354 back) */
++			to_x += (right ? to_y : -to_y) * 147 / 354;
++			to_y = 0;
++			break;
++		case E_FOOT:
++			to_y = 0;
++			break;
++		case E_POSE:
++			break;
++		default:
++			to_x = right ? 0x1A0 + 32 : 0x60 - 32;
++			break;
++		}
++		if (g->paces == E_DROP)         /* (its flight first, from the screen's middle at its foot) */
++		{
++			to_x = 0x100;
++			to_y = 0x10;
++			up = 0;
++		}
++		OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++		OBJECT(object)->y += (uint32_t)((to_y - (int16_t)OBJECT(object)->screen_y) * 256);
++		enemy_set_floor(object);
++		/* (a height is no more than 255, and from 224 above its floor a thing is not counted in the air: the two that
++		   start higher are within the blows' reach only once they are under that) */
++		OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + up > 255 ? 255 : OBJECT(object)->floor_height + up) << 8);
++		stand_still(object);
++		OBJECT(object)->height_speed = 0;
++		OBJECT(object)->flags |= 0x80u;
++		if (nearest_player(object) < 4u)
++			face(object, across(object, OBJECT_ADDRESS(nearest_player(object))));
++		switch (g->paces)
++		{
++		case E_BALLOON:
++			OBJECT(object)->x_speed = k_down_speed[g->variant % 6u];
++			if (OBJECT(object)->x_speed != 0)
++				face(object, OBJECT(object)->x_speed);
++			send_balloon(object);
++			g->timer = 0x68u;
++			g->step = 1u;
++			break;
++		case E_FLOAT:
++			g->step = 2u;
++			break;
++		case E_LEAP:
++			g->front = 1u;
++			g->step = 3u;
++			break;
++		case E_FAT_BALLOON:     /* (its floor is the one where it lands; it starts further back) */
++			OBJECT(object)->y += (uint32_t)(104 * 256);
++			OBJECT(object)->x_speed = right ? -0x100 : 0x100;
++			OBJECT(object)->y_speed = -0x100;
++			face(object, OBJECT(object)->x_speed);
++			g->zoom = 0x10u;
++			send_balloon(object);
++			g->timer = 104u;
++			g->step = 1u;
++			break;
++		case E_WALK:
++			OBJECT(object)->x_speed = right ? -0x100 : 0x100;
++			face(object, OBJECT(object)->x_speed);
++			g->timer = 0x40u;
++			g->step = 11u;
++			break;
++		case E_DROP:
++			OBJECT(object)->x_speed = right ? 0x400 : -0x400;
++			face(object, OBJECT(object)->x_speed);
++			replay(object, g, D_SMALL);
++			effect(0x2600u, 0u);
++			g->zoom = 0x60u;
++			g->sweep_way = right;           /* (the side it flies off to, and drops in from) */
++			g->timer = 0x30u;
++			g->step = 18u;
++			break;
++		case E_CARRY:
++			OBJECT(object)->x_speed = right ? -0x200 : 0x200;
++			face(object, OBJECT(object)->x_speed);
++			OBJECT(object)->flags |= 2u;
++			g->its_hat = send_carried(object);
++			g->timer = 0x40u;
++			g->shots = 3u;
++			g->step = 15u;
++			break;
++		case E_FOOT:
++		case E_POSE:
++			if (g->paces == E_FOOT)
++			{
++				g->timer = 0x20u;
++				g->step = 20u;
++			}
++			else if (g->type == 27u)        /* (the clown, out of play until a player comes near) */
++			{
++				g->timer = 255u;
++				g->step = 24u;
++			}
++			else
++			{
++				OBJECT(object)->flags |= 2u;
++				g->timer = 0x40u;
++				g->step = 22u;
++			}
++			break;
++		case E_STEEP:
++			OBJECT(object)->y_speed = 354;
++			OBJECT(object)->x_speed = right ? -147 : 147;
++			face(object, OBJECT(object)->x_speed);
++			g->step = 12u;
++			break;
++		case E_SLANT:           /* (the goon at its walk's speed, as much across as back) */
++			OBJECT(object)->y_speed = (int16_t)(g->type == 28u ? 0x16C : walk_speed() * 181 / 256);
++			OBJECT(object)->x_speed = (int16_t)(right ? -OBJECT(object)->y_speed : OBJECT(object)->y_speed);
++			face(object, OBJECT(object)->x_speed);
++			g->step = 12u;
++			break;
++		default:
++			OBJECT(object)->x_speed = right ? -0x200 : 0x200;
++			face(object, OBJECT(object)->x_speed);
++			OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++			OBJECT(object)->flags |= 2u;
++			g->timer = 0x60u;
++			g->step = 5u;
++			break;
++		}
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu starts its way in %u at %d,%d on the screen, %d up\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, g->paces, to_x, to_y, up);
++		return;
++	}
++	switch (g->step)
++	{
++	case 1:         /* (coming down under its balloon; no further across than the screen) */
++		if (g->paces == E_FAT_BALLOON)  /* (the fat goon, from afar: its place moved as it is, whatever is under it) */
++		{
++			OBJECT(object)->x += (uint32_t)(int32_t)(int16_t)OBJECT(object)->x_speed;
++			OBJECT(object)->y += (uint32_t)(int32_t)(int16_t)OBJECT(object)->y_speed;
++			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height - 0x200u);
++			if (g->zoom < 0x40u)
++				g->zoom++;
++			if (--g->timer == 0u)
++			{
++				stand_still(object);
++				OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++				g->zoom = 0u;
++				replay(object, g, A_STAND);
++				g->step = 4u;           /* (its balloon sees it has let go; it is on its floor) */
++			}
++			break;
++		}
++		if (((int16_t)OBJECT(object)->screen_x < 0x70 && OBJECT(object)->x_speed < 0) || ((int16_t)OBJECT(object)->screen_x > 0x190 && OBJECT(object)->x_speed > 0))
++			OBJECT(object)->x_speed = 0;
++		OBJECT(object)->height_speed = -0x200;
++		move_object_with_height_blocked(object);
++		if (in_air(object))
++			OBJECT(object)->flags |= 2u;
++		if (--g->timer == 0u || ((OBJECT(object)->flags & 2u) != 0u && !in_air(object)))
++		{
++			OBJECT(object)->flags |= 2u;
++			stand_still(object);
++			OBJECT(object)->height_speed = -0x200;
++			replay(object, g, A_LAND);
++			g->step = 4u;           /* (its balloon sees it has let go) */
++		}
++		break;
++	case 2:         /* (floating down) */
++		move_object_with_height_blocked(object);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x10);
++		if (in_air(object))
++			OBJECT(object)->flags |= 2u;
++		else if ((OBJECT(object)->flags & 2u) != 0u)
++		{
++			OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++			OBJECT(object)->height_speed = 0;
++			replay(object, g, A_FLOATED);
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 3:         /* (its pose to the end, then the leap) */
++		if (over(object, g))
++		{
++			replay(object, g, A_UP);
++			OBJECT(object)->height_speed = 0x900;
++			OBJECT(object)->y_speed = 0x200;
++			g->step = 7u;
++		}
++		break;
++	case 7:
++		if (OBJECT(object)->y_speed != 0 && (int16_t)OBJECT(object)->screen_y >= (int)g->kept)
++		{
++			OBJECT(object)->y_speed = 0;
++			g->front = 0u;
++		}
++		if (fall(object, 0x40))
++		{
++			stand_still(object);
++			g->front = 0u;
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 4:         /* (let go: down the rest of the way) */
++		if (fall(object, 0x20))
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 18:        /* (the donut's flight; then it is put where it drops in from) */
++		move_object_with_height_blocked(object);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed + 0x20);
++		if (g->zoom > 0x30u)
++			g->zoom--;
++		if (--g->timer == 0u)
++		{
++			const int to_x = g->sweep_way ? 0x1A0 + 16 : 0x60 - 16;
++
++			OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
++			OBJECT(object)->y += (uint32_t)(((int)g->kept - (int16_t)OBJECT(object)->screen_y) * 256);
++			enemy_set_floor(object);
++			OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + 192) << 8);
++			OBJECT(object)->x_speed = g->sweep_way ? -0x180 : 0x180;
++			OBJECT(object)->height_speed = -0x600;
++			face(object, OBJECT(object)->x_speed);
++			replay(object, g, A_UP);
++			g->zoom = 0x30u;
++			g->timer = 0x40u;
++			g->step = 9u;
++		}
++		break;
++	case 15:        /* (the fat goon running in with its thing) */
++	case 16:        /* (... lining up with its target) */
++		{
++			const uint32_t target = OBJECT_ADDRESS(nearest_player(object) < 4u ? nearest_player(object) : 0u);
++			/* (as there: its target within 96 across and 16 in depth) */
++			const bool near = nearest_player(object) < 4u && abs(across(object, target)) < 0x60 && abs(in_depth(object, target)) < 0x10;
++
++			move_object_blocked(object);
++			if (--g->timer != 0u && !(near && g->step == 16u))
++				break;
++			if (g->step == 15u || (!near && --g->shots != 0u))
++			{
++				stand_still(object);
++				if (nearest_player(object) < 4u)
++				{
++					face(object, across(object, target));
++					OBJECT(object)->y_speed = in_depth(object, target) < 0 ? -0x40 : 0x40;
++				}
++				OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -4 : 4;
++				g->timer = 0x10u;
++				g->step = 16u;
++				break;
++			}
++			stand_still(object);
++			replay(object, g, A_FAT_THROW);
++			g->lying = (uint16_t)(strikes_at(A_FAT_THROW) + 1u);    /* (the thing leaves on its marked frame) */
++			g->timer = 0x20u;
++			g->step = 17u;
++		}
++		break;
++	case 17:        /* (the throw, and a wait) */
++		if (g->lying != 0u)
++		{
++			if (--g->lying == 0u)
++				throw_carried(object, g->its_hat);
++		}
++		else if (over(object, g) && --g->timer == 0u)
++		{
++			g->paces = E_PLAIN;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 20:        /* (the goon at the screen's foot: a wait, its pose, and up the screen) */
++		if (--g->timer == 0u)
++		{
++			replay(object, g, A_STEP_OUT);
++			g->step = 21u;
++		}
++		break;
++	case 21:
++		if (over(object, g))
++		{
++			replay(object, g, A_WALK_UP);
++			OBJECT(object)->y_speed = 0x100;
++			g->step = 12u;
++		}
++		break;
++	case 24:        /* (the clown pausing on its ball until a player is within 96 across, as there until the scroll has
++	                   brought it to the screen's middle; no longer than 255 frames) */
++		if (--g->timer == 0u || (nearest_player(object) < 4u && abs(across(object, OBJECT_ADDRESS(nearest_player(object)))) < 0x60))
++		{
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 22:        /* (the one with a hat in its pose, then stepping out of it) */
++		if (--g->timer == 0u)
++		{
++			replay(object, g, A_HAT_STEP);
++			g->step = 23u;
++		}
++		break;
++	case 23:
++		if (over(object, g))
++			OBJECT(object)->routine = THINK;
++		break;
++	case 9:         /* (the donut dropping in, slower and slower) */
++		if (fall(object, -0x20) || --g->timer == 0u)
++		{
++			replay(object, g, D_LANDING);
++			g->step = 10u;
++		}
++		break;
++	case 10:        /* (... and down) */
++		if (fall(object, 0x60))
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 11:        /* (the gorilla walking in) */
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			replay(object, g, A_WAIT);
++			g->timer = (uint8_t)time_of(A_WAIT);
++			g->step = 14u;
++		}
++		break;
++	case 12:        /* (the goon with a hose walking in at a slant) */
++		move_object(object);
++		if ((int16_t)OBJECT(object)->screen_y >= (int)g->kept)
++		{
++			stand_still(object);
++			replay(object, g, A_WAIT);
++			g->timer = 0x10u;
++			g->step = 14u;
++		}
++		break;
++	case 14:        /* (a wait, and it fights) */
++		if (g->timer == 0u || --g->timer == 0u)
++		{
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		break;
++	case 5:         /* (running in; the one with a shovel swinging) */
++		move_object(object);
++		if (g->paces == E_CHARGE)
++			OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0xCu) | ((g->timer & 3u) == 0u ? 4u : 0u));
++		if (--g->timer != 0u)
++			break;
++		OBJECT(object)->flags &= (uint8_t)~0xCu;
++		stand_still(object);
++		if (g->paces == E_BOMB)
++		{
++			replay(object, g, A_BOMB_THROW);
++			g->lying = (uint16_t)(strikes_at(A_BOMB_THROW) + 1u);   /* (the bomb leaves on its marked frame) */
++			g->step = 8u;
++		}
++		else
++			OBJECT(object)->routine = THINK;
++		break;
++	default:        /* (throws its bomb, and fights) */
++		if (g->lying != 0u && --g->lying == 0u)
++		{
++			const unsigned own = g_block;
++
++			g_block = 4u;           /* (the goon with bombs' block has the bomb) */
++			throw_bomb(object);
++			g_block = own;
++		}
++		if (g->lying == 0u && over(object, g))
++			OBJECT(object)->routine = THINK;
++		break;
++	}
++}
++
++/* A man in a suit's way in, as there (its places and speeds are that program's, read from it running: its screen
++   is 288 across, from 50 on, and a thing at depth y on the floor is y less 32 down it), after its wait, one of
++   four (its 'paces'):
++   - the jump: from where its way in says across (as far from the screen's middle as there), 36 up from the
++     screen's foot and 32 above the floor, half its size (a zoom of 80), up (3 a frame, less 1/16 each frame) and
++     half a pixel a frame to the right, its zoom a step nearer its own size each frame; once it falls (a gravity of 20) it goes back half a pixel a
++     frame, and is its own size by the time it lands;
++   - the same straight up;
++   - the leap: from 96 above the floor, fast across (4 a frame, less 1/16 each frame) and up at 2; as it comes down
++     its speed across loses its way in's slowdown each frame;
++   - the walk: it stands 16 past the screen's right side, 52 up from its foot, until the screen's scroll has
++     brought it 16 inside; then a quarter of a pixel a frame left and half a pixel back, for 32 frames. (The turtle
++     game's screen stays where it is while its enemies are not beaten, so here it walks in by itself when the
++     scroll has not brought it in two seconds.)
++   Where the floor is not as deep as there, it starts as much nearer the front as lands it where the players are. */
++static void jump_in(uint32_t object, goon *g)
++{
++	const uint32_t ways = DATA32(behaviour() + 188u);
++
++	if (g->step == 0u)              /* (hidden for its wait; then put where it starts: its place on the screen is known) */
++	{
++		const int from_x = g->paces == J_WALK ? 0x1B0 : 0x100 + (((int)DATA8(ways + 4u * g->variant + 3u) << 4) - 0xE0);
++		/* (how far back it goes on its way: 16 walking, about 22 coming down from its jump) */
++		const int goes_back = g->paces == J_WALK ? 16 : 22;
++		const int ends_y = (g->paces == J_WALK ? 0x10 + 52 : 0x10 + 36) + goes_back;
++		const int nearer = (ends_y < floor_back() ? ends_y : floor_back()) - goes_back;
++		const int from_y = nearer > 0x10 ? nearer : 0x10;       /* (and no nearer than the floor's front) */
++
++		if (--g->timer != 0u)
++			return;
++		OBJECT(object)->x += (uint32_t)((from_x - (int16_t)OBJECT(object)->screen_x) * 256);
++		OBJECT(object)->y += (uint32_t)((from_y - (int16_t)OBJECT(object)->screen_y) * 256);
++		enemy_set_floor(object);
++		OBJECT(object)->height = (uint16_t)((OBJECT(object)->floor_height + (g->paces == J_WALK ? 0 : g->paces == J_LEAP ? 96 : 32)) << 8);
++		OBJECT(object)->height_speed = 0;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu starts its way in %u (%s) at %d,%d on the screen (from %d,%d), floor %u, height %u\n",
++				(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, g->variant,
++				g->paces == J_WALK ? "walks" : g->paces == J_LEAP ? "leaps" : g->paces == J_STRAIGHT ? "jumps straight up" : "jumps",
++				from_x, from_y, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, OBJECT(object)->floor_height,
++				OBJECT(object)->height_whole);
++		if (g->paces == J_WALK)
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 0xC0u;
++			g->lying = 120u;
++			g->step = 4u;
++			return;
++		}
++		OBJECT(object)->x_speed = g->paces == J_JUMP ? 0x80 : g->paces == J_LEAP ? 0x400 : 0;
++		OBJECT(object)->y_speed = 0;
++		OBJECT(object)->height_speed = g->paces == J_LEAP ? 0x200 : 0x300;
++		OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x40u) | 0x80u);
++		effect(MOD_SOUND_JUMP_IN, 0u);
++		g->zoom = 0x80u;
++		g->front = 1u;          /* (in front of everything as it rises, as there) */
++		g->step = 1u;
++		return;
++	}
++	if (g->step == 4u)              /* (waiting for the scroll past the screen's side) */
++	{
++		if ((int16_t)OBJECT(object)->screen_x < 0x190)
++		{
++			OBJECT(object)->x_speed = -0x40;
++			OBJECT(object)->y_speed = 0x80;
++			replay(object, g, A_WALK);
++			g->timer = 0x20u;
++			g->step = 3u;
++		}
++		else if (g->lying == 0u || --g->lying == 0u)
++		{
++			OBJECT(object)->x_speed = (int16_t)-walk_speed();
++			play(object, g, A_WALK);
++			move_object(object);
++		}
++		return;
++	}
++	if (g->step == 3u)              /* (walking in) */
++	{
++		move_object(object);
++		if (--g->timer == 0u)
++		{
++			stand_still(object);
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
++		return;
++	}
++	g->zoom = (uint8_t)(g->zoom > 0x41u ? g->zoom - 1u : 0u);
++	if (g->step == 1u)
++	{
++		if (g->paces == J_LEAP)
++			OBJECT(object)->x_speed = (int16_t)(OBJECT(object)->x_speed - 0x10);
++		fall(object, 0x10);
++		if (OBJECT(object)->height_speed < 0)
++		{
++			if (g->paces == J_LEAP)         /* (its leap sounds as it turns down, too) */
++				effect(MOD_SOUND_LANDING, 0u);
++			OBJECT(object)->y_speed = 0x80;
++			g->front = 0u;
++			g->step = 2u;
++		}
++		return;
++	}
++	if (g->paces == J_LEAP)
++		OBJECT(object)->x_speed = (int16_t)(OBJECT(object)->x_speed - DATA8(ways + WAYS_IN_STEPS + 2u * g->variant + 1u));
++	if (fall(object, 0x20))
++	{
++		effect(MOD_SOUND_LANDING, 0u);
++		stand_still(object);
++		g->zoom = 0u;
++		OBJECT(object)->flags |= 2u;
++		OBJECT(object)->routine = THINK;
++	}
 +}
 +
 +/* Where the goons come from: the game's plain Foot soldiers stay as they are, and with the goons asked for
@@ -3793,11 +7011,17 @@ index 0000000..a607e46
 +static void come_beside(uint32_t object)
 +{
 +	static uint8_t met[64];         /* the object's soldier has been seen new */
++	/* (the types that come in: a man in a suit comes in with its helmet) */
++	static const uint8_t k_come_in[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 };
 +	static unsigned soldiers, goons;
 +	const unsigned number = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
 +	uint32_t beside = 0, free = 0;
 +
-+	if (OBJECT(object)->routine != 0u || OBJECT(object)->state != 0u || OBJECT(object)->flags != 1u)
++	/* (new as the spawns make one, or a thing of the stage's until the frame before, which has just become one) */
++	const bool trailed = g_trail_len[number] != 0u && g_trail_frame[number] + 1u == tmnt_board.frame;
++
++	if (OBJECT(object)->routine != 0u || OBJECT(object)->state != 0u
++		|| (OBJECT(object)->flags != 1u && !(trailed && (OBJECT(object)->flags & 1u) != 0u)))
 +	{
 +		met[number] = 0u;
 +		return;
@@ -3805,6 +7029,8 @@ index 0000000..a607e46
 +	if (met[number] || !mod_goons_wanted())
 +		return;
 +	met[number] = 1u;
++	if (soldiers % 5u == 2u && !getenv("TMNT_GOONS_TYPE") && !getenv("TMNT_GOONS_NO_ANIMALS"))     /* (with one in five, an animal) */
++		bring_animal(object);
 +	if ((soldiers++ & 1u) != 0u)
 +		return;
 +	for (unsigned group = 0; group < 4u; group++)
@@ -3820,16 +7046,143 @@ index 0000000..a607e46
 +	OBJECT(beside)->routine = ENTER;
 +	/* (a goon, then one with a hat, an umbrella, a shovel, bombs, the four fat ones, a zombie, a lumberjack, a
 +	   gorilla, a one-eared rabbit, the three ninjas, the zombie that takes hold, a donut, the zombie that goes
-+	   under the ground, the devil on a cloud and the saxophone, in turn) */
-+	OBJECT(beside)->parameter = (uint8_t)(goons++ % TYPES);
++	   under the ground, the devil on a cloud, the saxophone and the three men in suits, in turn) */
++	OBJECT(beside)->parameter = k_come_in[goons++ % sizeof(k_come_in)];
 +	if (getenv("TMNT_GOONS_TYPE"))          /* (for tests: every one of them of the type named) */
 +		OBJECT(beside)->parameter = (uint8_t)atoi(getenv("TMNT_GOONS_TYPE"));
 +	goon_of(beside)->hat = 0u;
++	/* (the soldier's way in, by its parameter, is one its enemy may take after it: follow_in) */
++	g_follow[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = OBJECT(object)->parameter != 0u ? object : 0u;
++	g_trailed[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	if (trailed)            /* (its way in: where the thing it came out of has been, from 8 frames before it first moved) */
++	{
++		const unsigned to = ((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u, len = g_trail_len[number];
++		const unsigned start = (g_trail_head[number] + TRAIL - len) % TRAIL;
++		const step_in *first = &g_trail[number][start];
++		unsigned moved = 0, count = 0;
++
++		while (moved < len && g_trail[number][(start + moved) % TRAIL].x == first->x && g_trail[number][(start + moved) % TRAIL].y == first->y
++			&& g_trail[number][(start + moved) % TRAIL].height == first->height)
++			moved++;
++		for (unsigned at = moved > 8u ? moved - 8u : 0u; at < len; at++)
++			g_path[to][count++] = g_trail[number][(start + at) % TRAIL];
++		g_recorded[to] = (uint16_t)count;
++		g_follow[to] = 0u;
++		g_trailed[to] = 1u;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu comes in after a soldier out of the stage's scenery (%u frames of its way)\n", to,
++				(unsigned long long)tmnt_board.frame, count);
++	}
 +	if (nearest_player(object) < 4u)
 +		OBJECT(beside)->x += (uint32_t)((across(object, OBJECT_ADDRESS(nearest_player(object))) < 0 ? 24 : -24) * 256);
 +	if (getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu comes in beside soldier %u (type %u)\n", (unsigned)((beside - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, number, OBJECT(beside)->parameter);
++}
++
++/* ---- the stage's ledges ---- */
++
++/* The turtle game's floors are at heights of their own, with edges between them, and its Foot soldiers hop over an
++   edge to the floor their turtle is on (objects/states.c: enemy_check_floor_edge picks the hop by the floor map's
++   cells about the soldier, enemy_step_over_edge runs it). The mod's enemies do the same, with the game's own
++   pieces of that and their own animations where they have a jump's: a crouch; then up (as high as the area says)
++   and 1 a frame across or back, or down (up at 4 first) and 1 a frame across or half a pixel forward, out of the
++   blows' reach, their floor's height following the edge's rows, under a gravity of 40; landed, 16 frames still.
++   The goons and the fat goons do it as they climb a step in their own game (its enemies/enemy_climbing.c): no
++   crouch, their jump's animation (04, or 05 coming forward), and 4 frames still. An enemy that stands on a thing
++   of the stage's hops off it toward its target, as a Foot soldier does. */
++enum { EDGE_UP = 1, EDGE_UP_RIGHT, EDGE_UP_LEFT, EDGE_DOWN, EDGE_DOWN_RIGHT, EDGE_DOWN_LEFT };
++
++static bool edge_check(uint32_t object, goon *g, uint32_t right, uint32_t left, uint32_t up, uint32_t down)
++{
++	const uint32_t target = OBJECT_ADDRESS(g->target & 3u);
++	unsigned way;
++
++	if (g->target > 3u || g->holding || !in_play(g->target) || OBJECT(object)->floor_height != OBJECT(object)->height_whole)
++		return false;
++	if (getenv("TMNT_GOONS_EDGE") && g->stay == 0u && !flyer(g->type))     /* (for tests: every one hops once, the way named, 1 to 6) */
++	{
++		g->stay = 1u;
++		way = (unsigned)atoi(getenv("TMNT_GOONS_EDGE"));
++		way = way >= EDGE_UP && way <= EDGE_DOWN_LEFT ? way : EDGE_UP;
++	}
++	else if ((OBJECT(object)->contacts & 1u) != 0u)         /* (it stands on a thing of the stage's: off it, toward its target) */
++		way = abs(across(object, target)) >= abs(in_depth(object, target)) || in_depth(object, target) > 0
++			? (across(object, target) > 0 ? EDGE_DOWN_RIGHT : EDGE_DOWN_LEFT) : EDGE_DOWN;
++	else if (OBJECT(target)->floor_height == OBJECT(object)->floor_height)
++		return false;
++	else if (OBJECT(target)->floor_height <= OBJECT(object)->floor_height)
++		way = (uint8_t)down == 0xFCu ? EDGE_DOWN : (uint8_t)right == 0xFAu ? EDGE_DOWN_RIGHT : (uint8_t)left == 0xFBu ? EDGE_DOWN_LEFT : 0u;
++	else
++		way = (uint8_t)right == 0xFBu ? EDGE_UP_RIGHT : (uint8_t)left == 0xFAu ? EDGE_UP_LEFT : (uint8_t)up == 0xFCu ? EDGE_UP : 0u;
++	if (!way)
++		return false;
++	stand_still(object);
++	leave_side(g);
++	g->move = NO_MOVE;
++	g->stuck = 0u;
++	g->action = (uint8_t)way;
++	g->timer = g->type <= 8u ? 1u : 8u;      /* (the goons and the fat goons jump at once, as there at a step) */
++	g->step = 0u;
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	replay(object, g, g->type <= 8u ? A_STAND : g->type >= 13u && g->type <= 15u ? N_JUMP_CROUCH : zombie(g->type) ? A_ZOMBIE_CROUCH : A_STAND);
++	OBJECT(object)->routine = EDGE;
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu hops over a ledge's edge (way %u): its floor %u, its target's %u\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, way, OBJECT(object)->floor_height,
++			OBJECT(target)->floor_height);
++	return true;
++}
++
++static void edge(uint32_t object, goon *g)
++{
++	const bool rising = g->action <= EDGE_UP_LEFT;
++
++	switch (g->step)
++	{
++	case 0:         /* (its crouch: to its end where it has one, else 8 frames) */
++		if (g->timer != 0u)
++			g->timer--;
++		if (g->type >= 13u && g->type <= 15u ? !over(object, g) : g->timer != 0u)
++			break;
++		OBJECT(object)->height_speed = rising ? (int16_t)area_hop_heights[area & 0xFu] : 0x400;
++		OBJECT(object)->x_speed = g->action == EDGE_UP_RIGHT || g->action == EDGE_DOWN_RIGHT ? 0x100
++			: g->action == EDGE_UP_LEFT || g->action == EDGE_DOWN_LEFT ? -0x100 : 0;
++		OBJECT(object)->y_speed = g->action == EDGE_UP ? 0x100 : g->action == EDGE_DOWN ? -0x80 : 0;
++		if (OBJECT(object)->x_speed != 0)
++			face(object, OBJECT(object)->x_speed);
++		OBJECT(object)->contacts |= 0x80u;
++		OBJECT(object)->flags &= (uint8_t)~2u;
++		/* (the goons' and the fat goons' jump there at a step: animation 04, or 05 coming forward) */
++		replay(object, g, g->type <= 8u ? (g->action == EDGE_DOWN ? A_UP + 1u : A_UP) : g->type >= 13u && g->type <= 15u ? N_SOMERSAULT
++			: zombie(g->type) ? A_ZOMBIE_CROUCH : A_STAND);
++		g->step = 1u;
++		break;
++	case 1:         /* (in the air) */
++		if (rising)
++			enemy_follow_stairs_up(object);
++		else
++			enemy_follow_stairs_down(object);
++		if (g->action == EDGE_DOWN)
++			move_object_with_height(object);
++		else
++			move_object_with_height_blocked(object);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x40);
++		if (!enemy_landed(object))
++			break;
++		OBJECT(object)->contacts &= 0x7Fu;
++		OBJECT(object)->flags |= 2u;
++		stand_still(object);
++		OBJECT(object)->height_speed = 0;
++		replay(object, g, g->type >= 13u && g->type <= 15u ? N_LAND : A_STAND);
++		g->timer = g->type <= 8u ? 4u : 0x10u;         /* (4 frames still there; a Foot soldier's 16 for the others) */
++		g->step = 2u;
++		break;
++	default:        /* (still a moment, then it thinks) */
++		if (--g->timer == 0u)
++			OBJECT(object)->routine = THINK;
++		break;
++	}
 +}
 +
 +/* an object of the goon's kind run for a frame; 0 when the object is none */
@@ -3842,10 +7195,31 @@ index 0000000..a607e46
 +	if (mod_goon_block() == 0u)
 +		return 0u;
 +	if ((OBJECT(object)->kind & 0x7Fu) == 0u)
++	{
 +		come_beside(object);
++		g_trail_len[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	}
++	else if ((OBJECT(object)->kind & 0x7Fu) != GOON_KIND)   /* (a thing of the stage's: where it is, kept) */
++	{
++		const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
++		step_in *step;
++
++		if (g_trail_frame[n] + 1u != tmnt_board.frame)  /* (another thing than was here the frame before) */
++			g_trail_len[n] = 0u;
++		step = &g_trail[n][g_trail_head[n] % TRAIL];
++		step->x = OBJECT(object)->x;
++		step->y = OBJECT(object)->y;
++		step->height = OBJECT(object)->height;
++		step->shown = OBJECT(object)->flags & 0x80u;
++		g_trail_head[n] = (uint8_t)((g_trail_head[n] + 1u) % TRAIL);
++		if (g_trail_len[n] < TRAIL)
++			g_trail_len[n]++;
++		g_trail_frame[n] = tmnt_board.frame;
++	}
 +	if ((OBJECT(object)->kind & 0x7Fu) != GOON_KIND)
 +		return 0u;
 +	g_type = g->type;
++	g_block = g->block ? g->block : g->type;
 +	if (g->hat)
 +	{
 +		g->seen = tmnt_board.frame + 1u;
@@ -3857,6 +7231,16 @@ index 0000000..a607e46
 +			run_bolt(object, g);
 +		else if (g->hat == 5u)
 +			run_note(object, g);
++		else if (g->hat == 6u)
++			run_helmet(object, g);
++		else if (g->hat == 7u)
++			run_balloon(object, g);
++		else if (g->hat == 10u)
++			run_carried(object, g);
++		else if (g->hat == 8u)
++			run_piece(object, g);
++		else if (g->hat == 9u)
++			run_part(object, g);
 +		else
 +			run_star(object, g);
 +		return 1u;
@@ -3874,6 +7258,9 @@ index 0000000..a607e46
 +		   does not go down past it; nor, keeping away from its target, past the screen's sides) */
 +		if ((int16_t)OBJECT(object)->screen_y < 0x10)
 +			OBJECT(object)->contacts |= 4u;
++		/* (its target on another floor of the stage's, and an edge to it beside it: it hops over, as a Foot soldier) */
++		if (OBJECT(object)->routine == THINK && edge_check(object, g, right, left, up, down))
++			return 1u;
 +		if (g->entry >= 2u && OBJECT(object)->routine == THINK)
 +		{
 +			if (OBJECT(object)->screen_x < 0x78u)
@@ -3919,6 +7306,13 @@ index 0000000..a607e46
 +		enter(object, g);
 +		break;
 +	case THINK:
++		if (in_air(object))     /* (what it stood on is gone from under it: down to its floor) */
++		{
++			stand_still(object);
++			g->move = NO_MOVE;
++			fall(object, 0x40);
++			break;
++		}
 +		think(object, g);
 +		break;
 +	case ATTACK:
@@ -3927,8 +7321,38 @@ index 0000000..a607e46
 +	case HIT:
 +		if (flyer(g->type))
 +			fly_hit(object, g);
++		else if (g->type == 30u)
++			ghost_hit(object, g);
++		else if (g->type == 36u)
++			robot_hit(object, g);
++		else if (animal(g->type))
++			animal_hit(object, g);
 +		else
 +			hit(object, g);
++		break;
++	case ROBOT_HURT:
++		robot_hurt(object, g);
++		break;
++	case GHOST:
++		ghost(object, g);
++		break;
++	case SWARM:
++		swarm(object, g);
++		break;
++	case JUMP_IN:
++		jump_in(object, g);
++		break;
++	case NINJA_IN:
++		ninja_in(object, g);
++		break;
++	case GOON_IN:
++		goon_in(object, g);
++		break;
++	case EDGE:
++		edge(object, g);
++		break;
++	case ANIMAL:
++		animal_run(object, g);
 +		break;
 +	case FLY_IN:
 +	case FLY:
@@ -3946,6 +7370,7 @@ index 0000000..a607e46
 +			if (--g->timer == 0u)
 +			{
 +				replay(object, g, G_CLIMB);
++				effect(0x4800u, 0u);
 +				g->step = 1u;
 +			}
 +		}
@@ -3963,10 +7388,10 @@ index 0000000..a607e46
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..66bbbeb
+index 0000000..1226f7b
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,548 @@
+@@ -0,0 +1,604 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -4012,6 +7437,7 @@ index 0000000..66bbbeb
 +
 +static pickup g_pickups[64];
 +static uint8_t g_shot_in[4];    /* frames until the player's slingshot shoots (0: no shot coming) */
++static uint8_t g_strike_in[4];  /* frames until the player's hammer comes to its swing's hit frame, where it sounds */
 +static uint8_t g_thrown_in[4];  /* frames until the weapon the player throws away leaves its hand, and which */
 +static uint8_t g_thrown[4];
 +static uint8_t g_taking[4];     /* the attack the player starts is its taking of a weapon: no use of it */
@@ -4245,9 +7671,11 @@ index 0000000..66bbbeb
 +
 +/* a character's record with a weapon: its set with it in hand, how far into its use it strikes or shoots, its
 +   animation of throwing a thing away and how far into that the thing goes */
++static uint8_t g_animal_in[4], g_animal_gone[4];       /* frames until the animal a player throws leaves it; it has left */
++
 +static uint32_t set_of(unsigned player, unsigned weapon)
 +{
-+	return mod_pickups_block() + MOD_PICKUPS_SETS + MOD_PICKUPS_SET * (3u * (mod_player_character[player & 3u] & 3u) + (weapon - 6u));
++	return mod_pickups_block() + MOD_PICKUPS_SETS + MOD_PICKUPS_SET * (4u * (mod_player_character[player & 3u] & 3u) + (weapon - 6u));
 +}
 +
 +
@@ -4269,14 +7697,25 @@ index 0000000..66bbbeb
 +	if (logging())
 +		fprintf(stderr, "pickup: frame %llu: player %u uses weapon %u (state %02x, shots left %u)\n",
 +			(unsigned long long)tmnt_board.frame, player, weapon, OBJECT(turtle)->state, mod_weapon_uses(player));
++	if (weapon == MOD_HELD_ANIMAL)  /* (the animal it carries leaves its hands where its throw's animation says) */
++	{
++		g_animal_in[player] = (uint8_t)(1u + DATA32(set_of(player, weapon) + 4u));
++		return;
++	}
 +	if (weapon == 8u)
 +		g_shot_in[player] = (uint8_t)(1u + DATA32(set_of(player, weapon) + 4u));
 +	else
 +	{
-+		/* (a swing's blow is 8 there to a bare-handed blow's 4; the mop's swing has its own sound, a sample) */
++		/* (a swing's blow is 8 there to a bare-handed blow's 4; the mop's swing has its own sound as it starts,
++		   the hammer's at its hit frame) */
 +		OBJECT(turtle)->damage = (uint16_t)(2u * OBJECT(turtle)->damage);
 +		if (weapon == 6u)
-+			mod_sound_play(4u * MOD_VOICES);
++		{
++			if (!mod_sound_command(MOD_SOUND_MOP))  /* (that game's own sound board, or without it the sample) */
++				mod_sound_play(MOD_EFFECT_MOP);
++		}
++		else
++			g_strike_in[player] = (uint8_t)(1u + DATA32(set_of(player, weapon) + 4u));
 +	}
 +}
 +
@@ -4292,11 +7731,38 @@ index 0000000..66bbbeb
 +
 +	if (mod_pickups_block() == 0u || mod_player_character[player] < 4u || (OBJECT(turtle)->contacts & 1u) == 0u)
 +		return 0u;
++	if (weapon == MOD_HELD_ANIMAL && (pressed & 0x30u) == 0x30u)    /* (an animal is put down, not thrown away) */
++	{
++		mod_animal_let_go(player);
++		mod_lose_weapon(player);
++		return 1u;
++	}
++	if (weapon == 0u && (pressed & 0x30u) == 0x20u && mod_animal_take(turtle))     /* (an animal standing there: carried) */
++	{
++		uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
++
++		mod_take_weapon(player, MOD_HELD_ANIMAL);
++		queue_sound(0x19u);
++		if (OBJECT(turtle)->routine <= 1u)      /* (it shows that it has it, as on taking a weapon) */
++		{
++			mod_show_next(player, DATA32(mod_pickups_block() + MOD_PICKUPS_TAKING + 4u * (mod_player_character[player] & 3u)));
++			g_taking[player] = 1u;
++			OBJECT(turtle)->x_speed = 0;
++			OBJECT(turtle)->y_speed = 0;
++			OBJECT(turtle)->flags &= (uint8_t)~0xCu;
++			OBJECT(turtle)->turtle.combo_step = 0u;
++			turtle_set_state(0x300u, turtle, &ignored, &ignored_2, &ignored_3);
++		}
++		if (logging())
++			fprintf(stderr, "pickup: frame %llu: player %u picks an animal up\n", (unsigned long long)tmnt_board.frame, player);
++		return 1u;
++	}
 +	if (weapon != 0u && (pressed & 0x30u) == 0x30u)
 +	{
 +		g_thrown[player] = (uint8_t)weapon;
 +		g_thrown_in[player] = (uint8_t)(1u + DATA32(set_of(player, weapon) + 12u));
 +		g_shot_in[player] = 0u;
++		g_strike_in[player] = 0u;
 +		mod_show_next(player, DATA32(set_of(player, weapon) + 8u));
 +		mod_lose_weapon(player);
 +		turtle_start_attack(0u, turtle);
@@ -4336,7 +7802,8 @@ index 0000000..66bbbeb
 +	OBJECT(pellet)->flags = (uint8_t)(0x80u | (left ? 0x40u : 0u));
 +	pickup_of(pellet)->shooter = (uint8_t)player;
 +	pickup_of(pellet)->timer = weapon ? 160u : 64u;
-+	queue_sound(0x19u);
++	if (!mod_sound_command(MOD_SOUND_THROW))        /* (that game's sound of a shot or a throw, or the turtle game's) */
++		queue_sound(0x19u);
 +	if (logging())
 +		fprintf(stderr, "pickup %u frame %llu: player %u %s (height %u)\n", (unsigned)((pellet - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, player, weapon ? "lets its weapon fly" : "shoots", OBJECT(pellet)->height_whole);
@@ -4415,8 +7882,22 @@ index 0000000..66bbbeb
 +	{
 +		if (g_shot_in[player] != 0u && --g_shot_in[player] == 0u)
 +			shoot(player, 0u);
++		if (g_animal_in[player] != 0u && --g_animal_in[player] == 0u)
++		{
++			mod_animal_throw(player);
++			g_animal_gone[player] = 1u;
++		}
++		/* (its hands are empty once its throw is over: until then it shows the throw's animation) */
++		if (g_animal_gone[player] && g_animal_in[player] == 0u && OBJECT(OBJECT_ADDRESS(player))->routine != 3u)
++		{
++			g_animal_gone[player] = 0u;
++			if (mod_weapon(player) == MOD_HELD_ANIMAL)
++				mod_lose_weapon(player);
++		}
 +		if (g_thrown_in[player] != 0u && --g_thrown_in[player] == 0u)
 +			shoot(player, g_thrown[player]);
++		if (g_strike_in[player] != 0u && --g_strike_in[player] == 0u && OBJECT(OBJECT_ADDRESS(player))->routine == 3u)
++			mod_sound_command(MOD_SOUND_HAMMER);
 +		if (given_weapons && !given[player] && in_play(player) && mod_player_character[player] >= 4u && strlen(given_weapons) > 2u * player)
 +		{
 +			given[player] = 1u;

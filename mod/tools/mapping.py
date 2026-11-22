@@ -180,6 +180,8 @@ GOON_STRIKES = {
     0x23: (32, 8, 16, 24),                               # the other way at once
     0x27: (8, 8, 8, 24),                                 # coming down from a jump
     0x38: (24, 8, 16, 32),                               # at the end of a dash
+    0x29: (0, 4, 0, 4),                                  # (its throw of a bomb on its way in strikes nobody: this
+    #                                                      marks the frame of the program's event, where it leaves)
 }
 GOON_BODY_BOX = 4               # (the turtle game's body box for a standing figure: its table's second record)
 HELD_SLOT = (4, 34)             # the turtle's animation held by a Foot soldier, who is drawn in its frames
@@ -194,9 +196,28 @@ THROW_AWAY = 49
 TAKING = 62                     # what a character shows on taking a thing (the program's state 1D)
 # its sound effects that are a sample (the others are the FM chip's): the mop's swing (its sound command 6A)
 EFFECT_SAMPLES = (83,)
-WEAPONS = (6, 7, 8)
-WEAPON_USE = {6: 50, 7: 51, 8: 52}
+# (those the program's sound board makes on its chips are not converted: that board runs in the game, on the
+# sound program's ROM and the samples' ROMs, which are copied beside the assets as they are)
+SOUND_PROGRAM, SOUND_SAMPLES = '072-e03.6g', ('072-d05.1f', '072-d04.1d')
+# Its sprite chip draws a sprite bigger or smaller by a zoom (40 its own size, 20 twice, 80 half), and its program
+# puts a zoomed object's sprites as much further from or nearer to the object's place by a table of steps, by the
+# zoom: where the program keeps that table's address, and its ROM bank
+ZOOM_STEPS_POINTER, ZOOM_STEPS_BANK = 0x3A02A, 0x1D
+
+# What a player's blow is to an enemy there: how much of its life it takes, and its kind (11 and 12 ordinary, 13
+# sends it flying, 14 knocks it down), which an enemy of that game here reacts by. The combo's four moves' are in
+# the program's table of them (object_1c_moves: a state, an animation, then these two bytes), an attack from high
+# and from low in a jump's in its settings for the two (their first two bytes); the others are in its code, and so
+# in the runtime's (mod_blow): a weapon's swing 08 13, the jump kick 0C 13, the move after four quick presses 04 14
+PLAYER_MOVES, PLAYER_JUMP_ATTACKS = 0x39DF7, (0x39E07, 0x39E11)
+# ... and a thing a player carries over its head and throws, the program's kind 4 (an animal that harms nobody,
+# here): its standing, walking and jumping animations are the first set after the bare-handed ones, and its use is
+# the throw, animation 48 (Homer's own is 96). It is the fourth of the things held, after the three weapons
+WEAPONS = (6, 7, 8, 4)
+WEAPON_USE = {6: 50, 7: 51, 8: 52, 4: 48}
+WEAPON_USE_OWN = {(4, 1): 96}           # (by the thing and the character's kind there)
 WEAPON_THROWN = 8
+WEAPONS_NO_BLOW = (8, 4)                # (their use is a shot or a throw: the character's own frames strike nobody)
 WEAPON_HALF = 16                # half the width of a swing's attack box, which ends where its strike frame does
 
 # The other game's food: an object of kind 9 whose animation is the food (the even ones lying, the next one each
@@ -221,14 +242,22 @@ WEAPON_USES = 20                        # (the program's own number, a constant 
 #   82  the goon with an umbrella: a swing (20), a thrust (11), a push with it open (12), and a charge, running
 #       (10) with the umbrella's box out all the way. Its table of 40 animations shares some with the goon's
 #   83  the goon with a shovel: a swing (20), a close one (12) and a far one (11), each after a wait
+#       (and, charging in, its run swinging it, 24, with the box of the program's hit box record 79C6: its set's last)
 # The last two are drawn in the sprite palette 6 whatever their sprite lists say (4): their setup sets their
 # sprites' attributes so (the program's goon_set_armed_attributes)
+# What a fat goon carries in on its head and throws, on one of its ways in: the set 05's folded sign (its animation
+# 04 carried, 05 flying, with the box of the program's hit box record 7AA8, and 00 the burst it ends in), all in
+# the palette every scene has. Its throw (27) strikes nobody: its box marks the frame of the program's event, where
+# the sign leaves
+FAT_CARRIED = ((0x05, 0x04, None), (0x05, 0x05, (0, 8, 8, 8, 8)), (0x05, 0x00, None))
+FAT_THROW = {0x27: (0, 4, 0, 4)}
 MORE_GOONS = (
     dict(kind=0x84, behaviour=0x29D37, setup=0x29E5D),
     dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40, rows={4: 6},
          strikes={0x20: (32, 16, 16, 24), 0x11: (40, 8, 16, 24), 0x12: (44, 16, 16, 24)}, charge=(0x10, (8, 8, 16, 24))),
     dict(kind=0x83, behaviour=0x29DE7, setup=0x29E81, rows={4: 6},
-         strikes={0x12: (28, 8, 16, 40), 0x20: (32, 8, 16, 24), 0x11: (72, 16, 16, 24)}, waits=0x29EE5, far_waits=0x29EF4),
+         strikes={0x12: (28, 8, 16, 40), 0x20: (32, 8, 16, 24), 0x11: (72, 16, 16, 24)}, waits=0x29EE5, far_waits=0x29EF4,
+         charge=(0x24, (32, 4, 8, 4))),
     # B6: the goon that throws bombs (animation 11; the bomb is the goon's set's animation 34, and bursts as the
     # set 9C's animation 0A, with a blow all round it), and slides into a player's legs (39, then 3A as it stops).
     # Its table of 59 animations shares the one with a hat's
@@ -239,19 +268,19 @@ MORE_GOONS = (
     # further out 23), backs into a player belly out (32), and jumps to come down on one (28: its box is out only
     # as it comes down, so the last frame of that animation is there again with it, as the set's last)
     dict(kind=0x81, behaviour=0x2B5E8, setup=0x2B64C, waits=0x2B974,
-         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
-         charge=(0x28, (8, 16, 0, 16), -1)),
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40), **FAT_THROW},
+         charge=(0x28, (8, 16, 0, 16), -1), extras=FAT_CARRIED),
     # ... and the fat goon's three others, the same to look at with a behaviour of their own: one that grabs, one
     # that strikes, one that grabs and jumps
     dict(kind=0x81, behaviour=0x2B65A, setup=0x2B64C, waits=0x2B974,
-         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
-         charge=(0x28, (8, 16, 0, 16), -1)),
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40), **FAT_THROW},
+         charge=(0x28, (8, 16, 0, 16), -1), extras=FAT_CARRIED),
     dict(kind=0x81, behaviour=0x2B6B2, setup=0x2B64C, waits=0x2B974,
-         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
-         charge=(0x28, (8, 16, 0, 16), -1)),
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40), **FAT_THROW},
+         charge=(0x28, (8, 16, 0, 16), -1), extras=FAT_CARRIED),
     dict(kind=0x81, behaviour=0x2B70A, setup=0x2B64C, waits=0x2B974,
-         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
-         charge=(0x28, (8, 16, 0, 16), -1)),
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40), **FAT_THROW},
+         charge=(0x28, (8, 16, 0, 16), -1), extras=FAT_CARRIED),
     # 91: the zombie, run by the same code. It swipes (10) and steps back, and from afar crouches (11)
     # and leaps, its box out as it comes down (the last frame of 11 again with it, as the set's last)
     dict(kind=0x91, behaviour=0x318C0, setup=0x319D4, strikes={0x10: (24, 8, 16, 32)},
@@ -268,19 +297,21 @@ MORE_GOONS = (
     dict(kind=0x98, behaviour=0x2FCE6, setup=0x2FE27, strikes={0x10: (48, 16, 8, 24)}, page=3),
     # A1: the ninjas, three with a behaviour each: one that fights hand to hand, the plain one, and one that throws
     # stars. Their blows: a strike hopping back (19), a slash (11), a low strike after a crouch (24), the dive
-    # of a jump (1C); the star is the set's animation 1F. The first and the last are drawn in the sprite palette
+    # of a jump (1C, and the same box in the air, 04, when its rush's leap comes back off the screen's side); the
+    # star is the set's animation 1F. The first and the last are drawn in the sprite palette
     # 6 whatever their sprite lists say (their setup sets their sprites' attributes so); the plain one in its
     # scene's. Their 'numbers': how long they crouch before the low strike, by the players
-    dict(kind=0xA1, behaviour=0x33900, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+    dict(kind=0xA1, behaviour=0x33900, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24), 0x04: (16, 8, 0, 24)},
          strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
-    dict(kind=0xA1, behaviour=0x33958, setup=0x33A32, page=4, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+    dict(kind=0xA1, behaviour=0x33958, setup=0x33A32, page=4, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24), 0x04: (16, 8, 0, 24)},
          strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
-    dict(kind=0xA1, behaviour=0x339B0, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+    dict(kind=0xA1, behaviour=0x339B0, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24), 0x04: (16, 8, 0, 24)},
          strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
     # 97: the zombie that takes hold of a player (its one attack), drawn holding each character (animations 12 to
     # 15). It has no blow, and of being hit only a shudder. It comes out of the ground a hand first (10, then 11):
     # its 'numbers' are its ways in there (a wait and a place each), of which the second's wait is taken here
-    dict(kind=0x97, behaviour=0x31A88, setup=0x31AEC, strikes={}, page=1, numbers=0x31AF8),
+    # (and the last, a mark: how far into its defeat's animation, 08, the frame its sound is on)
+    dict(kind=0x97, behaviour=0x31A88, setup=0x31AEC, strikes={}, page=1, numbers=0x31AF8, marks=(0x08,)),
     # B7: the donut rolls at a player (13 its wind-up, 14 the roll, its box out all the way: the program's hit
     # box record 7DA6) and throws a small one (10 the throw, 12 the small one flying: 7DAE)
     dict(kind=0xB7, behaviour=0x33DB6, setup=0x33E1A, strikes={}, flying={0x14: (0, 16, 8, 32), 0x12: (0, 4, 8, 16)},
@@ -303,6 +334,75 @@ MORE_GOONS = (
     #     (7E70)
     dict(kind=0xB8, behaviour=0x33E68, setup=0x33EB7, strikes={}, flying={}, extras=((0x04, 0x00, (0, 8, 8, 8)),),
          page=5, tables=(0x33E68, 0x34000)),
+    # The sixth stage's men in yellow suits (the program's 'knight'), three, each of two kinds one after the other:
+    # in its helmet (BC with tongs, BE with tongs and a glowing rod, C0 bare-handed), and, that one beaten,
+    # without it (BD, BF, C1) for one blow more. One behaviour and one blow (10: the program's hit box record
+    # 7C77) for all. The helmet flies off: C0's animation 11, and where it lands the set 04's first (the last two
+    # of each block here). BF's table shares animations with BD's. The blow's box is the record's as it is (36 in
+    # front, 8 wide, 8 high about 40 up). The helmeted ones' 'tables': the program's sixteen ways in for them (a
+    # wait, the two kinds, where across) and, after its table of their steps, how each goes (the step it starts
+    # at, and for the leap what its speed across loses a frame coming down)
+    dict(kind=0xBC, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         extras=((0xC0, 0x11, None), (0x04, 0x00, None)), tables=(0x31CF7, 0x31D71)),
+    dict(kind=0xBD, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         extras=((0xC0, 0x11, None), (0x04, 0x00, None))),
+    dict(kind=0xBE, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         extras=((0xC0, 0x11, None), (0x04, 0x00, None)), tables=(0x31CF7, 0x31D71)),
+    dict(kind=0xBF, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         table_size=17, extras=((0xC0, 0x11, None), (0x04, 0x00, None))),
+    dict(kind=0xC0, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         extras=((0xC0, 0x11, None), (0x04, 0x00, None)), tables=(0x31CF7, 0x31D71)),
+    dict(kind=0xC1, behaviour=0x31C7F, setup=0x31CF1, strikes={0x10: (36, 4, 40, 4)}, flying={}, page=5,
+         extras=((0xC0, 0x11, None), (0x04, 0x00, None))),
+    # 96: the second stage's clown on a ball. One animation (10) for its strike, its jump at a player and its hops
+    # away, which goes round from its second frame ('tails'); its box (the program's record 7CC6, 64 wide about
+    # it) is out on that animation's marked frames only ('marked'). Its 'numbers': how long it pauses, by the rank
+    dict(kind=0x96, behaviour=0x2FD3E, setup=0x2FE65, strikes={}, flying={}, page=3, numbers=0x2FE87,
+         marked={0x10: (0, 32, 24, 8)}, tails=(0x10,)),
+    # 90: the first stage's goon with a fireman's hose. Its one attack: after a wind-up (10) it lets a puff out 64
+    # in front of it, a thing of its own (animation 13) that strikes on its one marked frame (7BE7; its depth 8)
+    dict(kind=0x90, behaviour=0x2FBEF, setup=0x2FC53, strikes={}, flying={}, page=6,
+         marked={0x13: (0, 16, 32, 16, 8)}),
+    # 85: the man with a mallet, set up there as a fat goon (its setup record, its life) with sprites of its own and
+    # a behaviour of one attack, the program's strongest strike (23: its hit box record 7934). Its table of 37
+    # animations runs on into another's
+    dict(kind=0x85, behaviour=0x2B762, setup=0x2B64C, table_size=37, strikes={0x23: (32, 24, 24, 24)}, flying={}),
+    # Two with code of their own there and no behaviour record (the 'behaviour' here is not one, and not read):
+    # 9A: the third stage's ghost that hangs on a rope above and comes down on a player. Two animations: hanging
+    #     (01), and at the foot of its drop (00), its box out all the time (the program's record 78B0). Hit, it
+    #     falls, and where it lands in a puff (the set 90's animation 11, the block's last) it is a plain goon
+    dict(kind=0x9A, behaviour=0x31A2A, setup=0x31A2A, strikes={}, flying={0x00: (24, 8, 24, 8)}, page=1,
+         extras=((0x90, 0x11, None),)),
+    # 10: the swarm that buzzes out and chases a player, of a set of many things ('only' its two animations: rising,
+    #     1D, and flying, 1E, its box out all the time: 7EE7, its depth 8)
+    dict(kind=0x10, behaviour=0x2FF49, setup=0x2FF49, strikes={}, flying={0x1E: (0, 8, 8, 8, 8)}, only=(0x1D, 0x1E)),
+    # The goon again with a behaviour record of another of the program's set-ups of it (its sprites, its life and
+    # the rest as the plain goon's): one that grabs most of the time close up, one that never grabs, one that grabs
+    # close and mostly keeps its distance
+    dict(behaviour=0x29808),
+    dict(behaviour=0x29860),
+    dict(behaviour=0x298B8),
+    # ... and the goon with a hat again, in the sprite palette 6 (its set-up sets its sprites' attributes so) and
+    # with a behaviour that never throws the hat: it backs off at mid range and walks up to strike from afar
+    dict(kind=0x84, behaviour=0x29910, setup=0x29E5D, rows={4: 6}),
+    # 8F: the seventh stage's robot. Its blows (10) are two boxes there, in front of it and at it (the program's
+    # records 7B40 and 7B48), one box here over both. Its shocks strike by sparks that are not seen, each a box
+    # where the lightning of its animation is (the set 04's animation 02 with the program's record 7B30, and that
+    # set's first for what its pieces end as: the block's last two). Its 'tables': its eight pieces, its sparks'
+    # times, where its sparks are by its shocks' frames, what it does after it is hit, its part's sizes
+    dict(kind=0x8F, behaviour=0x33B70, setup=0x33BE2, strikes={0x10: (8, 24, 32, 16)}, flying={}, page=4,
+         extras=((0x04, 0x02, (0, 8, 8, 8)), (0x04, 0x00, None)), tables=(0x33B10, 0x33D52)),
+    # 86, C5 and 89: the three animals that run through a scene and harm nobody, a cat, a dog and a squirrel (the
+    # squirrel in the forest's palette). Each runs (its animation 00) and stands (01); carried and thrown, or knocked
+    # away, it is the set 04's animations the program's table names for it (02DEF9), the second with the box of
+    # the program's hit box record 7B20
+    dict(kind=0x86, table_size=2, strikes={}, flying={}, extras=((0x04, 0x18, None), (0x04, 0x19, (0, 16, 4, 8, 16)))),
+    dict(kind=0x89, table_size=2, strikes={}, flying={}, page=2, extras=((0x04, 0x22, None), (0x04, 0x23, (0, 16, 4, 8, 16)))),
+    dict(kind=0xC5, table_size=2, strikes={}, flying={}, extras=((0x04, 0x24, None), (0x04, 0x25, (0, 16, 4, 8, 16)))),
+    # A0 and 95: two more that harm nobody, the bluebird (it sits, 01, looks round, 03, and flies, 02) and the rabbit
+    # that stands about (00; it runs off, 01), both in the palette every scene has
+    dict(kind=0xA0, table_size=5, strikes={}, flying={}),
+    dict(kind=0x95, table_size=3, strikes={}, flying={}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -315,4 +415,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   3  set 83: the one-eared rabbit's
 #   4  set 8D, its seventh stage: the ninja's
 #   5  set 8B, its sixth stage: the donut's
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B}
+#   6  set 81, its first stage: the goon with a hose's
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81}
