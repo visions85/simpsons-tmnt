@@ -12,7 +12,7 @@ index 29895b3..0a2b96e 100644
  target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
  
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..023f405 100644
+index a0895c2..810fbbb 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -41,6 +41,60 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
@@ -49,7 +49,7 @@ index a0895c2..023f405 100644
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
 +uint32_t mod_goon_block(void);
-+uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons) */
++uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie) */
 +int mod_goons_wanted(void);
 +void mod_set_held_by_goon(uint32_t player, int held);
 +/* the things to pick up: their block of data.bin (mod/tools/build_simpsons.py, pickups_block), where in it the
@@ -179,7 +179,7 @@ index 996f6f0..0fc9edf 100644
  uint8_t game_speech[GAME_SPEECH_SIZE];
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..e9210a7
+index 0000000..65f01e1
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
 @@ -0,0 +1,362 @@
@@ -510,13 +510,13 @@ index 0000000..e9210a7
 +	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u) : 0u;
 +}
 +
-+/* The block of a goon of another type (1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with bombs, 5 the fat one, 6 to 8 the fat ones that grab, strike, grab and jump), after the
++/* The block of a goon of another type (1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with bombs, 5 the fat one, 6 to 8 the fat ones that grab, strike, grab and jump, 9 the zombie), after the
 +   pickups' block's address; 0 when the data has none */
 +uint32_t mod_goon_block_of(unsigned type)
 +{
 +	if (type == 0u)
 +		return mod_goon_block();
-+	return mod_characters_available() && type <= 8u ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
++	return mod_characters_available() && type <= 9u ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
 +}
 +
 +/* Whether plain Foot soldiers come as goons: asked for in the environment (TMNT_GOONS=1), for now */
@@ -933,10 +933,10 @@ index 886f6e7..2e7132e 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..45d9657
+index 0000000..7c881ff
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,1755 @@
+@@ -0,0 +1,1856 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -966,7 +966,7 @@ index 0000000..45d9657
 +#define GOON_KIND 0x7Eu         /* a kind none of the game's tables has: run_objects hands it here */
 +
 +/* its routines, numbered as the engine expects an enemy's (4: it was hit) */
-+enum { ENTER = 0, THINK = 2, ATTACK = 3, HIT = 4, REACT = 5, HAT_OUT = 8, HAT_BACK = 9, BOMB_FLYING = 10, BOMB_BURSTING = 11 };
++enum { ENTER = 0, THINK = 2, ATTACK = 3, HIT = 4, REACT = 5, RISING = 6, HAT_OUT = 8, HAT_BACK = 9, BOMB_FLYING = 10, BOMB_BURSTING = 11 };
 +
 +/* the animations of its set */
 +enum
@@ -986,6 +986,7 @@ index 0000000..45d9657
 +	A_FAT_TURNED = 0x13, A_FAT_REACH = 0x23, A_FAT_SWING = 0x24, A_FAT_JUMP = 0x28, A_FAT_BOUNCE = 0x29, A_FAT_WIND_UP = 0x2A,
 +	A_FAT_STRIKE = 0x2B, A_FAT_BUMP = 0x32,
 +	A_FAT_HOLD = 0x34,      /* ... holding a player: one a character, Marge's, Homer's, Bart's, Lisa's */
++	A_ZOMBIE_SWIPE = 0x10, A_ZOMBIE_CROUCH = 0x11, A_ZOMBIE_RISE = 0x12,    /* the zombie: its swipe, its crouch to leap, out of the ground */
 +	A_HOLD = 0x40           /* holding a player: two a character (holding, squeezing), Marge's, Homer's, Bart's, Lisa's */
 +};
 +
@@ -1019,7 +1020,7 @@ index 0000000..45d9657
 +
 +static goon g_goons[64];
 +/* the type of the goon being run: 0 the goon, 1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with
-+   bombs, 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump (its block: mod_goon_block_of) */
++   bombs, 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie (its block: mod_goon_block_of) */
 +static unsigned g_type;
 +
 +static goon *goon_of(uint32_t object)
@@ -1143,9 +1144,9 @@ index 0000000..45d9657
 +	OBJECT(object)->x_speed = (int16_t)(dx * speed / length);
 +	OBJECT(object)->y_speed = (int16_t)(dy * speed / length);
 +	face(object, dx);
-+	/* (the goon has one walk; the one with a hat walks sideways level with its target in depth, else seen from the
++	/* (the goon has one walk, and the zombie; the one with a hat walks sideways level with its target in depth, else seen from the
 +	   front or from the back by where its target is) */
-+	play(object, g, run ? run : g->type == 0u || abs(g->depth_to_target) < 0x10 ? A_WALK
++	play(object, g, run ? run : g->type == 0u || g->type == 9u || abs(g->depth_to_target) < 0x10 ? A_WALK
 +		: g->depth_to_target > 0 ? A_WALK_BACK : A_WALK_FRONT);
 +}
 +
@@ -1727,6 +1728,20 @@ index 0000000..45d9657
 +	return time;
 +}
 +
++/* how long an animation is, once through (one that goes round never comes to an end of its own) */
++static unsigned time_of(unsigned number)
++{
++	uint32_t frame = animation_address(number);
++	unsigned time = 0;
++
++	for (unsigned count = 0; count < 32u && DATA8(frame) != 0u; count++)
++	{
++		time += DATA8(frame);
++		frame += (DATA8(frame + 8u) & 0x80u) != 0u ? 10u : 18u;
++	}
++	return time < 255u ? time : 255u;
++}
++
 +/* ---- the hat ---- */
 +
 +/* The goon with a hat throws it from afar (its attack 06): the hat is an object of its own, the goon's kind here,
@@ -2063,6 +2078,78 @@ index 0000000..45d9657
 +		}
 +		else if (OBJECT(object)->frame_time == 0u)
 +			attack_over(object, g);
++		break;
++	case 0x1A:      /* the zombie's swipe, then 32 frames back the way it came, 1 a frame */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			strike(object, g, A_ZOMBIE_SWIPE);
++			g->timer = (uint8_t)time_of(A_ZOMBIE_SWIPE);    /* (its swipe is its run too, and goes round) */
++			g->step = 1u;
++		}
++		else if (g->step == 1u)
++		{
++			if (--g->timer == 0u)
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				replay(object, g, A_WALK);
++				OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? 0x100 : -0x100;
++				g->timer = 0x20u;
++				g->step = 2u;
++			}
++		}
++		else
++		{
++			move_object_blocked(object);
++			if (--g->timer == 0u)
++				attack_over(object, g);
++		}
++		break;
++	case 0x21:      /* ... its leap: crouches, leaps at its target (1 a frame across, up at 4, a gravity of 10 as it rises and
++	                   40 as it falls, its box out), lands, and stands 32 frames each way round */
++		switch (g->step)
++		{
++		case 0:
++			face(object, dx);
++			stand_still(object);
++			replay(object, g, A_ZOMBIE_CROUCH);
++			g->timer = (uint8_t)(1u + DATA8(animation_address(A_ZOMBIE_CROUCH)) + DATA8(animation_address(A_ZOMBIE_CROUCH) + 10u)
++				+ DATA8(animation_address(A_ZOMBIE_CROUCH) + 20u));       /* (to its marked frame, its fourth) */
++			g->step = 1u;
++			break;
++		case 1:
++			if (--g->timer != 0u)
++				break;
++			OBJECT(object)->x_speed = dx < 0 ? -0x100 : 0x100;
++			OBJECT(object)->height_speed = 0x400;
++			g->step = 2u;
++			break;
++		case 2:
++			if (OBJECT(object)->height_speed < 0 && (OBJECT(object)->flags & 4u) == 0u)     /* (coming down: its box out) */
++				strike(object, g, DATA32(mod_goon_block_of(g_type)) - 1u);
++			if (fall(object, OBJECT(object)->height_speed >= 0 ? 0x10 : 0x40))
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				stand_still(object);
++				replay(object, g, A_ZOMBIE_SWIPE);
++				g->timer = 0x20u;
++				g->step = 3u;
++			}
++			break;
++		case 3:
++			if (--g->timer == 0u)
++			{
++				OBJECT(object)->flags ^= 0x40u;
++				replay(object, g, A_ZOMBIE_SWIPE);
++				g->timer = 0x20u;
++				g->step = 4u;
++			}
++			break;
++		default:
++			if (--g->timer == 0u)
++				attack_over(object, g);
++			break;
++		}
 +		break;
 +	case 0x09:      /* the fat goon walks up: across at its target, 1.5 a frame, for up to 64 frames; within 32 it winds up
 +	                   (a wait by the players) and swings */
@@ -2542,7 +2629,7 @@ index 0000000..45d9657
 +
 +	let_go(g);
 +	memset(g, 0, sizeof(*g));
-+	g->type = (uint8_t)(OBJECT(object)->parameter <= 8u && mod_goon_block_of(OBJECT(object)->parameter) != 0u ? OBJECT(object)->parameter : 0u);
++	g->type = (uint8_t)(OBJECT(object)->parameter <= 9u && mod_goon_block_of(OBJECT(object)->parameter) != 0u ? OBJECT(object)->parameter : 0u);
 +	g_type = g->type;
 +	life = DATA8(behaviour() + 93u);        /* (its own type's) */
 +	g->target = 4u;
@@ -2565,6 +2652,13 @@ index 0000000..45d9657
 +	enemy_set_floor(object);        /* (as a Foot soldier's: it comes down to it if it comes in above it) */
 +	OBJECT(object)->height_speed = 0;
 +	stand_still(object);
++	if (g->type == 9u)              /* (the zombie comes up out of the ground, and cannot be hit until it is out) */
++	{
++		OBJECT(object)->flags &= (uint8_t)~2u;
++		replay(object, g, A_ZOMBIE_RISE);
++		OBJECT(object)->routine = RISING;
++		return;
++	}
 +	play(object, g, A_STAND);
 +	OBJECT(object)->routine = THINK;
 +}
@@ -2601,8 +2695,8 @@ index 0000000..45d9657
 +	memcpy(OBJECT(beside), OBJECT(object), 0x50u);
 +	OBJECT(beside)->kind = GOON_KIND;
 +	OBJECT(beside)->routine = ENTER;
-+	/* (a goon, then one with a hat, an umbrella, a shovel, bombs, and the four fat ones, in turn) */
-+	OBJECT(beside)->parameter = (uint8_t)(goons++ % 9u);
++	/* (a goon, then one with a hat, an umbrella, a shovel, bombs, the four fat ones, and a zombie, in turn) */
++	OBJECT(beside)->parameter = (uint8_t)(goons++ % 10u);
 +	if (getenv("TMNT_GOONS_TYPE"))          /* (for tests: every one of them of the type named, 0 to 3) */
 +		OBJECT(beside)->parameter = (uint8_t)atoi(getenv("TMNT_GOONS_TYPE"));
 +	goon_of(beside)->hat = 0u;
@@ -2685,6 +2779,13 @@ index 0000000..45d9657
 +		break;
 +	case REACT:
 +		react(object, g);
++		break;
++	case RISING:
++		if (OBJECT(object)->frame_time == 0u)
++		{
++			OBJECT(object)->flags |= 2u;
++			OBJECT(object)->routine = THINK;
++		}
 +		break;
 +	default:
 +		OBJECT(object)->routine = THINK;

@@ -221,11 +221,13 @@ WEAPON_USES = 20                        # (the program's own number, a constant 
 #   82  the goon with an umbrella: a swing (20), a thrust (11), a push with it open (12), and a charge, running
 #       (10) with the umbrella's box out all the way. Its table of 40 animations shares some with the goon's
 #   83  the goon with a shovel: a swing (20), a close one (12) and a far one (11), each after a wait
+# The last two are drawn in the sprite palette 6 whatever their sprite lists say (4): their setup sets their
+# sprites' attributes so (the program's goon_set_armed_attributes)
 MORE_GOONS = (
     dict(kind=0x84, behaviour=0x29D37, setup=0x29E5D),
-    dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40,
+    dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40, rows={4: 6},
          strikes={0x20: (32, 16, 16, 24), 0x11: (40, 8, 16, 24), 0x12: (44, 16, 16, 24)}, charge=(0x10, (8, 8, 16, 24))),
-    dict(kind=0x83, behaviour=0x29DE7, setup=0x29E81,
+    dict(kind=0x83, behaviour=0x29DE7, setup=0x29E81, rows={4: 6},
          strikes={0x12: (28, 8, 16, 40), 0x20: (32, 8, 16, 24), 0x11: (72, 16, 16, 24)}, waits=0x29EE5, far_waits=0x29EF4),
     # B6: the goon that throws bombs (animation 11; the bomb is the goon's set's animation 34, and bursts as the
     # set 9C's animation 0A, with a blow all round it), and slides into a player's legs (39, then 3A as it stops).
@@ -250,5 +252,16 @@ MORE_GOONS = (
     dict(kind=0x81, behaviour=0x2B70A, setup=0x2B64C, waits=0x2B974,
          strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
          charge=(0x28, (8, 16, 0, 16), -1)),
+    # 91: the zombie, run by the same code. It swipes (10) and steps back, and from afar crouches (11)
+    # and leaps, its box out as it comes down (the last frame of 11 again with it, as the set's last)
+    dict(kind=0x91, behaviour=0x318C0, setup=0x319D4, strikes={0x10: (24, 8, 16, 32)},
+         charge=(0x11, (0, 8, 0, 16), -1), rows={9: 14}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
+
+# The other game's enemies of a scene of its own are drawn with sprite palettes that scene loads past the nine
+# every scene has. The extra palette here has a row left for one: row 14 is the row 9 its zombies are drawn in,
+# that of its palette set 85 (the fourth load: bank 2D, 75A0), the first half of its third stage. Of the sets'
+# rows 9 it is the one a zombie looks right in: pale, grey-haired, in green (the others give it a palette that
+# is some other enemy's; one is no palette at all but a ramp)
+STAGE_ROWS = {14: (0x2D, 0x75A0)}

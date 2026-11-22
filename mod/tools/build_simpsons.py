@@ -25,7 +25,7 @@ from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_
 from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
-from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING
+from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_ROWS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -93,8 +93,9 @@ def split(w, h):
     return split(w, h // 2) + [(x, y + h // 2, a, b) for x, y, a, b in split(w, h - h // 2)]
 
 
-def convert_list(cells, bank, sprs):
-    """A Simpsons sprite list as TMNT sprite list entries (8 bytes each)"""
+def convert_list(cells, bank, sprs, rows=None):
+    """A Simpsons sprite list as TMNT sprite list entries (8 bytes each); 'rows' gives the extra palette's row for a
+    sprite palette of the other game past its first nine"""
     out = []
     for s in sprs:
         size = s['attr'] & 15
@@ -110,7 +111,7 @@ def convert_list(cells, bank, sprs):
             code = CELL_BASE + bank.place(sub)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
-            colour = (min(s['col'], 8) & 15) | ((code >> 13) & 7) << 4
+            colour = ((rows or {}).get(s['col'], min(s['col'], 8)) & 15) | ((code >> 13) & 7) << 4
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0), sx, -sy))
     return out
@@ -287,7 +288,7 @@ def typed_text(lines, column):
 
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
-               charge=None, waits=None, far_waits=None, throw=0x2B, extras=()):
+               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -338,7 +339,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         for i, f in enumerate(shown):
             key = (bank_f, f['sl'], f['n'])
             if key not in lists:
-                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
             if strike is not None and i >= strike:
@@ -792,6 +793,10 @@ def main():
         for r, g, b in rows[0]:
             shade = (0.30 * r + 0.59 * g + 0.11 * b) / 255.0
             palette += struct.pack('>H', int(tint[0] * shade) >> 3 | (int(tint[1] * shade) >> 3) << 5 | (int(tint[2] * shade) >> 3) << 10)
+    # then the other game's sprite palettes that only a stage of its has (STAGE_ROWS: the extra palette's row, and
+    # where the row is in the program's palette data, 16 colours of 16 bits as the turtle game's)
+    for row, (bank_p, address) in sorted(STAGE_ROWS.items()):
+        palette += bytes(row * 32 - len(palette)) + sp[Sp.place(bank_p, address):Sp.place(bank_p, address) + 32]
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
     os.makedirs(out, exist_ok=True)
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),
