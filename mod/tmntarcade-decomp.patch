@@ -995,10 +995,10 @@ index 886f6e7..2e7132e 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..43e7080
+index 0000000..d392fff
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,1930 @@
+@@ -0,0 +1,1952 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -1149,14 +1149,17 @@ index 0000000..43e7080
 +	return player < 4u && (players_in_play & (1u << player)) != 0u && OBJECT(OBJECT_ADDRESS(player))->flags != 0u;
 +}
 +
++/* Where another object is from this one, across and in depth: by their places on the screen, which the engine
++   works out for every object. Their places in the area are no measure of it: a player's are kept in another way
++   than an enemy's, the screen's scroll apart. */
 +static int across(uint32_t object, uint32_t other)
 +{
-+	return (int)((int32_t)OBJECT(other)->x >> 8) - (int)((int32_t)OBJECT(object)->x >> 8);
++	return (int)(int16_t)OBJECT(other)->screen_x - (int)(int16_t)OBJECT(object)->screen_x;
 +}
 +
 +static int in_depth(uint32_t object, uint32_t other)
 +{
-+	return (int)((int32_t)OBJECT(other)->y >> 8) - (int)((int32_t)OBJECT(object)->y >> 8);
++	return (int)(int16_t)OBJECT(other)->screen_y - (int)(int16_t)OBJECT(object)->screen_y;
 +}
 +
 +static unsigned nearest_player(uint32_t object)
@@ -1251,8 +1254,10 @@ index 0000000..43e7080
 +	stand_still(object);
 +	OBJECT(object)->routine = ATTACK;
 +	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu starts attack %02x\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
-+			(unsigned long long)tmnt_board.frame, action);
++		fprintf(stderr, "goon %u frame %llu starts attack %02x (its target %d across, %d in depth, at height %u)\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, action,
++			g->target < 4u ? across(object, OBJECT_ADDRESS(g->target)) : 0, g->target < 4u ? in_depth(object, OBJECT_ADDRESS(g->target)) : 0,
++			g->target < 4u ? OBJECT(OBJECT_ADDRESS(g->target))->height_whole : 0u);
 +}
 +
 +/* one of four by their chances, as the other game takes one: from the last, the roll less each chance passed */
@@ -1705,15 +1710,15 @@ index 0000000..43e7080
 +	g->holding = (uint8_t)(player + 1u);
 +	g->squeeze = 60u;
 +	/* its place: the player's when it is drawn holding it; else just behind */
-+	OBJECT(object)->y = OBJECT(turtle)->y;
++	OBJECT(object)->y += (uint32_t)(in_depth(object, turtle) * 256);
 +	if (held_character(player) >= 0)
 +	{
-+		OBJECT(object)->x = OBJECT(turtle)->x;
++		OBJECT(object)->x += (uint32_t)(across(object, turtle) * 256);
 +		replay(object, g, g->type >= 5u ? A_FAT_HOLD + (unsigned)held_character(player) : A_HOLD + 2u * (unsigned)held_character(player));
 +	}
 +	else
 +	{
-+		OBJECT(object)->x = OBJECT(turtle)->x + (uint32_t)(((OBJECT(object)->flags & 0x40u) ? 12 : -12) * 256);
++		OBJECT(object)->x += (uint32_t)((across(object, turtle) + ((OBJECT(object)->flags & 0x40u) ? 12 : -12)) * 256);
 +		replay(object, g, A_WAIT);
 +	}
 +	if (getenv("TMNT_GOONS_LOG"))
@@ -1742,7 +1747,7 @@ index 0000000..43e7080
 +		let_go(g);
 +		OBJECT(object)->state = 0u;
 +		/* (out of the player's place, where it was drawn holding it: no range of its attacks is that near) */
-+		if (OBJECT(object)->x == OBJECT(turtle)->x)
++		if (abs(across(object, turtle)) < 2)
 +			OBJECT(object)->x += (uint32_t)(((OBJECT(object)->flags & 0x40u) ? 12 : -12) * 256);
 +		if (thrown_off)         /* the player broke free: a blow's worth of its life, and it is hurt (the fat goon,
 +		                           which loses half as much again there, two blows' worth, and is knocked down) */
@@ -2899,6 +2904,23 @@ index 0000000..43e7080
 +		fprintf(stderr, "goon %u frame %llu its blow landed: player %u bars %u health %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, g->target, OBJECT(OBJECT_ADDRESS(g->target & 3u))->health_bars,
 +			OBJECT(OBJECT_ADDRESS(g->target & 3u))->health);
++	if (getenv("TMNT_GOONS_LOG") && getenv("TMNT_GOONS_LOG")[0] == '3' && OBJECT(object)->routine == ATTACK)
++		fprintf(stderr, "goon %u frame %llu attacking: flags %02x frame %06x time %u box depth %d step %u timer %u; target flags %02x routine %u\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, OBJECT(object)->flags,
++			(unsigned)OBJECT(object)->frame, OBJECT(object)->frame_time, (int)(int8_t)DATA8(OBJECT(object)->frame + 8u), g->step, g->timer,
++			OBJECT(OBJECT_ADDRESS(g->target & 3u))->flags, OBJECT(OBJECT_ADDRESS(g->target & 3u))->routine);
++	if (getenv("TMNT_GOONS_LOG") && getenv("TMNT_GOONS_LOG")[0] == '3' && OBJECT(object)->routine == ATTACK
++		&& (DATA8(OBJECT(object)->frame + 8u) & 0x80u) == 0u)
++	{
++		const uint32_t turtle = OBJECT_ADDRESS(g->target & 3u), frame = OBJECT(object)->frame;
++		const uint32_t box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(turtle)->frame)->body_box;
++
++		fprintf(stderr, "   its box: depth %d x %d y %d width %d height %d; it at %d,%d height %u; target at %d,%d height %u depth %u, body half %d height %d\n",
++			ATTACK_FRAME(frame)->attack_depth, ATTACK_FRAME(frame)->attack_x, ATTACK_FRAME(frame)->attack_y, ATTACK_FRAME(frame)->attack_width,
++			ATTACK_FRAME(frame)->attack_height, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, OBJECT(object)->height_whole,
++			(int16_t)OBJECT(turtle)->screen_x, (int16_t)OBJECT(turtle)->screen_y, OBJECT(turtle)->height_whole, OBJECT(turtle)->depth,
++			BODY_BOX(box)->half_width, BODY_BOX(box)->height);
++	}
 +	switch (OBJECT(object)->routine)
 +	{
 +	case ENTER:
@@ -2931,10 +2953,10 @@ index 0000000..43e7080
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..fa4c6e5
+index 0000000..20c38dc
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,533 @@
+@@ -0,0 +1,544 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -3054,8 +3076,18 @@ index 0000000..fa4c6e5
 +	OBJECT(object)->colour = 0xFFu;
 +	OBJECT(object)->depth = 4u;
 +	OBJECT(object)->shadow = common_shadow_ADDRESS;
-+	OBJECT(object)->x = OBJECT(at)->x;
-+	OBJECT(object)->y = OBJECT(at)->y;
++	if (at < OBJECT_ADDRESS(4))
++	{
++		/* (from a player: its place on the screen as a place in the area, as the engine works one out from the
++		   other for an object that is no player; a player's own place in the area is kept another way) */
++		OBJECT(object)->x = (uint32_t)(((int32_t)(int16_t)OBJECT(at)->screen_x - 0x1A0) * 256) + (spawn_x & ~0xFFu);
++		OBJECT(object)->y = (uint32_t)(((int32_t)(int16_t)OBJECT(at)->screen_y - 0x100) * 256) + (spawn_y & ~0xFFu);
++	}
++	else
++	{
++		OBJECT(object)->x = OBJECT(at)->x;
++		OBJECT(object)->y = OBJECT(at)->y;
++	}
 +	OBJECT(object)->screen_x = OBJECT(at)->screen_x;        /* (until the engine works them out, the next frame) */
 +	OBJECT(object)->screen_y = OBJECT(at)->screen_y;
 +	OBJECT(object)->floor_height = OBJECT(at)->floor_height;
@@ -3111,7 +3143,7 @@ index 0000000..fa4c6e5
 +	/* (as food jumps out there: up, and across away from what knocked it out; three bounces) */
 +	OBJECT(made)->height_speed = (int16_t)DATA32(mod_pickups_block() + 16u);
 +	OBJECT(made)->x_speed = (int16_t)DATA32(mod_pickups_block() + 12u);
-+	if (hitter >= OBJECT_ADDRESS(0) && hitter < OBJECT_ADDRESS(4) && (int32_t)OBJECT(hitter)->x > (int32_t)OBJECT(object)->x)
++	if (hitter >= OBJECT_ADDRESS(0) && hitter < OBJECT_ADDRESS(4) && (int16_t)OBJECT(hitter)->screen_x > (int16_t)OBJECT(object)->screen_x)
 +		OBJECT(made)->x_speed = (int16_t)-OBJECT(made)->x_speed;
 +	pickup_of(made)->bounces = 3u;
 +	if (logging())
@@ -3169,8 +3201,9 @@ index 0000000..fa4c6e5
 +
 +static bool reaches(uint32_t object, uint32_t turtle)
 +{
-+	const int across = (int)((int32_t)OBJECT(turtle)->x >> 8) - (int)((int32_t)OBJECT(object)->x >> 8);
-+	const int in_depth = (int)((int32_t)OBJECT(turtle)->y >> 8) - (int)((int32_t)OBJECT(object)->y >> 8);
++	/* (by their places on the screen: a player's place in the area is kept another way than a thing's) */
++	const int across = (int)(int16_t)OBJECT(turtle)->screen_x - (int)(int16_t)OBJECT(object)->screen_x;
++	const int in_depth = (int)(int16_t)OBJECT(turtle)->screen_y - (int)(int16_t)OBJECT(object)->screen_y;
 +
 +	return abs(across) < 16 && abs(in_depth) < 8 && OBJECT(turtle)->height_whole <= OBJECT(object)->height_whole + 16u;
 +}
