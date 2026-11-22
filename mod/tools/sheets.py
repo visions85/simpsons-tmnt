@@ -132,7 +132,7 @@ def converted(name, slots_wanted, out, cap=8, W=110, H=120):
             canvas = np.array(sheet.crop((col * W, r * H, col * W + W, r * H + H)))
             for n in reversed(range(count)):
                 e = (blob[lst - B.DATA_BASE + 8 * n:lst - B.DATA_BASE + 8 * n + 8] if lst >= B.DATA_BASE else p[lst + 8 * n:lst + 8 * n + 8])
-                size = e[0] >> 5; code = ((e[0] & 31) << 8) | e[1] | ((e[2] & 0x10) << 9) | ((e[2] & 0x20) << 9)
+                size = e[0] >> 5; code = ((e[0] & 31) << 8) | e[1] | ((e[2] & 0x70) << 9)
                 w, h = T.SIZES[size]; x, y = struct.unpack_from('>hh', e, 4)
                 for bit, need in ((1, w >= 2), (2, h >= 2), (4, w >= 4), (8, h >= 4), (16, w >= 8), (32, h >= 8)):
                     if need: code &= ~bit

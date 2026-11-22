@@ -40,14 +40,19 @@ pictures behind the best ten players, and their heads on the title screen.
 ### The goons (a trial)
 
 `TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
-every second plain (purple) one that comes in brings a goon in beside it, in turn the plain goon and the goons
-with a hat, with an umbrella and with a shovel.
+every second plain (purple) one that comes in brings a goon in beside it, in turn the plain goon, the goons
+with a hat, with an umbrella, with a shovel and with bombs, and the four fat goons.
 
 - The one with a **hat** comes at a player from its side, circles it, and from afar throws its hat, which flies
   out and back and strikes whom it meets.
 - The one with an **umbrella** swings it, thrusts it, pushes with it open, and charges with it out; it paces to
   and fro before a player.
 - The one with a **shovel** strikes close, at arm's length and from afar, each after a wait.
+- The one with **bombs** throws one, which bursts where it lands and strikes the players about it, and slides
+  into a player's legs.
+- The **fat** goon has half as much life again. It walks up and swings, strikes after a wind-up, jumps to come
+  down on a player, and backs into one belly out. Three more look the same and fight their own way: one
+  grabs a player and holds it (breaking free knocks it down), one only strikes, one grabs and jumps.
 
 A goon is run by that game's own
 behaviour record for it (which move and which attack it picks, at which distance and how often), read from your
@@ -62,7 +67,8 @@ a little instead: how often it jumps is by the other game's rank, of which only 
 terms are counted here (so rarely with one player, mostly with four). It does not walk round ground it cannot
 cross or climb steps yet. For tests: `TMNT_GOONS_LOG=1` writes what the goons do to the terminal,
 `TMNT_GOONS_ACTION=4` makes every attack the one named (in hex), `TMNT_GOONS_LIFE=12` gives them that much life,
-`TMNT_GOONS_TYPE=2` makes every one the type named (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel).
+`TMNT_GOONS_TYPE=2` makes every one the type named (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel, 4 bombs,
+5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump).
 
 ### Things to pick up
 

@@ -227,5 +227,28 @@ MORE_GOONS = (
          strikes={0x20: (32, 16, 16, 24), 0x11: (40, 8, 16, 24), 0x12: (44, 16, 16, 24)}, charge=(0x10, (8, 8, 16, 24))),
     dict(kind=0x83, behaviour=0x29DE7, setup=0x29E81,
          strikes={0x12: (28, 8, 16, 40), 0x20: (32, 8, 16, 24), 0x11: (72, 16, 16, 24)}, waits=0x29EE5, far_waits=0x29EF4),
+    # B6: the goon that throws bombs (animation 11; the bomb is the goon's set's animation 34, and bursts as the
+    # set 9C's animation 0A, with a blow all round it), and slides into a player's legs (39, then 3A as it stops).
+    # Its table of 59 animations shares the one with a hat's
+    dict(kind=0xB6, behaviour=0x29CDF, setup=0x29E4B, table_size=59, throw=0x11,
+         strikes={**GOON_STRIKES, 0x39: (32, 8, 0, 16)},
+         extras=((0x80, 0x34, None), (0x9C, 0x0A, (0, 16, -8, 32)))),
+    # 81: the fat goon, with half as much life again. It walks up and swings (24), strikes after a wind-up (2B, and
+    # further out 23), backs into a player belly out (32), and jumps to come down on one (28: its box is out only
+    # as it comes down, so the last frame of that animation is there again with it, as the set's last)
+    dict(kind=0x81, behaviour=0x2B5E8, setup=0x2B64C, waits=0x2B974,
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
+         charge=(0x28, (8, 16, 0, 16), -1)),
+    # ... and the fat goon's three others, the same to look at with a behaviour of their own: one that grabs, one
+    # that strikes, one that grabs and jumps
+    dict(kind=0x81, behaviour=0x2B65A, setup=0x2B64C, waits=0x2B974,
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
+         charge=(0x28, (8, 16, 0, 16), -1)),
+    dict(kind=0x81, behaviour=0x2B6B2, setup=0x2B64C, waits=0x2B974,
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
+         charge=(0x28, (8, 16, 0, 16), -1)),
+    dict(kind=0x81, behaviour=0x2B70A, setup=0x2B64C, waits=0x2B974,
+         strikes={0x24: (8, 8, 16, 24), 0x2B: (24, 8, 16, 40), 0x23: (24, 8, 16, 32), 0x32: (0, 32, 16, 40)},
+         charge=(0x28, (8, 16, 0, 16), -1)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}

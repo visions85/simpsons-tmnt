@@ -29,7 +29,7 @@ from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, MORE_GOONS, GOON_FLYING
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
-BANK_CELLS = 0x4000
+BANK_CELLS = 0x8000         # (the sprite's colour byte has two bits free for the code: twice the sprite ROM's cells)
 XO = (0, 1, 4, 5, 16, 17, 20, 21)
 YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}
@@ -110,7 +110,7 @@ def convert_list(cells, bank, sprs):
             code = CELL_BASE + bank.place(sub)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
-            colour = (min(s['col'], 8) & 15) | ((code >> 13) & 1) << 4 | ((code >> 14) & 1) << 5
+            colour = (min(s['col'], 8) & 15) | ((code >> 13) & 7) << 4
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0), sx, -sy))
     return out
@@ -212,11 +212,11 @@ def convert_sunk(cells, bank, sprs, part):
                     continue
                 used = palettes[top:top + 16, left:left + 16][part != 0]
                 code = CELL_BASE + bank.place(cell)
-                colour = min(int(np.bincount(used).argmax()), 8) | ((code >> 13) & 1) << 4 | ((code >> 14) & 1) << 5
+                colour = min(int(np.bincount(used).argmax()), 8) | ((code >> 13) & 7) << 4
                 out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, colour, 0, left - ox, rows - top))
     if not out:
         code = CELL_BASE + bank.place(np.zeros((16, 16), dtype=np.uint8))
-        out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, ((code >> 13) & 1) << 4 | ((code >> 14) & 1) << 5, 0, 0, 0))
+        out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, ((code >> 13) & 7) << 4, 0, 0, 0))
     return out
 
 
@@ -287,7 +287,7 @@ def typed_text(lines, column):
 
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
-               charge=None, waits=None, far_waits=None):
+               charge=None, waits=None, far_waits=None, throw=0x2B, extras=()):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -301,10 +301,19 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         animations = [Sp.r16(sp, Sp.place(bank_s, table) + 2 * i) for i in range(table_size)]
     boxes = [strikes.get(number) or GOON_FLYING.get(number) for number in range(len(animations))]
     always = [number in GOON_FLYING for number in range(len(animations))]
-    if charge:              # (one more: an animation of the set with a strike's box on every frame, its charge)
-        animations = animations + [animations[charge[0]]]
+    sets = [(bank_s, address, 0) for address in animations]
+    if charge:              # (one more: an animation of the set with a strike's box on every frame, its charge;
+        #                      from a frame of it on, when a third number says which)
+        sets.append((bank_s, animations[charge[0]], charge[2] if len(charge) > 2 else 0))
         boxes.append(charge[1])
         always.append(True)
+    for other, number, box in extras:       # (and animations of other sets, a box on every frame of one or none)
+        bank_o, table_o = Sp.anim_set(sp, other)
+        sets.append((bank_o, Sp.anim_table(sp, bank_o, table_o)[number], 0))
+        boxes.append(box)
+        always.append(box is not None)
+    set_animations = animations
+    animations = [address for _, address, _ in sets]
     # ... and, for the four turtles, the animation each shows held by a Foot soldier, a copy of it without the
     # soldier, which a turtle the goon holds shows, and one of the same times and body boxes with nothing to see,
     # for a character the goon is drawn holding (three addresses a turtle)
@@ -314,9 +323,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     body = bytearray()
     addresses = []
     lists = {}
-    for number, address in enumerate(animations):
-        frames = Sp.frames(sp, bank_s, address)
-        shown = [f for f in frames if not f['end']]
+    for number, (bank_f, address, first) in enumerate(sets):
+        frames = Sp.frames(sp, bank_f, address)
+        shown = [f for f in frames if not f['end']][first:]
         end = frames[-1]['raw'] if frames and frames[-1]['end'] else None
         marked = [i for i, f in enumerate(shown) if f['flip']]
         strike = marked[0] if marked and boxes[number] else None
@@ -327,9 +336,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         addresses.append(base + head + len(body))
         places = []
         for i, f in enumerate(shown):
-            key = (f['sl'], f['n'])
+            key = (bank_f, f['sl'], f['n'])
             if key not in lists:
-                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
             if strike is not None and i >= strike:
@@ -345,7 +354,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         else:
             body += b'\0\0'
         for i, f in enumerate(shown):
-            lists.setdefault(('at', number, i), (places[i], (f['sl'], f['n'])))
+            lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'])))
     if len(body) & 1:
         body += b'\0'
     # the sprite lists after the animations, and each frame pointed at its own
@@ -404,8 +413,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     # (the byte after its points: how far into its throw of its hat, animation 2B, the hat leaves: the time before
     # the frame the program's event is on)
     leaves = 0
-    if len(animations) > 0x2B:
-        thrown = [f for f in Sp.frames(sp, bank_s, animations[0x2B]) if not f['end']]
+    if len(set_animations) > throw:
+        thrown = [f for f in Sp.frames(sp, bank_s, set_animations[throw]) if not f['end']]
         marked = [i for i, f in enumerate(thrown) if f['flip']]
         leaves = min(255, sum(max(1, f['time']) for f in thrown[:marked[0] if marked else len(thrown) // 2]))
     out += bytes([sp[setup + 4], sp[setup + 5], leaves]) + held
