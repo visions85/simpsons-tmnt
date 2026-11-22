@@ -293,7 +293,7 @@ def typed_text(lines, column):
 
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
-               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None):
+               charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -305,8 +305,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     animations = Sp.anim_table(sp, bank_s, table)
     if table_size:          # (a table that shares animations with another's, which the walk of it stops at)
         animations = [Sp.r16(sp, Sp.place(bank_s, table) + 2 * i) for i in range(table_size)]
-    boxes = [strikes.get(number) or GOON_FLYING.get(number) for number in range(len(animations))]
-    always = [number in GOON_FLYING for number in range(len(animations))]
+    flying = GOON_FLYING if flying is None else flying      # (the animations that strike all the time they show)
+    boxes = [strikes.get(number) or flying.get(number) for number in range(len(animations))]
+    always = [number in flying for number in range(len(animations))]
     sets = [(bank_s, address, 0) for address in animations]
     if charge:              # (one more: an animation of the set with a strike's box on every frame, its charge;
         #                      from a frame of it on, when a third number says which)

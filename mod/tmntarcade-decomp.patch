@@ -12,7 +12,7 @@ index 29895b3..0a2b96e 100644
  target_include_directories(tmnt_runtime PUBLIC runtime/include PRIVATE runtime/src)
  
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..b10f39e 100644
+index a0895c2..6985e6c 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -41,6 +41,66 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
@@ -55,7 +55,7 @@ index a0895c2..b10f39e 100644
 +uint32_t mod_profile_forced(uint32_t number);
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
-+                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit) */
++                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas) */
 +int mod_goons_wanted(void);
 +void mod_set_held_by_goon(uint32_t player, int held);
 +/* the things to pick up: their block of data.bin (mod/tools/build_simpsons.py, pickups_block), where in it the
@@ -193,7 +193,7 @@ index 996f6f0..9200d6d 100644
  uint8_t game_speech[GAME_SPEECH_SIZE];
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..7559049
+index 0000000..62a4342
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
 @@ -0,0 +1,363 @@
@@ -525,13 +525,13 @@ index 0000000..7559049
 +}
 +
 +/* The block of a goon of another type (1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with bombs, 5 the fat one, 6 to 8 the fat ones that grab, strike, grab and jump, 9 the zombie, 10 the lumberjack, 11 the gorilla, 12 the
-+   one-eared rabbit), after the
++   one-eared rabbit, 13 to 15 the ninjas), after the
 +   pickups' block's address; 0 when the data has none */
 +uint32_t mod_goon_block_of(unsigned type)
 +{
 +	if (type == 0u)
 +		return mod_goon_block();
-+	return mod_characters_available() && type <= 12u ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
++	return mod_characters_available() && type <= 15u ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
 +}
 +
 +/* Whether plain Foot soldiers come as goons: asked for in the environment (TMNT_GOONS=1), for now */
@@ -995,10 +995,10 @@ index 886f6e7..2e7132e 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..d392fff
+index 0000000..5f6261a
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,1952 @@
+@@ -0,0 +1,2191 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -1050,6 +1050,10 @@ index 0000000..d392fff
 +	A_FAT_HOLD = 0x34,      /* ... holding a player: one a character, Marge's, Homer's, Bart's, Lisa's */
 +	A_ZOMBIE_SWIPE = 0x10, A_ZOMBIE_CROUCH = 0x11, A_ZOMBIE_RISE = 0x12,    /* the zombie: its swipe, its crouch to leap, out of the ground */
 +	A_BLOW = 0x10, A_LEAPING = 0x11,        /* the lumberjack's, the gorilla's and the rabbit's one blow; the gorilla's leap */
++	/* the ninjas: the slash, the throw, going in smoke and coming out of it, the somersault, the strike hopping
++	   back, the crouch to jump, the dive and its landing, the star, the run, the low strike, the crouch before it */
++	N_SLASH = 0x11, N_THROW = 0x12, N_VANISH = 0x15, N_APPEAR = 0x16, N_SOMERSAULT = 0x18, N_HOP_STRIKE = 0x19,
++	N_JUMP_CROUCH = 0x1A, N_DIVE = 0x1C, N_LAND = 0x1D, N_STAR = 0x1F, N_RUN = 0x22, N_LOW_STRIKE = 0x24, N_CROUCH = 0x27,
 +	A_HOLD = 0x40           /* holding a player: two a character (holding, squeezing), Marge's, Homer's, Bart's, Lisa's */
 +};
 +
@@ -1076,7 +1080,7 @@ index 0000000..d392fff
 +	uint8_t type;           /* 0 the goon, 1 the one with a hat, 2 with an umbrella, 3 with a shovel */
 +	uint8_t paces;          /* ways it has left to pace */
 +	uint8_t swings;         /* the lumberjack's swings so far */
-+	uint8_t hat;            /* it is no goon but a thing one threw: 1 a hat, 2 a bomb */
++	uint8_t hat;            /* it is no goon but a thing one threw: 1 a hat, 2 a bomb, 3 a ninja's star */
 +	uint8_t way_round;      /* the way it circles its target */
 +	int8_t depth_to_target; /* where its target is in depth, for its walk's animation */
 +	uint32_t its_hat;       /* the hat it threw */
@@ -1084,7 +1088,8 @@ index 0000000..d392fff
 +
 +static goon g_goons[64];
 +/* the type of the goon being run: 0 the goon, 1 the one with a hat, 2 with an umbrella, 3 with a shovel, 4 with
-+   bombs, 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie, 10 the lumberjack, 11 the gorilla, 12 the one-eared rabbit (its block: mod_goon_block_of) */
++   bombs, 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie, 10 the lumberjack, 11 the gorilla, 12 the one-eared rabbit, 13 to 15 the ninjas: the one that fights hand to
++   hand, the plain one, the one that throws stars (its block: mod_goon_block_of) */
 +static unsigned g_type;
 +
 +static goon *goon_of(uint32_t object)
@@ -1213,7 +1218,7 @@ index 0000000..d392fff
 +	face(object, dx);
 +	/* (the goon has one walk, and the zombie; the one with a hat walks sideways level with its target in depth, else seen from the
 +	   front or from the back by where its target is) */
-+	play(object, g, run ? run : g->type == 0u || g->type >= 9u || abs(g->depth_to_target) < 0x10 ? A_WALK
++	play(object, g, run ? run : g->type == 0u || (g->type >= 9u && g->type <= 12u) || abs(g->depth_to_target) < 0x10 ? A_WALK
 +		: g->depth_to_target > 0 ? A_WALK_BACK : A_WALK_FRONT);
 +}
 +
@@ -1898,6 +1903,65 @@ index 0000000..d392fff
 +	}
 +}
 +
++/* ---- the star ---- */
++
++/* A ninja's throw (its attack 2D): the star is an object of its own that flies the way its thrower faces, 4 a
++   frame, striking the player it meets, until that or the screen's side. */
++static uint32_t throw_star(uint32_t object)
++{
++	uint32_t star = 0, free = 0;
++	goon *t;
++
++	for (unsigned group = 0; group < 4u; group++)
++		if (object >= object_groups[group] && object < object_groups[group] + ((uint32_t)object_group_counts[group] + 1u) * 0x50u)
++		{
++			take_free_object_in_group((uint16_t)group, &star, &free);
++			break;
++		}
++	if (!free)
++		return 0u;
++	memcpy(OBJECT(star), OBJECT(object), 0x50u);
++	t = goon_of(star);
++	memset(t, 0, sizeof(*t));
++	t->hat = 3u;
++	t->type = (uint8_t)g_type;
++	t->target = 4u;
++	t->animation = 0xFFu;
++	t->timer = 96u;
++	t->seen = tmnt_board.frame + 1u;
++	/* (40 in front of its thrower, 24 up) */
++	OBJECT(star)->x += (uint32_t)(((OBJECT(object)->flags & 0x40u) ? -40 : 40) * 256);
++	OBJECT(star)->height = (uint16_t)(OBJECT(object)->height + 0x1800u);
++	OBJECT(star)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x400 : 0x400;
++	OBJECT(star)->y_speed = 0;
++	OBJECT(star)->height_speed = 0;
++	OBJECT(star)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x84u);
++	OBJECT(star)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++	OBJECT(star)->health = 0u;
++	OBJECT(star)->health_bars = 0u;
++	OBJECT(star)->routine = HAT_OUT;
++	OBJECT(star)->state = 0u;
++	set_animation(0u, star, animation_address(N_STAR));
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu throws a star (object %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, (unsigned)((star - OBJECT_ADDRESS(0)) / 0x50u));
++	return star;
++}
++
++static void run_star(uint32_t star, goon *t)
++{
++	move_object(star);
++	if (getenv("TMNT_GOONS_LOG") && (OBJECT(star)->flags & 8u) != 0u)
++		fprintf(stderr, "star %u frame %llu strikes a player\n", (unsigned)((star - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame);
++	if ((OBJECT(star)->flags & 8u) != 0u || --t->timer == 0u || (int16_t)OBJECT(star)->screen_x < 0x58
++		|| (int16_t)OBJECT(star)->screen_x >= 0x1A8)
++	{
++		t->hat = 0u;
++		remove_object(star);
++	}
++}
++
 +/* ---- the bomb ---- */
 +
 +/* The goon with bombs throws one (its attack 1B): an object of its own that goes up and forward the way its thrower
@@ -2147,6 +2211,179 @@ index 0000000..d392fff
 +		}
 +		else if (OBJECT(object)->frame_time == 0u)
 +			attack_over(object, g);
++		break;
++	case 0x2B:      /* the ninja's slash */
++	case 0x30:      /* ... its strike, hopping back from where its animation says, 2 a frame */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			strike(object, g, g->action == 0x2Bu ? N_SLASH : N_HOP_STRIKE);
++			g->timer = (uint8_t)time_of(g->animation);
++			g->lying = (uint16_t)(g->action == 0x30u ? 1u + strikes_at(N_HOP_STRIKE) : 0u);
++			g->step = 1u;
++			break;
++		}
++		if (g->lying != 0u && --g->lying == 0u)
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? 0x200 : -0x200;
++		move_object_blocked(object);
++		if (--g->timer == 0u)
++			attack_over(object, g);
++		break;
++	case 0x37:      /* ... its low strike, after a crouch as long as the players give */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			replay(object, g, N_CROUCH);
++			g->timer = (uint8_t)DATA8(behaviour() + 188u + players());
++			g->step = 1u;
++		}
++		else if (g->step == 1u)
++		{
++			if (g->timer == 0u || --g->timer == 0u)
++			{
++				face(object, dx);
++				strike(object, g, N_LOW_STRIKE);
++				g->timer = (uint8_t)time_of(N_LOW_STRIKE);
++				g->step = 2u;
++			}
++		}
++		else if (--g->timer == 0u)
++			attack_over(object, g);
++		break;
++	case 0x2D:      /* ... its throw of a star, which leaves where its animation says */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			replay(object, g, N_THROW);
++			g->timer = (uint8_t)time_of(N_THROW);
++			g->lying = 0u;
++			for (uint32_t frame = animation_address(N_THROW), n = 0; n < 7u; n++, frame += 10u)      /* (its eighth frame is the marked one) */
++				g->lying = (uint16_t)(g->lying + DATA8(frame));
++			g->step = 1u;
++			break;
++		}
++		if (g->lying != 0u && --g->lying == 0u)
++			throw_star(object);
++		if (--g->timer == 0u)
++			attack_over(object, g);
++		break;
++	case 0x2E:      /* ... its jump: crouches, jumps toward its target (1 a frame across, up at 6, a gravity of 20), turns
++	                   over twice, dives with its box out, and lands */
++		switch (g->step)
++		{
++		case 0:
++			face(object, dx);
++			stand_still(object);
++			replay(object, g, N_JUMP_CROUCH);
++			g->timer = (uint8_t)time_of(N_JUMP_CROUCH);
++			g->step = 1u;
++			break;
++		case 1:
++			if (--g->timer != 0u)
++				break;
++			replay(object, g, N_SOMERSAULT);
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x100 : 0x100;
++			OBJECT(object)->height_speed = 0x600;
++			g->timer = (uint8_t)(2u * time_of(N_SOMERSAULT));
++			g->step = 2u;
++			break;
++		case 2:
++			if (g->timer != 0u && --g->timer == 0u)
++				strike(object, g, N_DIVE);
++			if (g->timer == 0u && OBJECT(object)->height_speed < 0
++				&& (int16_t)OBJECT(object)->height - (int16_t)((uint16_t)OBJECT(object)->floor_height << 8) < 0x400)
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				replay(object, g, N_LAND);
++				g->step = 3u;
++			}
++			if (fall(object, 0x20))
++			{
++				OBJECT(object)->flags &= (uint8_t)~0xCu;
++				play(object, g, N_LAND);
++				attack_over(object, g);
++			}
++			break;
++		default:
++			if (fall(object, 0x10))
++				attack_over(object, g);
++			break;
++		}
++		break;
++	case 0x2F:      /* ... its rush: from 128 or more it runs at its target, 2 a frame, for up to three times round its run;
++	                   nearer it leaps (up at 5, a gravity of 20), and lands into a slash */
++		if (g->step == 0u)
++		{
++			face(object, dx);
++			stand_still(object);
++			OBJECT(object)->x_speed = (OBJECT(object)->flags & 0x40u) ? -0x200 : 0x200;
++			replay(object, g, N_RUN);
++			g->lying = (uint16_t)(3u * time_of(N_RUN));
++			g->step = 1u;
++		}
++		if (g->step == 1u)
++		{
++			if (abs(dx) < 0x80)
++			{
++				replay(object, g, N_SOMERSAULT);
++				OBJECT(object)->height_speed = 0x500;
++				g->step = 2u;
++			}
++			else
++			{
++				move_object_blocked(object);
++				if (--g->lying == 0u)
++					attack_over(object, g);
++			}
++		}
++		else if (fall(object, 0x20))
++		{
++			stand_still(object);
++			g->action = 0x2Bu;
++			g->step = 0u;
++		}
++		break;
++	case 0x32:      /* ... its vanishing: goes in smoke (it cannot be hit from where its animation says), moves unseen
++	                   toward its target, 2 a frame for 64 frames, and comes out of smoke */
++		switch (g->step)
++		{
++		case 0:
++			stand_still(object);
++			replay(object, g, N_VANISH);
++			g->timer = (uint8_t)time_of(N_VANISH);
++			g->lying = 21u;         /* (its ninth frame, the marked one) */
++			g->step = 1u;
++			break;
++		case 1:
++			if (g->lying != 0u && --g->lying == 0u)
++				OBJECT(object)->flags &= (uint8_t)~2u;
++			if (--g->timer != 0u)
++				break;
++			OBJECT(object)->flags &= (uint8_t)~0x82u;
++			OBJECT(object)->x_speed = dx < 0 ? -0x200 : 0x200;
++			g->timer = 0x40u;
++			g->step = 2u;
++			break;
++		case 2:
++			OBJECT(object)->flags &= (uint8_t)~0x80u;
++			move_object_blocked(object);
++			if (--g->timer != 0u)
++				break;
++			stand_still(object);
++			OBJECT(object)->flags |= 0x80u;
++			face(object, dx);
++			replay(object, g, N_APPEAR);
++			g->timer = (uint8_t)time_of(N_APPEAR);
++			g->step = 3u;
++			break;
++		default:
++			if (--g->timer == 0u)
++			{
++				OBJECT(object)->flags |= 2u;
++				attack_over(object, g);
++			}
++			break;
++		}
 +		break;
 +	case 0x22:      /* the lumberjack's swing; after every other one it stands, as many times round as the players give */
 +	case 0x26:      /* the gorilla's punch */
@@ -2769,7 +3006,7 @@ index 0000000..d392fff
 +
 +	let_go(g);
 +	memset(g, 0, sizeof(*g));
-+	g->type = (uint8_t)(OBJECT(object)->parameter <= 12u && mod_goon_block_of(OBJECT(object)->parameter) != 0u ? OBJECT(object)->parameter : 0u);
++	g->type = (uint8_t)(OBJECT(object)->parameter <= 15u && mod_goon_block_of(OBJECT(object)->parameter) != 0u ? OBJECT(object)->parameter : 0u);
 +	g_type = g->type;
 +	life = DATA8(behaviour() + 93u);        /* (its own type's) */
 +	g->target = 4u;
@@ -2836,8 +3073,8 @@ index 0000000..d392fff
 +	OBJECT(beside)->kind = GOON_KIND;
 +	OBJECT(beside)->routine = ENTER;
 +	/* (a goon, then one with a hat, an umbrella, a shovel, bombs, the four fat ones, a zombie, a lumberjack, a
-+	   gorilla and a one-eared rabbit, in turn) */
-+	OBJECT(beside)->parameter = (uint8_t)(goons++ % 13u);
++	   gorilla, a one-eared rabbit and the three ninjas, in turn) */
++	OBJECT(beside)->parameter = (uint8_t)(goons++ % 16u);
 +	if (getenv("TMNT_GOONS_TYPE"))          /* (for tests: every one of them of the type named, 0 to 3) */
 +		OBJECT(beside)->parameter = (uint8_t)atoi(getenv("TMNT_GOONS_TYPE"));
 +	goon_of(beside)->hat = 0u;
@@ -2867,8 +3104,10 @@ index 0000000..d392fff
 +		g->seen = tmnt_board.frame + 1u;
 +		if (g->hat == 1u)
 +			run_hat(object, g);
-+		else
++		else if (g->hat == 2u)
 +			run_bomb(object, g);
++		else
++			run_star(object, g);
 +		return 1u;
 +	}
 +	if (OBJECT(object)->routine != ENTER)

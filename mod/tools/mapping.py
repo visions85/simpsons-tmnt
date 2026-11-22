@@ -266,6 +266,17 @@ MORE_GOONS = (
          page=2, numbers=0x31C5D),
     # 98: the one-eared rabbit strikes, and steps back
     dict(kind=0x98, behaviour=0x2FCE6, setup=0x2FE27, strikes={0x10: (48, 16, 8, 24)}, page=3),
+    # A1: the ninjas, three with a behaviour each: one that fights hand to hand, the plain one, and one that throws
+    # stars. Their blows: a strike hopping back (19), a slash (11), a low strike after a crouch (24), the dive
+    # of a jump (1C); the star is the set's animation 1F. The first and the last are drawn in the sprite palette
+    # 6 whatever their sprite lists say (their setup sets their sprites' attributes so); the plain one in its
+    # scene's. Their 'numbers': how long they crouch before the low strike, by the players
+    dict(kind=0xA1, behaviour=0x33900, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+         strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
+    dict(kind=0xA1, behaviour=0x33958, setup=0x33A32, page=4, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+         strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
+    dict(kind=0xA1, behaviour=0x339B0, setup=0x33A32, rows={10: 6}, numbers=0x33AB5, flying={0x1F: (0, 8, -8, 24)},
+         strikes={0x19: (16, 8, 8, 24), 0x11: (16, 8, 8, 24), 0x24: (56, 8, 0, 16), 0x1C: (16, 8, 0, 24)}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -276,4 +287,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   1  set 85, the first half of its third stage: the zombie's (pale, grey-haired, in green)
 #   2  set 88, its fifth stage: the lumberjack's and the gorilla's
 #   3  set 83: the one-eared rabbit's
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83}
+#   4  set 8D, its seventh stage: the ninja's
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D}
