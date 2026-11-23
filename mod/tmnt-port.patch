@@ -4860,10 +4860,10 @@ index e60bb44..0db523f 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 83e666c..75e1973 100644
+index 83e666c..e880595 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,102 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,103 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -4874,6 +4874,7 @@ index 83e666c..75e1973 100644
 +#define MOD_SCREEN_RIGHT    (0x1A0 + mod_wide_right())
 +void mod_springfield_continued(int continued);    /* MOD: objects/mod_goon.c */
 +void mod_music_frame(void);    /* MOD: objects/mod_goon.c */
++void mod_hud_frame(void);    /* MOD: system/mod_select.c */
 +void mod_music_game_over(void);
 +void mod_select_fixed(bool fixed);    /* MOD: system/mod_select.c, for console/console.c */
 +void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y);    /* MOD: system/mod_select.c, for console/menu.c */
@@ -18344,7 +18345,7 @@ index cd0295a..a9104a6 100644
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
 diff --git a/src/system/frame.c b/src/system/frame.c
-index 74134d3..4cf42ce 100644
+index 74134d3..41fda41 100644
 --- a/src/system/frame.c
 +++ b/src/system/frame.c
 @@ -279,6 +279,7 @@ void vblank_interrupt(void)
@@ -18363,15 +18364,18 @@ index 74134d3..4cf42ce 100644
  	return kept_bits;
  }
  
-@@ -488,6 +490,7 @@ void CONSOLE_ORIGINAL(run_attract)(void)
+@@ -488,6 +490,10 @@ void CONSOLE_ORIGINAL(run_attract)(void)
  /* the game's frame by its scene */
  void run_game(void)
  {
 +	mod_music_frame();    /* MOD: the other game's continue, GAME OVER and name entry tunes on its stages */
++	if (scene == 8u)
++		mod_hud_frame();    /* MOD: the ranking's boxes the game's own (the players' boxes kept up otherwise as players
++		                       join: mod_choose_characters, which the ranking does not ask for) */
  	switch (scene)
  	{
  	case 0:
-@@ -599,17 +602,22 @@ void check_starts(void)
+@@ -599,17 +605,22 @@ void check_starts(void)
  	uint32_t inputs = 0, player = 0;
  	uint8_t t1 = 0;
  
@@ -18397,7 +18401,7 @@ index 74134d3..4cf42ce 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -631,22 +639,27 @@ void check_joins(void)
+@@ -631,22 +642,27 @@ void check_joins(void)
  
  	if (game_on == 0u)
  		return;
@@ -18428,7 +18432,7 @@ index 74134d3..4cf42ce 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -820,7 +833,10 @@ void join_players(void)
+@@ -820,7 +836,10 @@ void join_players(void)
  		use_life_player_3();
  	if ((players_joining & 8u) != 0u)
  		use_life_player_4();
@@ -18440,7 +18444,7 @@ index 74134d3..4cf42ce 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_joining = 0u;
-@@ -843,9 +859,12 @@ void respawn_players(void)
+@@ -843,9 +862,12 @@ void respawn_players(void)
  		use_life_player_3();
  	if ((players_knocked_out & 8u) != 0u)
  		use_life_player_4();
@@ -18737,10 +18741,10 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..d81fafb
+index 0000000..2beff34
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,877 @@
+@@ -0,0 +1,880 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -18897,7 +18901,10 @@ index 0000000..d81fafb
 +		const bool playing = (players_in_play & (1u << seat)) != 0u;
 +		unsigned score = PLAYER(player)->score;
 +
-+		if (!hud || mod_player_character[seat] < 4u || (seat >= 4u && !mod_seats_second_row()))
++		/* (none on the ranking after a game, scenes/ranking.c: its boxes are the game's, with the scores and the places
++		   it draws there, for the other game's characters too) */
++		if (!hud || mod_player_character[seat] < 4u || (seat >= 4u && !mod_seats_second_row())
++			|| (game_state == 2u && scene == 8u))
 +		{
 +			mod_hud_set(seat, 0, NULL);
 +			continue;

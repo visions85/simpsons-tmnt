@@ -179,7 +179,9 @@ turtle game knows of that player as that game shows it: the character's portrait
 which goes down or up toward the life a step every 3 frames as there, the lives in big digits; out of play, PRESS START
 when the seat has bought lives, else INSERT COIN; GAME OVER for a while once its lives run out, and, while the
 turtle game's continue counts down (when nobody plays), CONTINUE and the count in big digits, then GAME OVER. The
-words in a panel flash white and pink as there, a round of 40 frames.
+words in a panel flash white and pink as there, a round of 40 frames. On the ranking after a game (the name entry) every player has
+the turtle game's box, with the score and the place over the picture, as the game draws them there; the other game's
+characters' pictures are their portraits.
 
 ### Springfield, a stage of the other game's (a first step)
 
@@ -618,7 +620,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 
 ## Known gaps
 
-- The ranking screen after a game has not been checked with the extra characters.
 - The attract mode's demo shows the characters last chosen.
 - Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
   ice, a defeated player's greyed icon) are stand-ins.
