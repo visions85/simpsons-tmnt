@@ -532,7 +532,7 @@ index 460c9cd..0635766 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..7b1bfd0 100644
+index 99fde07..d247da6 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -83,6 +83,18 @@ static const int wide_crops[WIDE_KINDS] = { 0, 9, 0, 13 };
@@ -916,11 +916,29 @@ index 99fde07..7b1bfd0 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1678,19 @@ static void choice_overlay(void)
+@@ -1551,15 +1678,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
 -	for (int turtle = 0; turtle < 4 && console.page == PAGE_CHOICE; turtle++)
++	if (eight)
++	{
++		/* (MOD: each portrait kept within its frame: the screen's black around the pictures, past their frames'
++		   lines, 2 pixels out; above them up to the heading, under them down to the names, and between them) */
++		const int first = PICTURE_FIRST(target), end = PICTURE_END(target);
++		const int top = EIGHT_TOP - 2, bottom = EIGHT_TOP + EIGHT_HEIGHT + 2, above = CHOICE_HEADING_Y + 10;
++
++		draw_fill(target, first, above, end - first, top - above, 0x000000u);
++		draw_fill(target, first, bottom, end - first, EIGHT_NAME_Y - bottom, 0x000000u);
++		for (int turtle = -1; turtle < characters(); turtle++)
++		{
++			const int from = turtle < 0 ? first : character_x(turtle) + EIGHT_WIDTH + 2;
++			const int to = turtle + 1 < characters() ? character_x(turtle + 1) - 2 : end;
++
++			if (to > from)
++				draw_fill(target, from, top, to - from, bottom - top, 0x000000u);
++		}
++	}
 +	for (int turtle = 0; turtle < characters() && console.page == PAGE_CHOICE; turtle++)
  		if (!on[turtle])
 -			draw_shade(target, PICTURE_LEFT + turtle * PICTURE_STEP, PICTURE_TOP, PICTURE_WIDTH, PICTURE_HEIGHT,
@@ -939,7 +957,7 @@ index 99fde07..7b1bfd0 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,15 +1698,24 @@ static void choice_overlay(void)
+@@ -1567,15 +1716,24 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -968,7 +986,7 @@ index 99fde07..7b1bfd0 100644
  		drawn[turtle]++;
  	}
  	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
-@@ -1635,6 +1775,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +1793,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -1010,7 +1028,7 @@ index 8a55d0f..c2bdc37 100644
  		uint8_t controls = crossing_way();
  
 diff --git a/console/wide.c b/console/wide.c
-index f461e84..597f9de 100644
+index f461e84..16ba7e6 100644
 --- a/console/wide.c
 +++ b/console/wide.c
 @@ -259,6 +259,19 @@ static void wide_sides_target(int *left, int *right)
@@ -1033,7 +1051,7 @@ index f461e84..597f9de 100644
  	if (exit_picture())
  	{
  		*left = picture_place == PICTURE_AT_LEFT ? 0 : picture_place == PICTURE_AT_RIGHT ? 2 * side : side;
-@@ -611,6 +624,31 @@ static bool highway_car_window(int x, int *first, int *last)
+@@ -611,6 +624,35 @@ static bool highway_car_window(int x, int *first, int *last)
  	return true;
  }
  
@@ -1043,6 +1061,7 @@ index f461e84..597f9de 100644
 +   out between them and the window's edges; else (4:3, OPTIONS > MOD > HUD MINIMAL, the sides not out) the compact row
 +   of eight of the board's 320 */
 +#define ROW_BOX             48
++#define SHOWN_FIRST         6       /* (the window's first column of the board's 320: ports/sdl's SHOWN_LEFT) */
 +#define ROW_NARROW_BOX      40
 +
 +static void wide_hud_row(int left, int right)
@@ -1054,6 +1073,9 @@ index f461e84..597f9de 100644
 +	const int box = shown >= 8 * ROW_BOX + 7 ? ROW_BOX : ROW_NARROW_BOX, gap = (shown - 8 * box) / 9;
 +	const int middle = TMNT_VIDEO_WIDTH / 2 + (right - left) / 2;    /* (the picture's, and the window's) */
 +
++	/* (the compact row: within what the window shows, its first 6 columns left out where no side is at the left:
++	   the boxes a column closer, a pixel of each box's right under the next one's left) */
++	mod_set_compact_place(left ? 0 : SHOWN_FIRST, left ? 40 : (TMNT_VIDEO_WIDTH - SHOWN_FIRST - 40) / 7);
 +	if (!kind || console_settings.minimal_hud || left + right != 2 * sides[kind] || shown < 8 * box)
 +	{
 +		mod_set_wide_row(0, 0, 0, 0);
@@ -1065,7 +1087,7 @@ index f461e84..597f9de 100644
  void console_wide_frame(void)
  {
  	static const uint32_t records[2] = { LAYER_A, LAYER_B };
-@@ -632,6 +670,8 @@ void console_wide_frame(void)
+@@ -632,6 +674,8 @@ void console_wide_frame(void)
  	console_wide_sides(&left, &right);
  	rebuild_layers(left, right);
  	tmnt_video_set_wide(left, right);
@@ -1074,7 +1096,7 @@ index f461e84..597f9de 100644
  	/* the boxes in the picture's middle, and in a play the line under them; the continue's whole fixed layer, its
  	   CONTINUE and its count over the play too (an exit's picture: the boxes alone, its texts its own) */
  	tmnt_video_set_fixed_band((right - left) / 2, exit_picture() ? BOXES_ROWS
-@@ -745,19 +785,56 @@ uint32_t draw_sprites(uint32_t object)
+@@ -745,19 +789,56 @@ uint32_t draw_sprites(uint32_t object)
  			do
  			{
  				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
@@ -1133,7 +1155,7 @@ index f461e84..597f9de 100644
  					{
  						uint16_t x;
  
-@@ -771,10 +848,18 @@ uint32_t draw_sprites(uint32_t object)
+@@ -771,10 +852,18 @@ uint32_t draw_sprites(uint32_t object)
  							bottom |= 0x200u;
  						colour = OBJECT(object)->colour;
  						colour = (int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu ? SPRITE(sprite)->colour
@@ -1155,7 +1177,7 @@ index f461e84..597f9de 100644
  					}
  				}
  				t3 = count - 1u;
-@@ -793,8 +878,10 @@ uint32_t draw_sprites(uint32_t object)
+@@ -793,8 +882,10 @@ uint32_t draw_sprites(uint32_t object)
  				shadow_y &= 0x1FFu;
  				if ((SPRITE(sprite)->flips & 0x40u) != 0u)
  					shadow_y |= 0x200u;
@@ -1168,7 +1190,7 @@ index f461e84..597f9de 100644
  			}
  			if (OBJECT(object)->frame_time != 0u)
  			{
-@@ -1488,6 +1575,12 @@ void spawn_enemies(void)
+@@ -1488,6 +1579,12 @@ void spawn_enemies(void)
  	int side_left, side_right;
  
  	boss_rush_spawns();    /* (BOSS RUSH's crossing: the Foot soldiers passed, modes.c) */
@@ -1403,10 +1425,10 @@ index a549029..795ae6b 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..bd28877 100644
+index a0895c2..ef51d0b 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,224 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,226 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1506,6 +1528,8 @@ index a0895c2..bd28877 100644
 +void mod_set_wide_row(int on, int first_x, int step, int narrow);    /* (console/wide.c) */
 +int mod_wide_row(void);
 +void mod_wide_row_place(int *first_x, int *step, int *narrow);
++void mod_set_compact_place(int first_x, int step);
++void mod_compact_place(int *first_x, int *step);
 +const uint32_t *mod_hud_compact_cells(unsigned seat);
 +enum { MOD_HUD_FOOT, MOD_HUD_TAB, MOD_HUD_CONTINUE, MOD_HUD_INSERT_COIN, MOD_HUD_GAME_OVER, MOD_HUD_PRESS_START,
 +	MOD_HUD_MARGE, MOD_HUD_HOMER, MOD_HUD_BART, MOD_HUD_LISA, MOD_HUD_EMPTY_FOOT };
@@ -2331,10 +2355,10 @@ index 0000000..2cd42ae
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
-index 0000000..78a0b22
+index 0000000..191c49a
 --- /dev/null
 +++ b/runtime/src/mod_hud.c
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,166 @@
 +/**
 + *    Name:        mod_hud.c
 + *    Description: MOD: the other game's players' panels, for the players whose characters are that game's
@@ -2472,6 +2496,22 @@ index 0000000..78a0b22
 +int mod_wide_row(void)
 +{
 +	return g_wide_row;
++}
++
++/* The compact row's place, where it is not the WIDE row: its first box's left and the next ones' step (TMNT Arcade's:
++   0 and 40, the board's 320; the console version's 4:3 window leaves out the first 6 columns: console/wide.c) */
++static int g_compact_first = 0, g_compact_step = 40;
++
++void mod_set_compact_place(int first_x, int step)
++{
++	g_compact_first = first_x;
++	g_compact_step = step;
++}
++
++void mod_compact_place(int *first_x, int *step)
++{
++	*first_x = g_compact_first;
++	*step = g_compact_step;
 +}
 +
 +void mod_wide_row_place(int *first_x, int *step, int *narrow)
@@ -3465,7 +3505,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..5d4d9ae 100644
+index 990b23e..e81ba60 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -3928,7 +3968,7 @@ index 990b23e..5d4d9ae 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -619,11 +938,249 @@ static void update_colours(void)
+@@ -619,11 +938,251 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -4112,7 +4152,9 @@ index 990b23e..5d4d9ae 100644
 +
 +	if (wide_row)
 +		mod_wide_row_place(&first, &step, &narrow);
-+	const int box_x = wide_row ? first + (int)seat * step : 40 * (int)seat + g_band_dx;
++	else
++		mod_compact_place(&first, &step);
++	const int box_x = first + (int)seat * step + (wide_row ? 0 : g_band_dx);
 +
 +	for (int row = 0; row < MOD_COMPACT_ROWS; row++)
 +		for (int column = 0; column < MOD_COMPACT_COLUMNS; column++)
@@ -4179,7 +4221,7 @@ index 990b23e..5d4d9ae 100644
  void tmnt_video_set_layer_window(int map, int first, int last)
  {
  	if (map >= 1 && map <= 2)
-@@ -674,6 +1231,51 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -674,6 +1233,51 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		const bool wide = width > TMNT_VIDEO_WIDTH;
  
  		update_colours();
@@ -4231,7 +4273,7 @@ index 990b23e..5d4d9ae 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1283,78 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1285,78 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -4311,7 +4353,7 @@ index 990b23e..5d4d9ae 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1367,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1369,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
