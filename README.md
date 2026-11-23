@@ -46,18 +46,38 @@ control script `coin5` to `coin8` and `left5` ... `jump8`). The turtle game has 
 5 to 8 have theirs in a second bank of work RAM the mod adds above the board's, 4000 higher (their objects, their
 records, their controls and the bits of them), and the game's own routines run for them there where they go
 through a player's (`src/system/mod_seats.c`; the turtles' frame, the blows both ways, the enemies' choice of whom
-to go after, joining, lives, the area's start). Their boxes are a second row under the four's: a turtle's is the
-game's own box, drawn by its own routines 6 rows lower, its label 5UP to 8UP (the number drawn as the label's own
-1 to 4 are, in its colour: `runtime/src/video.c`, `label_digit`); Lisa's, Bart's, Marge's and Homer's the other
-game's panel. When players 5 to 8 come in, a 5UP to 8UP marker blinks over each as the four's 1UP to 4UP do: the
-converter makes them from the 1UP marker in your ROM set with its number redrawn (`build_simpsons.py`,
-`player_markers`), each with a colour of its own for its number (red, white, mint and pink), so that none of
-the eight markers repeats another's (`runtime/src/video.c`, `update_marker_colours`). They start the area beside the four. With more than four players, more of the other game's
-enemies are about at once (one more a player in Springfield; on the turtle stages one a player) and the wrestler
-has 16 more life a player; the tables both games go by stop at four players, and past four they are as for four.
-The turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players). Not in:
-players 5 to 8's part in the area-exit and story scenes, which are the four's: they come back with them at the
-next area's start.
+to go after, joining, lives, the area's start).
+
+While players 5 to 8 are about (from when one has lives, on the screen where the players choose too, until the
+game is over), the boxes at the top are one compact row of eight, 40 pixels each across the screen, in place of
+the four, all in the turtle game's style whatever the character (`src/system/mod_select.c`,
+`compact_boxes`; `runtime/src/video.c`, `draw_compact_seat`): the label (1UP to 8UP; the number of 5 to 8 drawn as
+the label's own 1 to 4 are: `label_digit`), under it the lives' digit and the bar of 10, then the score, made of
+the pieces of the seat's own box, which the game goes on drawing where it was, out of sight (players 5 to 8's in
+a second row 6 rows lower, by its own routines). Players 5 to 8's label and bar are in colours of their own, those
+of their markers: lime, white, mint and pink, the bar's gradient from the colour to pale (`update_seat_colours`), so
+that none of the eight is like another. A seat out of play shows a word, in its colours, where the lives and the
+bar go: COIN or PLAY blinking, GAME OVER, or CONT and the continue's count. With up to four players the
+boxes are the game's own, as ever.
+
+When players 5 to 8 come in, a 5UP to 8UP marker blinks over each as the four's 1UP to 4UP do: the converter
+makes them from the 1UP marker in your ROM set with its number redrawn (`build_simpsons.py`, `player_markers`),
+each with a colour of its own for its number (lime, white, mint and pink), so that none of the eight markers
+repeats another's (`runtime/src/video.c`, `update_marker_colours`). They start the area beside the four.
+
+The screen where the players choose their characters (the coin's screen) has, while players 5 to 8 are about,
+eight pictures instead of four: each seat with lives has its character's picture at half its size, one under each
+box of the compact row, the turtles' pictures and the other game's portraits alike (the board's sprite chip cannot
+make a sprite smaller; the mod's zoom does it, `runtime/src/video.c`, `draw_zoomed`). Under them are the names of
+those who choose, short (LEO, MIKE, DON, RAPH, LISA, BART, MARGE, HOMER), every other seat's a row lower, then the
+stage's choice (`src/system/mod_select.c`, `eight_layout`). A coin of players 5 to 8's alone brings the coin's
+screen up, as one of the four's does.
+
+With more than four players, more of the other game's enemies are about at once (one more a player in
+Springfield; on the turtle stages one a player) and the wrestler has 16 more life a player; the tables both games
+go by stop at four players, and past four they are as for four. The turtle game's own enemies come as they always
+do (its spawns go by its difficulty, not its players). Not in: players 5 to 8's part in the area-exit and story
+scenes, which are the four's: they come back with them at the next area's start.
 
 ### The players' boxes
 

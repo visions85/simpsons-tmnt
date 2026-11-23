@@ -110,10 +110,10 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..0f1ae02 100644
+index a0895c2..8c43fd0 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,170 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,184 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -189,6 +189,20 @@ index a0895c2..0f1ae02 100644
 +#define MOD_HUD_COLOUR_ROWS 4
 +#define MOD_HUD_PICTURES 11
 +#define MOD_HUD_EMPTY 0xFFFFu
++/* MOD: the compact row of eight boxes (src/system/mod_select.c, compact_box), in place of the two rows of four while
++   players 5 to 8 are about: a seat's box 5 cells across and 6 down, every 40 pixels from the screen's left. A cell is
++   empty (0), a copy of a cell of the fixed layer (its place in the map), a tile of the fixed layer by its attribute
++   and code, or a cell of the other game's panels as above */
++#define MOD_COMPACT_COLUMNS 5
++#define MOD_COMPACT_ROWS 6
++#define MOD_COMPACT_EMPTY 0u
++#define MOD_COMPACT_COPY(index) (0x1000000u | (uint32_t)(index))
++#define MOD_COMPACT_TILE(attribute, code) (0x2000000u | (uint32_t)(attribute) << 8 | (uint32_t)(code))
++#define MOD_COMPACT_HUD(cell) (0x3000000u | (uint32_t)(cell))
++#define MOD_COMPACT_HALF 0x800000u      /* (with a cell: drawn half a cell, 4 pixels, to the right) */
++void mod_hud_compact(int on, unsigned seat, const uint32_t *cells);
++int mod_hud_compact_on(void);
++const uint32_t *mod_hud_compact_cells(unsigned seat);
 +enum { MOD_HUD_FOOT, MOD_HUD_TAB, MOD_HUD_CONTINUE, MOD_HUD_INSERT_COIN, MOD_HUD_GAME_OVER, MOD_HUD_PRESS_START,
 +	MOD_HUD_MARGE, MOD_HUD_HOMER, MOD_HUD_BART, MOD_HUD_LISA, MOD_HUD_EMPTY_FOOT };
 +typedef struct
@@ -947,10 +961,10 @@ index 0000000..f117319
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
-index 0000000..9cbf028
+index 0000000..2d2cd3a
 --- /dev/null
 +++ b/runtime/src/mod_hud.c
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,123 @@
 +/**
 + *    Name:        mod_hud.c
 + *    Description: MOD: the other game's players' panels, for the players whose characters are that game's
@@ -971,6 +985,8 @@ index 0000000..9cbf028
 +static mod_hud_data g_hud;
 +static uint16_t g_cells[8][MOD_HUD_ROWS * MOD_HUD_COLUMNS];     /* (MOD: eight seats) */
 +static uint8_t g_seats;
++static int g_compact;           /* (MOD: the compact row of eight boxes) */
++static uint32_t g_compact_cells[8][MOD_COMPACT_ROWS * MOD_COMPACT_COLUMNS];
 +
 +void mod_hud_load(const char *folder)
 +{
@@ -1052,6 +1068,25 @@ index 0000000..9cbf028
 +const uint16_t *mod_hud_cells(unsigned seat)
 +{
 +	return g_cells[seat & 7u];
++}
++
++/* the game's side, each frame: whether the boxes are the compact row of eight, and a seat's box in it (cells NULL to
++   leave it as it is) */
++void mod_hud_compact(int on, unsigned seat, const uint32_t *cells)
++{
++	g_compact = on;
++	if (on && cells)
++		memcpy(g_compact_cells[seat & 7u], cells, sizeof(g_compact_cells[0]));
++}
++
++int mod_hud_compact_on(void)
++{
++	return g_compact;
++}
++
++const uint32_t *mod_hud_compact_cells(unsigned seat)
++{
++	return g_compact_cells[seat & 7u];
 +}
 diff --git a/runtime/src/mod_simpsons_board.c b/runtime/src/mod_simpsons_board.c
 new file mode 100644
@@ -1819,10 +1854,10 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..193ae05 100644
+index 7f83bcc..5f8938e 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
-@@ -44,7 +44,19 @@
+@@ -44,7 +44,21 @@
  #define CLIP_BOTTOM     239
  #define MAP_WIDTH       512
  #define MAP_HEIGHT      256
@@ -1832,10 +1867,12 @@ index 7f83bcc..193ae05 100644
 +#define STAGE_PEN       (PENS + 256 * (MOD_PAGES - 1))          /* (a trial: the other game's stage's backdrop's pens) */
 +#define HUD_PEN         (STAGE_PEN + 16 * MOD_STAGE_ROWS)       /* (the other game's players' panels' pens) */
 +#define MARKER_PEN      (HUD_PEN + 16 * MOD_HUD_COLOUR_ROWS)   /* (players 5 to 8's markers' pens: update_marker_colours) */
-+#define ALL_PENS        (MARKER_PEN + 16 * 4)
++#define SEAT_PEN        (MARKER_PEN + 16 * 4)                   /* (players 5 to 8's boxes' pens: update_seat_colours) */
++#define ALL_PENS        (SEAT_PEN + 16 * 4)
 +/* MOD: the seats whose box is the other game's panel this frame (their characters are that game's, and the turtle
 +   game's box is up: the top left of a box is its tile 2C), and where the boxes are in the fixed layer */
 +static uint8_t g_hud_seats;
++static bool g_compact;          /* MOD: the boxes are the compact row of eight this frame (draw_compact_seat) */
 +#define HUD_COLUMN      14
 +#define HUD_ROW         2
 +#define BOX_ROWS        6
@@ -1843,7 +1880,7 @@ index 7f83bcc..193ae05 100644
  #define TILES           (GAME_TILES_SIZE / 32)
  #define SPRITES         (GAME_SPRITES_SIZE / 128)
  #define SHADOW_FACTOR   0.75f           /* tmnt.cpp's video_start */
-@@ -73,6 +85,14 @@ typedef struct
+@@ -73,6 +87,14 @@ typedef struct
  static const int k_colour_base[3] = { 0, 32, 40 };     /* tmnt.cpp's layer_colorbase */
  static const int k_sprite_colour_base = 16;
  
@@ -1858,7 +1895,7 @@ index 7f83bcc..193ae05 100644
  /* A bit plane's byte of a row (its leftmost pixel in bit 7) with its bits a nibble apart, the leftmost pixel's the
     lowest: the four planes' put together are the row's 8 pens, pixel n's in bits 4n to 4n + 3 (row_pens) */
  #define SPREAD(byte)    ((uint32_t)(((byte) >> 7 & 1) | ((byte) >> 6 & 1) << 4 | ((byte) >> 5 & 1) << 8 \
-@@ -87,7 +107,7 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
+@@ -87,7 +109,7 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
  static layer g_layers[3];
  static uint8_t g_sprite_buffer[TMNT_SPRITE_RAM_SIZE];  /* the K051960's DMA copy */
  static uint16_t g_bitmap[BITMAP_HEIGHT * BITMAP_WIDTH];
@@ -1867,7 +1904,7 @@ index 7f83bcc..193ae05 100644
  static uint8_t g_palette_seen[TMNT_PALETTE_SIZE];      /* the palette RAM g_colours was made from */
  
  uint8_t *tmnt_video_tiles_shown = NULL;
-@@ -226,14 +246,96 @@ typedef struct
+@@ -226,14 +248,107 @@ typedef struct
  	bool empty;             /* all its pixels pen 0 */
  } tile;
  
@@ -1923,13 +1960,20 @@ index 7f83bcc..193ae05 100644
 +	return made[digit][half];
 +}
 +
++static void tile_of(int map, int index, int attribute, int code, tile *into);
++
  static void take_tile(int map, int index, tile *into)
  {
  	const uint8_t *ram = tmnt_board.tile_ram;
+-	int attribute = ram[COLOUR_RAM + map * 0x800 + index];
+-	int code = ram[CODE_RAM + map * 0x800 + index] + 256 * ram[CODE_RAM_2 + map * 0x800 + index];
 +
-+	/* MOD: a seat whose box is the other game's panel: the turtle game's box is left out there */
-+	if (map == 0 && g_hud_seats && (index >> 6) >= HUD_ROW && (index >> 6) < HUD_ROW + BOX_ROWS && (index & 63) >= HUD_COLUMN
-+		&& (index & 63) < HUD_COLUMN + 4 * MOD_HUD_COLUMNS && ((g_hud_seats >> (((index & 63) - HUD_COLUMN) / MOD_HUD_COLUMNS)) & 1))
++	/* MOD: a seat whose box is the other game's panel: the turtle game's box is left out there; and all the boxes,
++	   both rows, while the boxes are the compact row of eight (draw_compact_seat) */
++	if (map == 0 && (index >> 6) >= HUD_ROW && (index & 63) >= HUD_COLUMN && (index & 63) < HUD_COLUMN + 4 * MOD_HUD_COLUMNS
++		&& ((g_compact && (index >> 6) < HUD_ROW + 2 * BOX_ROWS)
++			|| (g_hud_seats && (index >> 6) < HUD_ROW + BOX_ROWS
++				&& ((g_hud_seats >> (((index & 63) - HUD_COLUMN) / MOD_HUD_COLUMNS)) & 1))))
 +	{
 +		into->index = index;
 +		into->code = 0;
@@ -1939,14 +1983,20 @@ index 7f83bcc..193ae05 100644
 +		into->empty = true;
 +		return;
 +	}
- 	int attribute = ram[COLOUR_RAM + map * 0x800 + index];
- 	int code = ram[CODE_RAM + map * 0x800 + index] + 256 * ram[CODE_RAM_2 + map * 0x800 + index];
++	tile_of(map, index, ram[COLOUR_RAM + map * 0x800 + index],
++		ram[CODE_RAM + map * 0x800 + index] + 256 * ram[CODE_RAM_2 + map * 0x800 + index], into);
++}
++
++/* A cell's tile from its attribute and code, as the layer's map at 'index' has them (-1: at no place of it) */
++static void tile_of(int map, int index, int attribute, int code, tile *into)
++{
++	const uint8_t *ram = tmnt_board.tile_ram;
  	int bank = tmnt_board.char_rom_bank[(attribute & 0x0C) >> 2];
  	uint64_t rows[4];
  
 +	/* MOD: the turtle's head in a player's box has its seat's colour (the fixed layer's colours 1 to 4 are the
 +	   four turtles', in their order): the colour of the turtle the player chose instead */
-+	if (map == 0 && (index >> 6 == MOD_HEAD_ROW || index >> 6 == MOD_HEAD_ROW + 1))
++	if (map == 0 && index >= 0 && (index >> 6 == MOD_HEAD_ROW || index >> 6 == MOD_HEAD_ROW + 1))
 +	{
 +		const int column = (index & 63) - MOD_HEAD_COLUMN, first = MOD_HEAD_TILE + 0x10 * ((index >> 6) - MOD_HEAD_ROW);
 +
@@ -1964,11 +2014,11 @@ index 7f83bcc..193ae05 100644
  	if (!(ram[REG_ADDRESS_MAP] & 0x40))
  		attribute = (attribute & 0xF3) | ((bank & 3) << 2);
  	bank >>= 2;
-@@ -243,6 +345,14 @@ static void take_tile(int map, int index, tile *into)
+@@ -243,6 +358,14 @@ static void take_tile(int map, int index, tile *into)
  	into->colour = k_colour_base[map] + ((attribute & 0xE0) >> 5);
  	into->flip_y = (attribute & 0x02) && (ram[REG_FLIP] & 0x04);
  	into->data = &game_tiles[(size_t)into->code * 32u];
-+	if (map == 0 && (index >> 6) >= LABEL_ROW && (index >> 6) <= LABEL_ROW + 1 && (index & 63) > HUD_COLUMN
++	if (map == 0 && index >= 0 && (index >> 6) >= LABEL_ROW && (index >> 6) <= LABEL_ROW + 1 && (index & 63) > HUD_COLUMN
 +		&& (index & 63) < HUD_COLUMN + 36 && ((index & 63) - HUD_COLUMN) % 9 == 1)
 +	{
 +		const uint8_t *made = label_digit(into->code, (index >> 6) - LABEL_ROW);     /* MOD: 5UP to 8UP */
@@ -1979,7 +2029,7 @@ index 7f83bcc..193ae05 100644
  	memcpy(rows, into->data, sizeof(rows));
  	into->empty = !(rows[0] | rows[1] | rows[2] | rows[3]);
  }
-@@ -411,7 +521,9 @@ static void draw_layer(int map, bool opaque)
+@@ -411,7 +534,9 @@ static void draw_layer(int map, bool opaque)
     left out, pen 15 a shadow when the sprite casts one; a row at a time, its 16 pens in one number */
  static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, int top, bool shadow)
  {
@@ -1990,7 +2040,7 @@ index 7f83bcc..193ae05 100644
  	/* (the cell's columns on the screen) */
  	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
  	const int last = CLIP_RIGHT - left < 15 ? CLIP_RIGHT - left : 15;
-@@ -449,14 +561,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -449,14 +574,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  				continue;
  			if (pen == 15 && shadow)
  			{
@@ -2008,7 +2058,7 @@ index 7f83bcc..193ae05 100644
  	{
  		tmnt_video_sprites_shown[code % SPRITES] = 1;
  		if (tmnt_video_sprite_palettes)
-@@ -464,11 +576,117 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -464,11 +589,119 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  	}
  }
  
@@ -2019,11 +2069,13 @@ index 7f83bcc..193ae05 100644
 +   draws one: by a zoom of which 40 is the sprite's own size and a smaller number is bigger (20 twice, 80 half), about
 +   its middle, each of its cells as many pixels as the zoom makes of its 16, placed so that they meet (MAME's
 +   k053247_draw_yxloop_gx and drawgfx's zoom, which simpsons-decomp's runtime/src/video.c has too). The board's own
-+   sprite chip can only make a sprite smaller, and the turtle game never does: for the extra bank's cells its zoom bits
-+   (2 to 7 of the sprite's bytes 4 and 6) carry this zoom, and the sprite's place is that of its middle. */
++   sprite chip can only make a sprite smaller, and the turtle game never does: its zoom bits (2 to 7 of the sprite's
++   bytes 4 and 6) carry this zoom, for the extra bank's cells and, on the choice of characters with eight players,
++   for the board's pictures; the sprite's place is that of its middle. */
 +static void draw_cell_zoomed(int cell, int colour, bool flip_x, bool flip_y, int left, int top, int wide, int high, bool shadow)
 +{
-+	const uint8_t *cells = &mod_sprites[(size_t)((cell - SPRITES) % (2 * SPRITES)) * 128u];
++	const uint8_t *cells = cell >= SPRITES ? &mod_sprites[(size_t)((cell - SPRITES) % (2 * SPRITES)) * 128u]
++		: &game_sprites[(size_t)cell * 128u];
 +	const int base = colour * 16;
 +	int32_t dx, dy, right, bottom, source_x = 0, source_y = 0;
 +
@@ -2128,7 +2180,7 @@ index 7f83bcc..193ae05 100644
  	static const int width[8] = { 1, 2, 1, 2, 4, 2, 4, 8 };
  	static const int height[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
  	int sorted[128];
-@@ -488,12 +706,29 @@ static void draw_sprites(void)
+@@ -488,12 +721,29 @@ static void draw_sprites(void)
  		if (sorted[priority] < 0)
  			continue;
  		sprite = &g_sprite_buffer[sorted[priority]];
@@ -2159,11 +2211,11 @@ index 7f83bcc..193ae05 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -515,6 +750,15 @@ static void draw_sprites(void)
+@@ -515,6 +765,15 @@ static void draw_sprites(void)
  			flip_x = !flip_x;
  			flip_y = !flip_y;
  		}
-+		if (code >= SPRITES && (sprite[6] & 0xFC) != 0)        /* MOD: one of the extra bank's, bigger or smaller */
++		if ((sprite[6] & 0xFC) != 0)    /* MOD: bigger or smaller: one of the extra bank's, or a picture of eight (src/system/mod_select.c) */
 +		{
 +			/* (the zoom: its top six bits in byte 6's, its low two in byte 4's, whose top four say which piece of a
 +			   sprite this is; the place is the sprite's as if it were its own size about its middle, or about the
@@ -2175,7 +2227,7 @@ index 7f83bcc..193ae05 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,16 +797,144 @@ static void update_colours(void)
+@@ -553,16 +812,226 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -2191,7 +2243,7 @@ index 7f83bcc..193ae05 100644
 +static void update_marker_colours(void)
 +{
 +	static const uint8_t k_numbers[4][2][3] = {
-+		{ { 255, 48, 48 }, { 156, 0, 0 } },             /* 5UP red */
++		{ { 160, 255, 0 }, { 88, 150, 0 } },            /* 5UP lime */
 +		{ { 255, 255, 255 }, { 148, 148, 164 } },       /* 6UP white */
 +		{ { 0, 255, 164 }, { 0, 148, 98 } },            /* 7UP mint */
 +		{ { 255, 140, 205 }, { 172, 74, 131 } },        /* 8UP pink */
@@ -2215,6 +2267,39 @@ index 7f83bcc..193ae05 100644
 +				g_colours[ALL_PENS + to] = g_colours[ALL_PENS + from];
 +			}
 +		}
++}
++
++/* MOD: players 5 to 8's colours in the compact row of boxes (draw_compact_seat): the fixed layer's colour row of
++   the box of the four of the same column (rows 1 to 4), its own colours, pens 1 to 5 its bar's (darkest to
++   palest; the score's digits 1 and 2), 9 a darker one and 13 its label's, made those of the seat's marker
++   (update_marker_colours): lime, white, mint and pink; the rest (white, black, greys, the lives' green) kept */
++#define SEAT_PENS 7
++static void update_seat_colours(void)
++{
++	static const uint8_t k_pens[SEAT_PENS] = { 1, 2, 3, 4, 5, 9, 13 };
++	static const uint8_t k_colours[4][SEAT_PENS][3] = {
++		{ { 96, 196, 0 }, { 130, 228, 0 }, { 168, 250, 40 }, { 204, 255, 128 }, { 228, 255, 188 }, { 56, 108, 0 }, { 160, 255, 0 } },
++		{ { 150, 150, 170 }, { 188, 188, 204 }, { 214, 214, 226 }, { 234, 234, 242 }, { 250, 250, 255 }, { 100, 100, 116 }, { 255, 255, 255 } },
++		{ { 0, 196, 118 }, { 0, 228, 148 }, { 64, 255, 180 }, { 150, 255, 210 }, { 200, 255, 230 }, { 0, 110, 70 }, { 0, 255, 164 } },
++		{ { 255, 84, 166 }, { 255, 128, 194 }, { 255, 160, 210 }, { 255, 200, 230 }, { 255, 226, 242 }, { 150, 40, 100 }, { 255, 140, 205 } },
++	};
++
++	for (int seat = 0; seat < 4; seat++)
++	{
++		for (int pen = 0; pen < 16; pen++)
++		{
++			g_colours[SEAT_PEN + 16 * seat + pen] = g_colours[16 * (k_colour_base[0] + 1 + seat) + pen];
++			g_colours[ALL_PENS + SEAT_PEN + 16 * seat + pen] = g_colours[ALL_PENS + 16 * (k_colour_base[0] + 1 + seat) + pen];
++		}
++		for (int at = 0; at < SEAT_PENS; at++)
++		{
++			const uint8_t *colour = k_colours[seat][at];
++			const int to = SEAT_PEN + 16 * seat + k_pens[at];
++
++			g_colours[to] = (uint32_t)colour[0] << 16 | (uint32_t)colour[1] << 8 | colour[2];
++			g_colours[ALL_PENS + to] = (uint32_t)shade(colour[0]) << 16 | (uint32_t)shade(colour[1]) << 8 | shade(colour[2]);
++		}
++	}
 +}
 +
 +/* MOD, A TRIAL: a layer of the other game's first stage's backdrop (runtime/src/mod_stage.c), in place of one of the
@@ -2274,6 +2359,53 @@ index 7f83bcc..193ae05 100644
 +		}
 +}
 +
++/* MOD: a seat's box in the compact row of eight (runtime/src/mod_hud.c): its cells, each 8 pixels square, from the
++   screen's top, 40 pixels a seat from its left */
++static void draw_compact_seat(const mod_hud_data *hud, unsigned seat)
++{
++	const uint32_t *cells = mod_hud_compact_cells(seat);
++	const uint8_t *ram = tmnt_board.tile_ram;
++
++	for (int row = 0; row < MOD_COMPACT_ROWS; row++)
++		for (int column = 0; column < MOD_COMPACT_COLUMNS; column++)
++		{
++			const uint32_t cell = cells[row * MOD_COMPACT_COLUMNS + column], kind = cell >> 24, value = cell & 0x7FFFFFu;
++			const int x = 40 * (int)seat + 8 * column + (cell & MOD_COMPACT_HALF ? 4 : 0), y = CLIP_TOP + 8 * row;
++
++			if (kind == 1u || kind == 2u)
++			{
++				tile into;
++				const int index = (int)(value & 0x7FFu);
++
++				if (kind == 1u)
++					tile_of(0, index, ram[COLOUR_RAM + index], ram[CODE_RAM + index] + 256 * ram[CODE_RAM_2 + index], &into);
++				else
++					tile_of(0, -1, (int)(value >> 8) & 0xFF, (int)(value & 0xFF), &into);
++				/* (players 5 to 8's in their own colours, where the box's are its column's: update_seat_colours) */
++				const int base = seat >= 4u && into.colour == k_colour_base[0] + 1 + (int)(seat & 3u)
++					? SEAT_PEN + 16 * (int)(seat & 3u) : into.colour * 16;
++
++				for (int dy = 0; dy < 8; dy++)
++				{
++					uint32_t pens = row_pens(into.data + dy * 4);
++
++					for (int dx = 0; dx < 8; dx++, pens >>= 4)
++						if ((pens & 15) && x + dx <= CLIP_RIGHT)
++							g_bitmap[(y + dy) * BITMAP_WIDTH + x + dx] = (uint16_t)(base + (int)(pens & 15));
++				}
++			}
++			else if (kind == 3u && hud && (value & 0xFFF) < (uint32_t)hud->tiles)
++				for (int dy = 0; dy < 8; dy++)
++				{
++					const uint8_t *pens = hud->cells + 64 * (value & 0xFFF) + 8 * dy;
++
++					for (int dx = 0; dx < 8; dx++)
++						if (pens[dx] && x + dx <= CLIP_RIGHT)
++							g_bitmap[(y + dy) * BITMAP_WIDTH + x + dx] = (uint16_t)(HUD_PEN + 16 * ((value >> 12) & 15) + (pens[dx] & 15));
++				}
++		}
++}
++
  void tmnt_video_vblank_start(tmnt_frame *frame)
  {
 +	{
@@ -2284,6 +2416,8 @@ index 7f83bcc..193ae05 100644
  	{
  		update_colours();
 +		update_marker_colours();
++		update_seat_colours();
++		g_compact = mod_hud_compact_on() != 0;
 +		/* MOD: the extra characters' palette rows, which are not the palette RAM's */
 +		for (int entry = 0; entry < mod_palette_rows * 16; entry++)
 +		{
@@ -2321,7 +2455,7 @@ index 7f83bcc..193ae05 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -570,7 +942,68 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -570,7 +1039,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -2339,6 +2473,8 @@ index 7f83bcc..193ae05 100644
 +			for (unsigned seat = 4; hud && seat < 8u; seat++)
 +				if (mod_hud_seat(seat))
 +					g_hud_seats |= (uint8_t)(1u << seat);
++			if (g_compact)
++				g_hud_seats = 0;        /* (the compact row's boxes instead) */
 +			/* (the gauge's colour, each row's 5th, goes through its steps and back, as that game's palette
 +			   effects 7 to 10 have it there all the time: a step a delay's frames and one, the turns twice as long) */
 +			int pulse = -1;
@@ -2365,6 +2501,8 @@ index 7f83bcc..193ae05 100644
 +		for (unsigned seat = 0; seat < 8u; seat++)
 +			if ((g_hud_seats >> seat) & 1)
 +				draw_hud_seat(mod_hud(), seat);
++		for (unsigned seat = 0; g_compact && seat < 8u; seat++)
++			draw_compact_seat(mod_hud(), seat);
 +		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
 +		   and the row under it), an extra character's icon in its place (take_tile leaves the head's tiles out) */
 +		for (int seat = 0; seat < 4; seat++)
@@ -2377,7 +2515,7 @@ index 7f83bcc..193ae05 100644
 +			/* (the head has two frames, four tiles apart; the crying one four) */
 +			const bool sad = (codes[index] & 0xF3) == MOD_SAD_TILE;
 +
-+			if ((g_hud_seats >> seat) & 1)          /* (its box is the other game's panel) */
++			if (((g_hud_seats >> seat) & 1) || g_compact)  /* (its box is the other game's panel, or the boxes compact) */
 +				continue;
 +			if (!icon || (codes[index] != MOD_HEAD_TILE && codes[index] != MOD_HEAD_TILE + 4 && !sad)
 +				|| codes[index + 64] != codes[index] + 0x10)
@@ -12033,7 +12171,7 @@ index 949180d..650048f 100644
  		if (OBJECT(object)->health_bars == 0u)
  			reaction_variant = 4u;
 diff --git a/src/scenes/attract.c b/src/scenes/attract.c
-index 46a3d46..247a3c9 100644
+index 46a3d46..be5000f 100644
 --- a/src/scenes/attract.c
 +++ b/src/scenes/attract.c
 @@ -156,6 +156,8 @@ void title_logo(void)
@@ -12081,7 +12219,16 @@ index 46a3d46..247a3c9 100644
  		profile_character = 0u;
  	game_step++;
  	scene = 0u;
-@@ -886,7 +891,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+@@ -728,6 +733,8 @@ void coin_screen_check_credits(void)
+ 	set_screen_flip();
+ 	reset_layers_scroll();
+ 	any_lives = PLAYER(PLAYER_ADDRESS(0))->lives | PLAYER(PLAYER_ADDRESS(1))->lives | PLAYER(PLAYER_ADDRESS(2))->lives | PLAYER(PLAYER_ADDRESS(3))->lives;
++	for (unsigned seat = 4; seat < SEATS; seat++)      /* MOD: players 5 to 8's too (system/mod_seats.c) */
++		any_lives |= PLAYER(SEAT_RECORD(seat))->lives;
+ 	any_lives = (uint16_t)(any_lives | free_play);
+ 	any_lives = (uint16_t)(any_lives | extra_credits);
+ 	if (any_lives == 0u)
+@@ -886,7 +893,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
  	{
  		if ((players & shl32(1u, (int)(count & 0x1Fu))) != 0u)
  		{
@@ -12090,7 +12237,7 @@ index 46a3d46..247a3c9 100644
  			sprites = turtle_picture_sprites_ADDRESS;
  			if ((players & 0x80u) != 0u)
  				sprites = ranking_turtle_picture_sprites_ADDRESS;
-@@ -917,6 +922,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
+@@ -917,6 +924,7 @@ void draw_turtle_pictures(uint16_t count, uint32_t players)
  				io_write8(sprite_place + 3u, 8u);
  				io_write8(sprite_place + 0xBu, 8u);
  			}
@@ -12098,7 +12245,7 @@ index 46a3d46..247a3c9 100644
  		}
  		t3 = count - 1u;
  		count = t3;
-@@ -1155,7 +1161,10 @@ void best_players_draw(void)
+@@ -1155,7 +1163,10 @@ void best_players_draw(void)
  		player_turtles(1) = 1u;
  		player_turtles(2) = 2u;
  		player_turtles(3) = 3u;
@@ -12109,7 +12256,7 @@ index 46a3d46..247a3c9 100644
  		draw_best_players();
  		scene++;
  		scene_step = 0u;
-@@ -1230,6 +1239,7 @@ void best_players_scroll(void)
+@@ -1230,6 +1241,7 @@ void best_players_scroll(void)
  			continue;
  		break;
  	}
@@ -12339,10 +12486,10 @@ index e9ee112..36dfe45 100644
  	players_knocked_out = 0u;
 diff --git a/src/system/mod_seats.c b/src/system/mod_seats.c
 new file mode 100644
-index 0000000..ece2a38
+index 0000000..e238118
 --- /dev/null
 +++ b/src/system/mod_seats.c
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,275 @@
 +/**
 + *    Name:        mod_seats.c
 + *    Description: MOD: players 5 to 8, what the board does for its four that it cannot do for them
@@ -12520,13 +12667,14 @@ index 0000000..ece2a38
 +
 +/* ---- players 5 to 8's boxes ---- */
 +
-+/* Under the four's boxes, a row of four more for players 5 to 8 once any of them has lives or plays (and until
-+   the game is over): the game's own boxes, drawn by its own routines for the player of the four of the same
-+   column, while that player's record and bits are players 5 to 8's and the fixed layer's writes go 6 rows down
-+   (runtime/src/machine.c, mod_tile_shift). Its label's number is the seat's, written in the tall digits the lives
-+   are drawn in (the game has pictures of 1UP to 4UP only), which the video draws as the label's own number, in
-+   its colour (runtime/src/video.c, label_digit). A seat whose character is the other game's has that game's panel
-+   there instead (system/mod_select.c, mod_hud_frame; runtime/src/video.c draws it). */
++/* Under the four's boxes, a row of four more for players 5 to 8 once any of them has lives or plays (the choice
++   of characters before a game too, and until the game is over): the game's own boxes, drawn by its own routines
++   for the player of the four of the same column, while that player's record and bits are players 5 to 8's and
++   the fixed layer's writes go 6 rows down (runtime/src/machine.c, mod_tile_shift), whatever the seat's character.
++   They are out of sight: while they are there, the boxes on the screen are the compact row of eight, made of
++   their pieces and the four's (system/mod_select.c, compact_boxes). Its label's number is the seat's, written in
++   the tall digits the lives are drawn in (the game has pictures of 1UP to 4UP only), which the video draws as the
++   label's own number (runtime/src/video.c, label_digit). */
 +enum { BOX_SHIFT = 6, BOX_FIRST_ROW = 2, BOX_ROWS = 6, BOX_COLUMN = 14, BOX_COLUMNS = 9 };
 +static bool g_second_row;
 +
@@ -12578,14 +12726,12 @@ index 0000000..ece2a38
 +{
 +	bool wanted = false;
 +
-+	if (game_on != 0u)
-+		for (unsigned seat = 4; seat < SEATS; seat++)
-+			if (PLAYER(SEAT_RECORD(seat))->lives != 0u || ((players_in_play | players_out_of_lives) & (1u << seat)) != 0u)
-+				wanted = true;
-+	if (game_on == 0u)
-+		wanted = false;
-+	else if (g_second_row)
-+		wanted = true;          /* (once there, until the game is over) */
++	/* (from when one of them has lives, the choice of characters before a game too, until the game is over) */
++	for (unsigned seat = 4; seat < SEATS; seat++)
++		if (PLAYER(SEAT_RECORD(seat))->lives != 0u || ((players_in_play | players_out_of_lives) & (1u << seat)) != 0u)
++			wanted = true;
++	if (g_second_row && game_on != 0u)
++		wanted = true;
 +	if (!wanted)
 +	{
 +		if (g_second_row)
@@ -12600,11 +12746,9 @@ index 0000000..ece2a38
 +		uint32_t drawn = 0, box_offset = 0;
 +		const unsigned column_player = seat & 3u;
 +
-+		if (mod_player_character[seat] >= 4u && mod_hud() != NULL)
-+		{
-+			clear_box(seat);        /* (the other game's panel goes there) */
-+			continue;
-+		}
++		/* (every seat's, whatever its character: the compact row is made of its pieces; and its message, which
++		   keeps something: its GAME OVER's end takes the seat's out-of-lives bit off, and the game ends when nobody
++		   has one) */
 +		swap_seat(seat);
 +		tmnt_board.mod_tile_shift = BOX_SHIFT;
 +		draw_player_box((uint16_t)column_player, 0x70u, &drawn, &box_offset);
@@ -12623,10 +12767,10 @@ index 0000000..ece2a38
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..4687a7d
+index 0000000..450d080
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,794 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -12665,15 +12809,23 @@ index 0000000..4687a7d
 +#define STAGE_ROW       (NAME_ROW + 2u)
 +#define STAGE_COLUMN    23u             /* (the screen is 40 columns from column 13: 20 in the middle of it) */
 +#define STAGE_LENGTH    20u
++#define EIGHT_NAME_ROW  17u             /* with eight pictures: the names' two rows under them, then the stage's */
++#define EIGHT_STAGE_ROW 20u
 +#define INPUT_UP        0x04u
 +#define INPUT_DOWN      0x08u
 +
 +static const char k_stages[2][STAGE_LENGTH + 1] = { "STAGE  TURTLES", "STAGE  SPRINGFIELD" };
 +static uint8_t g_stage_shown;           /* the stage's name is on the screen, plus one */
 +
++static bool g_eight;                    /* the choice's screen laid out for eight (its pictures, names and stage) */
++static void eight_layout(void);
++static void eight_names(void);
++static void eight_pictures(void);
++
 +static void draw_stage(const char *name)
 +{
-+	uint32_t place = TILE_RAM + 2u * (STAGE_ROW * 64u + STAGE_COLUMN);
++	/* (with eight pictures, under their names: see eight_layout) */
++	uint32_t place = TILE_RAM + 2u * ((g_eight ? EIGHT_STAGE_ROW : STAGE_ROW) * 64u + STAGE_COLUMN);
 +	const size_t length = name ? strlen(name) : 0;
 +	const size_t before = (STAGE_LENGTH - length) / 2u;
 +
@@ -12709,6 +12861,8 @@ index 0000000..4687a7d
 +
 +static void draw_name(unsigned player, const char *name)
 +{
++	if (g_eight)
++		return;         /* (eight_names draws them, in its rows) */
 +	/* (players 5 to 8's under their boxes, the second row's: system/mod_seats.c) */
 +	uint32_t place = TILE_RAM + 2u * ((NAME_ROW + (player >= 4u ? 6u : 0u)) * 64u + BOX_COLUMN + 9u * (player & 3u));
 +	const size_t length = name ? strlen(name) : 0;
@@ -12749,6 +12903,7 @@ index 0000000..4687a7d
 +				cells[(row + y) * MOD_HUD_COLUMNS + column + x] = (uint16_t)(hud_tile(at + 4, y * width + x) | colour << 12);
 +}
 +
++static void compact_boxes(void);
 +static uint8_t g_gauge[SEATS], g_gauge_wait[SEATS];     /* each seat's gauge as shown, in its 32 steps; frames until its next */
 +
 +void mod_hud_frame(void)
@@ -12845,6 +13000,96 @@ index 0000000..4687a7d
 +		}
 +		mod_hud_set(seat, 1, cells);
 +	}
++	compact_boxes();
++}
++
++/* ---- the compact row of eight boxes ---- */
++
++/* While players 5 to 8 are about (their row of boxes is wanted: system/mod_seats.c), the boxes are one row of eight
++   instead of two of four, each 40 pixels across (runtime/src/video.c draws them, in place of both rows), all in the
++   turtle game's style, whatever the character: made of the pieces of the seat's own box, which the game goes on
++   drawing where it was, out of sight (players 5 to 8's in a second row 6 rows lower). Its label (1UP to 8UP) at
++   the top; under it its lives' tall digit and its bar of 10, as in the box, and its score under them. Players 5 to 8's have
++   colours of their own, those of their markers (lime, white, mint and pink), the video's (draw_compact_seat). Out of
++   play, a word for what the seat waits for in place of the bar: COIN (no lives bought) and PLAY (lives bought:
++   START would fill the box, and run into the next) blinking, GAME OVER, and CONT with the count while the
++   continue's countdown runs. */
++#define C_COLUMNS MOD_COMPACT_COLUMNS
++#define BOX_FIRST_ROW 2u                /* (the first row of boxes' first row in the fixed layer, its first column 14) */
++#define BOX_FIRST_COLUMN 14u
++
++/* a cell of the seat's box in the fixed layer (row and column in it) */
++static uint32_t box_cell(unsigned seat, unsigned row, unsigned column)
++{
++	return MOD_COMPACT_COPY((BOX_FIRST_ROW + (seat >= 4u ? 6u : 0u) + row) * 64u + BOX_FIRST_COLUMN + 9u * (seat & 3u) + column);
++}
++
++/* a word in the fixed layer's font, in the middle of a row of the box (half a cell on for an even length), in the
++   colours of the seat's box (the font's colour rows 1 to 4: the video gives players 5 to 8's theirs) */
++static void compact_word(uint32_t *row, const char *word, unsigned seat)
++{
++	const size_t length = strlen(word) < C_COLUMNS ? strlen(word) : C_COLUMNS, before = (C_COLUMNS - length) / 2u;
++	const uint32_t half = ((C_COLUMNS - length) & 1u) ? MOD_COMPACT_HALF : 0u;
++
++	for (size_t at = 0; at < length; at++)
++		row[before + at] = word[at] == ' ' ? MOD_COMPACT_EMPTY
++			: MOD_COMPACT_TILE(((seat & 3u) + 1u) << 5, (uint8_t)(word[at] - 0x30)) | half;
++}
++
++/* what a seat out of play waits for, in two rows of the box */
++static void compact_waiting(uint32_t *first, uint32_t *second, unsigned seat)
++{
++	const bool counting = scene == 7u && scene_step == 1u;
++	const bool over = (scene == 7u && scene_step == 2u) || (players_out_of_lives & (1u << seat)) != 0u;
++	const bool shown = (tmnt_board.frame & 0x30u) != 0x30u;        /* (blinking: off a quarter of the time) */
++
++	if (counting)
++	{
++		char count[3] = { 0 };
++		const unsigned value = continue_count < 99u ? continue_count : 99u;
++
++		count[0] = (char)('0' + value / 10u);
++		count[1] = (char)('0' + value % 10u);
++		compact_word(first, "CONT", seat);
++		compact_word(second, value >= 10u ? count : count + 1, seat);
++	}
++	else if (over)
++	{
++		compact_word(first, "GAME", seat);
++		compact_word(second, "OVER", seat);
++	}
++	else if (shown)
++		compact_word(first, PLAYER(SEAT_RECORD(seat))->lives != 0u ? "PLAY" : "COIN", seat);
++}
++
++static void compact_boxes(void)
++{
++	if (!mod_seats_second_row())
++	{
++		mod_hud_compact(0, 0u, NULL);
++		return;
++	}
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		uint32_t cells[MOD_COMPACT_ROWS * C_COLUMNS] = { 0 };
++		uint32_t *row[MOD_COMPACT_ROWS];
++		const bool playing = (players_in_play & (1u << seat)) != 0u;
++
++		for (unsigned at = 0; at < MOD_COMPACT_ROWS; at++)
++			row[at] = cells + at * C_COLUMNS;
++		for (unsigned y = 0; y < 2u; y++)
++			for (unsigned x = 0; x < 2u; x++)                       /* (the label) */
++				row[y][x] = box_cell(seat, y, 1u + x);
++		for (unsigned x = 0; x < 4u; x++)                               /* (the score, under the bar) */
++			row[4][1u + x] = box_cell(seat, 1u, 4u + x);
++		if (playing)
++			for (unsigned y = 0; y < 2u; y++)
++				for (unsigned x = 0; x < 5u; x++)                       /* (the lives' digit and the bar, as in the box) */
++					row[2u + y][x] = box_cell(seat, 2u + y, 3u + x);
++		else
++			compact_waiting(row[2], row[3], seat);
++		mod_hud_compact(1, seat, cells);
++	}
 +}
 +
 +void mod_choose_characters(void)
@@ -12855,6 +13100,7 @@ index 0000000..4687a7d
 +		return;
 +	g_frame = tmnt_board.frame;
 +	mod_hud_frame();
++	eight_layout();
 +	mod_title_check();
 +	mod_pickups_frame();
 +	{
@@ -12924,6 +13170,11 @@ index 0000000..4687a7d
 +			g_shown[player] = (uint8_t)(character + 1);
 +		}
 +	}
++	if (g_eight)
++	{
++		eight_names();
++		eight_pictures();
++	}
 +}
 +
 +/* ---- the players' pictures (scenes/attract.c's draw_turtle_pictures) ---- */
@@ -12980,7 +13231,16 @@ index 0000000..4687a7d
 +
 +/* after a seat's turtle picture is written at sprite_place: an extra character's portrait in its place, in the
 +   picture's rectangle (64 by 128, the portrait's point at the middle of its bottom edge) */
++static void draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players);
++
 +void mod_draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players)
++{
++	draw_portrait(seat, sprite_place, players);
++	if (g_eight)
++		eight_pictures();       /* (the coin's screen drawn again, with eight: at once as eight) */
++}
++
++static void draw_portrait(uint32_t seat, uint32_t sprite_place, uint32_t players)
 +{
 +	const unsigned character = mod_player_character[seat & 3u];
 +	const unsigned first = PORTRAIT_SLOT + PORTRAIT_SLOTS * (seat & 3u);
@@ -13004,6 +13264,187 @@ index 0000000..4687a7d
 +	io_write8(sprite_place, io_read8(sprite_place) & 0x7Fu);
 +	io_write8(sprite_place + 8u, io_read8(sprite_place + 8u) & 0x7Fu);
 +	write_portrait(first, list, count, x, y, (players & 0x40u) ? 0x0F : -1);    /* (in black: the black row) */
++}
++
++/* ---- the choice of characters with eight players ---- */
++
++/* While players 5 to 8 are about (their boxes are wanted, which the choice before a game counts too: system/
++   mod_seats.c), the choice's screen has eight pictures, a seat's each, half their size (32 by 64), one under each
++   box of the compact row of eight (40 pixels a seat); the names of those who choose under them, short (LEO, MIKE,
++   DON, RAPH, LISA, BART, MARGE, HOMER), the seats by turns a row lower (a seat has room for five letters, which
++   would meet the next seat's), then the stage's choice. The board's sprite chip cannot make a
++   sprite smaller: the zoom is the mod's (runtime/src/video.c, draw_zoomed), for the turtles' pictures and the
++   portraits of the other game's characters alike. A turtle's picture is the game's two sprites (scenes/attract.c,
++   draw_turtle_pictures), players 5 to 8's in sprites 8 to 15; a portrait is in sprites of its own (12 a seat from
++   PORTRAIT_SLOT, the eight seats' to sprite 111), each its priority its sprite's number. */
++#define EIGHT_ZOOM      0x80u           /* (the mod's zoom: 40 the sprite's own size, 80 half) */
++#define EIGHT_MIDDLE_Y  84              /* the pictures' middles on the screen: 40 pixels a seat across, 84 down */
++#define EIGHT_SLOT      8u              /* players 5 to 8's pictures' two sprites each */
++
++static const uint8_t k_cells_wide[8] = { 1, 2, 1, 2, 4, 2, 4, 8 }, k_cells_high[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
++
++/* a sprite at half its size: (x, y) the middle of the whole sprite it is a piece of (or its own), as the sprite chip
++   has places (y upward); w and h its own size; piece as the game's zoomed sprites have it (engine/sprites.c) */
++static void zoomed_sprite(unsigned slot, unsigned priority, uint8_t size_code, uint8_t code, uint8_t colour, uint8_t flips,
++	int x, int y, unsigned piece)
++{
++	const int w = 16 * k_cells_wide[size_code >> 5], h = 16 * k_cells_high[size_code >> 5];
++	const uint32_t left = (uint32_t)(x - w / 2) & 0x1FFu, bottom = (uint32_t)(y + h / 2) & 0x1FFu, place = SPRITE_RAM + 8u * slot;
++
++	io_write8(place, 0x80u | (priority & 0x7Fu));
++	io_write8(place + 1u, size_code);
++	io_write8(place + 2u, code);
++	io_write8(place + 3u, colour);
++	io_write8(place + 4u, (uint8_t)((piece & 0x0Fu) << 4 | (EIGHT_ZOOM & 3u) << 2 | ((flips & 0x40u) ? 2u : 0u) | bottom >> 8));
++	io_write8(place + 5u, (uint8_t)bottom);
++	io_write8(place + 6u, (uint8_t)((EIGHT_ZOOM >> 2) << 2 | ((flips & 0x80u) ? 2u : 0u) | left >> 8));
++	io_write8(place + 7u, (uint8_t)left);
++}
++
++/* a seat's picture's two sprites (a turtle's) */
++static unsigned picture_slot(unsigned seat)
++{
++	return seat < 4u ? 2u * (3u - seat) : EIGHT_SLOT + 2u * (seat - 4u);
++}
++
++static void eight_pictures(void)
++{
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const unsigned character = mod_player_character[seat], slot = picture_slot(seat);
++		const unsigned first = PORTRAIT_SLOT + PORTRAIT_SLOTS * seat;
++		const int x = 40 * (int)seat + 20 + 96, y = 240 - EIGHT_MIDDLE_Y;
++		unsigned count = 0;
++		const uint32_t list = character >= 4u ? mod_portrait(character, &count) : 0u;
++
++		write_portrait(first, 0u, 0u, 0u, 0u, -1);      /* (off) */
++		if (PLAYER(SEAT_RECORD(seat))->lives == 0u)    /* (as the game's: the pictures of those with lives) */
++		{
++			io_write8(SPRITE_RAM + 8u * slot, (uint8_t)(2u * seat));
++			io_write8(SPRITE_RAM + 8u * (slot + 1u), (uint8_t)(2u * seat + 1u));
++			continue;
++		}
++		if (list == 0u)
++		{
++			/* (the game's picture of the turtle: its two sprites, one above the other, the picture's halves) */
++			const uint32_t sprites = turtle_picture_sprites_ADDRESS + ((uint32_t)mod_turtle_of(seat) << 4);
++
++			for (unsigned half = 0; half < 2u; half++)
++				zoomed_sprite(slot + half, 2u * seat + half, PICTURE_SPRITE_BYTE(sprites + 8u * half + 1u),
++					PICTURE_SPRITE_BYTE(sprites + 8u * half + 2u), PICTURE_SPRITE_BYTE(sprites + 8u * half + 3u), 0u, x, y,
++					8u | (1u + half));
++			continue;
++		}
++		io_write8(SPRITE_RAM + 8u * slot, (uint8_t)(2u * seat));       /* (the turtle's picture off) */
++		io_write8(SPRITE_RAM + 8u * (slot + 1u), (uint8_t)(2u * seat + 1u));
++		if (count > PORTRAIT_SLOTS)
++			count = PORTRAIT_SLOTS;
++		for (unsigned index = 0; index < count; index++)
++		{
++			/* (each sprite at its place in the picture's rectangle, its point 64 under the middle, as write_portrait
++			   puts it; then the middle of the whole sprite it is a piece of half as far from the picture's middle) */
++			const uint32_t entry = list + 8u * index;
++			const uint8_t size_code = (uint8_t)DATA8(entry), flips = (uint8_t)DATA8(entry + 3u);
++			const int w = 16 * k_cells_wide[size_code >> 5], h = 16 * k_cells_high[size_code >> 5];
++			const unsigned piece = flips & 0x0Fu;
++			const int pieces = !piece ? 1 : (piece & 7u) >= 3u ? 4 : 2, which = !piece ? 0 : (int)(piece & 7u) - (pieces == 4 ? 3 : 1);
++			const bool down = (piece & 8u) != 0u;
++			const int left = x + DATA16S(entry + 4u), top = y - 64 + DATA16S(entry + 6u);
++			const int middle_x = left + (down ? w : (pieces - 2 * which) * w) / 2;
++			const int middle_y = top - (down ? (pieces - 2 * which) * h : h) / 2;
++
++			zoomed_sprite(first + index, first + index, size_code, (uint8_t)DATA8(entry + 1u), (uint8_t)DATA8(entry + 2u),
++				flips, x + (middle_x - x) / 2, y + (middle_y - y) / 2, piece);
++		}
++	}
++}
++
++/* the names of those who choose, under their pictures, short: a name in the middle of its seat's 40 pixels, every
++   other seat's a row lower */
++static const char k_short_names[8][6] = { "LEO", "MIKE", "DON", "RAPH", "LISA", "BART", "MARGE", "HOMER" };
++
++static void eight_names(void)
++{
++	for (unsigned row = 0; row < 2u; row++)
++		for (unsigned column = 12; column < 52u; column++)
++		{
++			io_write8(TILE_RAM + 2u * ((EIGHT_NAME_ROW + row) * 64u + column), 0u);
++			io_write8(TILE_RAM + 2u * ((EIGHT_NAME_ROW + row) * 64u + column) + 1u, TEXT_SPACE);
++		}
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const char *name = k_short_names[mod_player_character[seat] & 7u];
++		const int length = (int)strlen(name);
++		int column = (40 * (int)seat + 20 - 4 * length + 4) / 8 + 12;
++
++		if (PLAYER(SEAT_RECORD(seat))->lives == 0u || (players_in_play & (1u << seat)) != 0u)
++			continue;
++		column = column < 12 ? 12 : column + length > 52 ? 52 - length : column;
++		for (int at = 0; at < length; at++)
++			io_write8(TILE_RAM + 2u * ((EIGHT_NAME_ROW + (seat & 1u)) * 64u + (unsigned)(column + at)) + 1u,
++				name[at] == '.' ? TEXT_SPACE : (uint8_t)(name[at] - 0x30));
++	}
++}
++
++/* each frame: the coin's screen (where the players choose) laid out for eight while players 5 to 8 are about; when
++   that begins or ends, the names and the stage moved, and the four's pictures as the game has them again, or off
++   once a game begins */
++static bool on_coin_screen(void)
++{
++	return game_on == 0u && scene == 1u && scene_step >= 3u;    /* (scenes/attract.c, coin_screen_show: its drawing and wait) */
++}
++
++/* the sprites of the eight pictures off */
++static void eight_pictures_off(unsigned from_seat)
++{
++	for (unsigned seat = from_seat; seat < SEATS; seat++)
++	{
++		io_write8(SPRITE_RAM + 8u * picture_slot(seat), (uint8_t)(2u * seat));
++		io_write8(SPRITE_RAM + 8u * (picture_slot(seat) + 1u), (uint8_t)(2u * seat + 1u));
++		write_portrait(PORTRAIT_SLOT + PORTRAIT_SLOTS * seat, 0u, 0u, 0u, 0u, -1);
++	}
++}
++
++static void eight_layout(void)
++{
++	const bool wanted = mod_seats_second_row() && on_coin_screen() && !g_plain;
++
++	if (wanted == g_eight)
++		return;
++	if (wanted)
++	{
++		for (unsigned seat = 0; seat < SEATS; seat++)
++		{
++			draw_name(seat, NULL);
++			g_shown[seat] = 0u;
++		}
++		if (g_stage_shown)
++			draw_stage(NULL);
++		g_eight = true;
++		return;
++	}
++	/* (its rows of names and the stage cleared; still the choice's screen, the four's pictures back as the game has
++	   them, those of the four with lives; else, a game begun, the pictures off) */
++	for (unsigned row = 0; row < 2u; row++)
++		for (unsigned column = 12; column < 52u; column++)
++			io_write8(TILE_RAM + 2u * ((EIGHT_NAME_ROW + row) * 64u + column) + 1u, TEXT_SPACE);
++	draw_stage(NULL);
++	g_eight = false;
++	if (on_coin_screen())
++	{
++		uint32_t players = 0u;
++
++		for (unsigned seat = 0; seat < 4u; seat++)
++			if (PLAYER(SEAT_RECORD(seat))->lives != 0u)
++				players |= 1u << seat;
++		eight_pictures_off(0u);
++		draw_turtle_pictures(3u, players);
++	}
++	else
++		eight_pictures_off(0u);
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		g_shown[seat] = 0u;
++	g_stage_shown = 0u;
 +}
 +
 +/* ---- BEST 10 PLAYERS (scenes/attract.c): the extra characters' portraits behind the table with the turtles' ---- */
