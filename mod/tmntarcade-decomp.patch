@@ -38,10 +38,10 @@ index 29895b3..47f0d4d 100644
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
  target_link_libraries(tmnt_rom_set PUBLIC tmnt_runtime)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..0e5227b 100644
+index a0895c2..bb70981 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,159 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,165 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -164,6 +164,12 @@ index a0895c2..0e5227b 100644
 +int mod_object_behind(uint32_t object);
 +void mod_stage_camera(int on, int x, int y);
 +void mod_stage_shake(unsigned frames);
++void mod_boss_shade(unsigned level);    /* (the boss's colours by the fifths of his life left, 0 to 5: 5 as he is) */
++void mod_boss_reset(void);
++void mod_boss_effect(unsigned which);
++/* (the other palette effects the boss's program asks for: mod/tools/build_stage.py, BOSS_EFFECTS) */
++enum { MOD_BOSS_HIT, MOD_BOSS_POSE, MOD_BOSS_LIGHTS_DOWN_A, MOD_BOSS_LIGHTS_DOWN_B, MOD_BOSS_LIGHTS_UP_B, MOD_BOSS_RIG,
++	MOD_BOSS_LIGHTS_UP_A };
 +unsigned mod_enemies_about(void);
 +void mod_food_jumps_out(uint32_t object);
 +const mod_stage_view *mod_stage(void);
@@ -1202,10 +1208,10 @@ index 0000000..e09554e
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..2078209
+index 0000000..9717f09
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,310 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1222,10 +1228,195 @@ index 0000000..2078209
 +
 +#include <stdio.h>
 +#include <stdlib.h>
++#include <stdbool.h>
 +#include <string.h>
 +
 +static uint8_t *g_file;
 +static mod_stage_view g_view;
++
++/* The boss's palette effects (mod/tools/build_stage.py, shade_block): his colours by the fifths of his life left
++   (0 to 5), and the others his program asks for (MOD_BOSS_), each its steps of so many frames of the same few
++   colours, of the extra palette's page or of the backdrop. They run as that game's palette jobs: a few at once, a
++   step's colours each so many frames, one that goes round for ever until it is replaced, one that stops leaving its
++   last colours. His colours' job is the first; mod_boss_shade runs them all, a frame each call. */
++enum { SHADE_EFFECTS = 16, SHADE_JOBS = 6, SHADE_PLACES = 8 };
++typedef struct
++{
++	unsigned count, loops, steps;
++	uint16_t places[SHADE_PLACES];
++	const uint8_t *first;
++} shade_effect;
++static struct
++{
++	unsigned page, effects;
++	shade_effect effect[SHADE_EFFECTS];
++	struct { int effect; unsigned step, wait; } job[SHADE_JOBS];
++	uint8_t kept[SHADE_EFFECTS][SHADE_PLACES][2];   /* (each place's colour as loaded, for mod_boss_reset) */
++	bool have_kept;
++} g_shade;
++
++static void shade_load(const uint8_t *at, size_t left)
++{
++	const uint8_t *const end = at + left;
++
++	memset(&g_shade, 0, sizeof(g_shade));
++	for (unsigned job = 0; job < SHADE_JOBS; job++)
++		g_shade.job[job].effect = -1;
++	if (left < 6u || memcmp(at, "SHD2", 4) != 0 || at[5] > SHADE_EFFECTS)
++		return;
++	g_shade.page = at[4];
++	g_shade.effects = at[5];
++	at += 6;
++	for (unsigned number = 0; number < g_shade.effects; number++)
++	{
++		shade_effect *effect = &g_shade.effect[number];
++
++		if (at >= end || at[0] == 0u || at[0] > SHADE_PLACES || (size_t)(end - at) < 3u + 2u * at[0])
++		{
++			g_shade.effects = 0;
++			return;
++		}
++		effect->count = at[0];
++		for (unsigned place = 0; place < effect->count; place++)
++			effect->places[place] = (uint16_t)(at[1 + 2 * place] << 8 | at[2 + 2 * place]);
++		at += 1 + 2 * effect->count;
++		effect->loops = at[0];
++		effect->steps = at[1];
++		effect->first = at + 2;
++		at += 2;
++		if (effect->steps == 0u || (size_t)(end - at) < effect->steps * (1u + 2u * effect->count))
++		{
++			g_shade.effects = 0;
++			return;
++		}
++		at += effect->steps * (1u + 2u * effect->count);
++	}
++}
++
++/* a place's colour: of the extra palette's page (as the palette RAM's words), or of the backdrop (as red, green,
++   blue: the word turned as mod/tools/simpstage.py turns them) */
++static uint8_t *shade_place(uint16_t place, bool *backdrop)
++{
++	*backdrop = (place & 0x8000u) != 0u;
++	if (*backdrop)
++		return (place & 0x7FFFu) < 16u * (unsigned)g_view.rows ? (uint8_t *)g_view.palette + 3u * (place & 0x7FFFu) : NULL;
++	return (g_shade.page * 256u + place) * 2u + 1u < sizeof(mod_palette) ? mod_palette + (g_shade.page * 256u + place) * 2u : NULL;
++}
++
++static void shade_set(uint16_t place, unsigned word)
++{
++	bool backdrop;
++	uint8_t *at = shade_place(place, &backdrop);
++
++	if (!at)
++		return;
++	if (backdrop)
++	{
++		for (unsigned part = 0; part < 3u; part++)
++		{
++			const unsigned five = (word >> (5u * part)) & 31u;
++
++			at[part] = (uint8_t)(five << 3 | five >> 2);
++		}
++		return;
++	}
++	at[0] = (uint8_t)(word >> 8);
++	at[1] = (uint8_t)word;
++}
++
++/* each place's colour as it was loaded: kept the first time, put back by mod_boss_reset */
++static void shade_keep(void)
++{
++	if (g_shade.have_kept)
++		return;
++	g_shade.have_kept = true;
++	for (unsigned number = 0; number < g_shade.effects; number++)
++		for (unsigned place = 0; place < g_shade.effect[number].count; place++)
++		{
++			bool backdrop;
++			const uint8_t *at = shade_place(g_shade.effect[number].places[place], &backdrop);
++
++			if (at && backdrop)
++			{
++				g_shade.kept[number][place][0] = (uint8_t)((at[0] >> 3) | (at[1] >> 3) << 5);
++				g_shade.kept[number][place][1] = (uint8_t)((at[1] >> 6) | (at[2] >> 3) << 2);
++			}
++			else if (at)
++			{
++				g_shade.kept[number][place][0] = at[1];
++				g_shade.kept[number][place][1] = at[0];
++			}
++		}
++}
++
++static void shade_start(unsigned job, unsigned number)
++{
++	if (number >= g_shade.effects || job >= SHADE_JOBS)
++		return;
++	g_shade.job[job].effect = (int)number;
++	g_shade.job[job].step = 0;
++	g_shade.job[job].wait = 0;
++}
++
++/* the boss's colours as loaded, and no effects running (at his coming in, and the stage's start) */
++void mod_boss_reset(void)
++{
++	shade_keep();
++	for (unsigned job = 0; job < SHADE_JOBS; job++)
++		g_shade.job[job].effect = -1;
++	for (unsigned number = 0; number < g_shade.effects; number++)
++		for (unsigned place = 0; place < g_shade.effect[number].count; place++)
++			shade_set(g_shade.effect[number].places[place], (unsigned)g_shade.kept[number][place][1] << 8 | g_shade.kept[number][place][0]);
++}
++
++/* one of the effects his program asks for (MOD_BOSS_), in a free job (or the one already running it) */
++void mod_boss_effect(unsigned which)
++{
++	const unsigned number = 6u + which;
++	unsigned job, free_job = SHADE_JOBS;
++
++	for (job = 1; job < SHADE_JOBS; job++)
++	{
++		if (g_shade.job[job].effect == (int)number)
++			break;
++		if (g_shade.job[job].effect < 0 && free_job == SHADE_JOBS)
++			free_job = job;
++	}
++	shade_start(job < SHADE_JOBS ? job : free_job, number);
++}
++
++/* each frame of the boss's: his colours' level (a new one starts its effect in the first job), and a frame of
++   every job */
++void mod_boss_shade(unsigned level)
++{
++	if (level < 6u && g_shade.job[0].effect != (int)level)
++		shade_start(0, level);
++	for (unsigned job = 0; job < SHADE_JOBS; job++)
++	{
++		const shade_effect *effect;
++		const uint8_t *step;
++
++		if (g_shade.job[job].effect < 0)
++			continue;
++		if (g_shade.job[job].wait != 0u && --g_shade.job[job].wait != 0u)
++			continue;
++		effect = &g_shade.effect[g_shade.job[job].effect];
++		if (g_shade.job[job].step >= effect->steps)
++		{
++			if (!effect->loops)
++			{
++				g_shade.job[job].effect = -1;   /* (stopped: its last colours stay) */
++				continue;
++			}
++			g_shade.job[job].step = 0;
++		}
++		step = effect->first + g_shade.job[job].step * (1u + 2u * effect->count);
++		for (unsigned place = 0; place < effect->count; place++)
++			shade_set(effect->places[place], (unsigned)step[1 + 2 * place] << 8 | step[2 + 2 * place]);
++		g_shade.job[job].wait = step[0];
++		g_shade.job[job].step++;
++	}
++}
 +
 +void mod_stage_load(const char *folder)
 +{
@@ -1274,6 +1465,8 @@ index 0000000..2078209
 +		g_view.spawns = after + 2;
 +		if (left < 2u + 13u * (size_t)g_view.spawn_count)
 +			g_view.spawn_count = 0;
++		else
++			shade_load(g_view.spawns + 13 * g_view.spawn_count, (size_t)(g_file + size - (g_view.spawns + 13 * g_view.spawn_count)));
 +	}
 +}
 +
@@ -1966,10 +2159,10 @@ index 886f6e7..483b004 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..098b9c8
+index 0000000..47e1478
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7075 @@
+@@ -0,0 +1,7632 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -5900,6 +6093,59 @@ index 0000000..098b9c8
 +	return type >= 46u ? 1u : 2u * (type - 41u);   /* (the stage's own: its set's burst, then the thing lying, flying) */
 +}
 +
++/* The tree's three bluebirds (that game's shaking scenery's children, 02DE75: its objects/bluebird.c, launched): they
++   wait unseen where they start, by the tree, until the tree comes on the screen (left of 160 there); then each flies
++   for 64 frames at its speeds (bluebird_launches, 02FF8B: across, deep and up, in 256ths a frame), the third from
++   the screen's front, four times its size and growing to its own in its first 16, and they land on the tree,
++   shaking it. There they sit, looking about now and then, until one is hit or the tree has scrolled left of its mark;
++   then it shakes the tree again and flies off to the right, rising. */
++#define TREE_BIRD_WAY 200u
++static const struct { int16_t dx, dy, dz, x_speed, y_speed, z_speed; uint16_t mark; } k_tree_birds[3] = {
++	{ -128, -3, 184, 0x200, 0, -0x100, 0xC0 }, { 80, -3, 160, -0x100, 0, -0x100, 0xE0 },
++	{ -272, -67, 32, 0x400, 0x100, 0x100, 0xA0 } };
++static uint32_t g_bird_tree[64];        /* (a tree's bird's tree, by its slot) */
++static uint8_t g_bird_launch[64];
++static void shake_tree(uint32_t tree);
++static uint32_t g_door_called;       /* (the woman in the apron's restaurant door, hit: it calls her over) */
++static uint32_t springfield_put(unsigned type, int screen_x, int depth, unsigned height, unsigned way, unsigned number,
++	unsigned flags);
++
++static void tree_birds(uint32_t tree)
++{
++	for (unsigned which = 0; which < 3u; which++)
++	{
++		const uint32_t bird = springfield_put(40u, (int16_t)OBJECT(tree)->screen_x + k_tree_birds[which].dx,
++			(int16_t)OBJECT(tree)->screen_y + k_tree_birds[which].dy, OBJECT(tree)->height_whole + (unsigned)k_tree_birds[which].dz,
++			TREE_BIRD_WAY, which, 0u);
++
++		if (bird)
++		{
++			g_bird_tree[((bird - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = tree;
++			g_bird_launch[((bird - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = (uint8_t)which;
++		}
++	}
++}
++
++/* the bird's tree while it is still the tree */
++static uint32_t bird_tree(uint32_t bird)
++{
++	const uint32_t tree = g_bird_tree[((bird - OBJECT_ADDRESS(0)) / 0x50u) & 63u];
++
++	return tree != 0u && (OBJECT(tree)->kind & 0x7Fu) == GOON_KIND && goon_of(tree)->hat == 11u && goon_of(tree)->variant == 5u
++		? tree : 0u;
++}
++
++/* off the tree: it shakes the tree, and flies off to the right, rising */
++static void bird_off_tree(uint32_t object, goon *g)
++{
++	shake_tree(bird_tree(object));
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	replay(object, g, 2u);
++	OBJECT(object)->x_speed = 0x100;
++	face(object, 1);
++	g->step = 16u;
++}
++
 +static void animal_enter(uint32_t object, goon *g)
 +{
 +	OBJECT(object)->flags &= (uint8_t)~0x82u;       /* (not shown until it is put where it starts) */
@@ -5908,7 +6154,8 @@ index 0000000..098b9c8
 +	replay(object, g, obstacle(g->type) ? obstacle_look(g->type) : g->type == 40u ? 2u : g->type == 41u ? 1u : M_RUN);
 +	g->paces = 2u;          /* (the runs it has before it runs off) */
 +	/* (a thing to throw that its stage's list put in lies where it is put: it does not come down from above) */
-+	g->step = obstacle(g->type) ? (g->put ? 31u : 32u) : g->type == 40u ? 10u : g->type == 41u ? 20u : 0u;
++	g->step = obstacle(g->type) ? (g->put ? 31u : 32u) : g->type == 40u ? (g->put == TREE_BIRD_WAY + 1u ? 50u : 10u)
++		: g->type == 41u ? 20u : 0u;
 +	if (obstacle(g->type) && g->put)
 +		OBJECT(object)->flags |= 0x80u;
 +	g->put = 0u;
@@ -5921,6 +6168,12 @@ index 0000000..098b9c8
 +	OBJECT(object)->health_bars = 0x40u;
 +	OBJECT(object)->health = 0x10u;
 +	stand_still(object);
++	if (g->type == 40u && g->step == 52u)   /* (a bird on the tree: off it) */
++	{
++		bird_off_tree(object, g);
++		OBJECT(object)->routine = ANIMAL;
++		return;
++	}
 +	if (g->type == 40u)             /* (the bluebird: it jumps up, and flies off) */
 +	{
 +		replay(object, g, 2u);
@@ -6056,6 +6309,65 @@ index 0000000..098b9c8
 +			replay(object, g, 2u);
 +			g->timer = 0x10u;
 +			g->step = 13u;
++		}
++		break;
++	case 50:        /* (a tree's bird, unseen, until the tree is on the screen) */
++		{
++			const uint32_t tree = bird_tree(object);
++			const unsigned which = g_bird_launch[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] % 3u;
++
++			if (!tree)
++			{
++				remove_object(object);
++				break;
++			}
++			if ((int16_t)OBJECT(tree)->screen_x >= 0x160)
++				break;
++			OBJECT(object)->flags |= 0x80u;
++			OBJECT(object)->x_speed = k_tree_birds[which].x_speed;
++			face(object, OBJECT(object)->x_speed);
++			if (which == 2u)
++			{
++				replay(object, g, 4u);
++				g->zoom = 0x10u;
++			}
++			g->timer = 0x40u;
++			g->step = 51u;
++		}
++		break;
++	case 51:        /* (flying to the tree) */
++		{
++			const unsigned which = g_bird_launch[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] % 3u;
++
++			OBJECT(object)->x += (uint32_t)(int32_t)k_tree_birds[which].x_speed;
++			OBJECT(object)->y += (uint32_t)(int32_t)k_tree_birds[which].y_speed;
++			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + (uint16_t)k_tree_birds[which].z_speed);
++			if (which == 2u && g->zoom != 0u && (g->zoom = (uint8_t)(g->zoom + 3u)) >= 0x40u)
++				g->zoom = 0u;           /* (its own size, after 16 frames) */
++			if (g->timer == 8u)
++				replay(object, g, 2u);
++			if (--g->timer == 0u)
++			{
++				OBJECT(object)->x_speed = 0;
++				OBJECT(object)->flags |= 2u;    /* (where a blow reaches it) */
++				replay(object, g, which != 0u ? 3u : 1u);
++				shake_tree(bird_tree(object));
++				g->step = 52u;
++			}
++		}
++		break;
++	case 52:        /* (on the tree, looking about) */
++		{
++			const uint32_t tree = bird_tree(object);
++			const unsigned which = g_bird_launch[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] % 3u;
++
++			if (((roll(object) + which) & 0x3Fu) == 0u)
++			{
++				replay(object, g, g->animation ^ 2u);
++				OBJECT(object)->flags ^= 0x40u;
++			}
++			if (!tree || (int16_t)OBJECT(tree)->screen_x <= (int)k_tree_birds[which].mark)
++				bird_off_tree(object, g);
 +		}
 +		break;
 +	case 13:        /* (its jump up) */
@@ -6416,7 +6728,10 @@ index 0000000..098b9c8
 +   there (an extra character's: mod_blow; a turtle's, an ordinary one's 4). Knocked down with his life at or under
 +   the players' mark (64, 32, 16, 0 for 1 to 4), he is beaten: his tune, the rig goes up, he blinks out, and the
 +   stage can end (mod_scroll_end). His blows take a turtle's bars as there a player's life: his table's damage, of
-+   a life of 40, in tenths. As he lands the backdrop shakes; hit, posing and beaten he flashes. */
++   a life of 40, in tenths. As he lands the backdrop shakes. His colours and the arena's are that game's palette
++   effects (runtime/src/mod_stage.c, mod_boss_shade): the lights go down as he comes in and up again as he lands and
++   as he is beaten, he sparkles posing, flashes red when hit, and as his life goes his colours flicker, pulse and
++   flash red (wrestler_shade). */
 +enum { WR_BEATEN = 0, WR_GAUGE = 4, WR_ANIMATIONS = 8, WR_BOXES = 40, WR_JUMP = 72, WR_QUICK = 88, WR_GUARD = 92, WR_SPEEDS = 96 };
 +enum { WR_STAND, WR_WALK, WR_WIND_UP, WR_FLINCH, WR_KNOCKED, WR_GET_UP, WR_BEATEN_LOOK, WR_JUMP_START, WR_GUARDING, WR_JUMP_TOP,
 +	WR_TAUNT, WR_LANDED, WR_JUMP_DOWN, WR_LYING, WR_SUIT, WR_POSE };
@@ -6425,6 +6740,7 @@ index 0000000..098b9c8
 +	WS_BLINK };
 +static bool g_wrestler_beaten;
 +static uint32_t g_wrestler_rig;
++static unsigned g_wrestler_shade;       /* (the lowest of his colours' levels so far: 5 as he is) */
 +static uint32_t springfield_prop(unsigned which, int screen_x, int depth, unsigned height, unsigned gone);
 +static uint32_t springfield_prop_doing(unsigned which, int screen_x, int depth, unsigned height, unsigned gone, unsigned doing,
 +	unsigned other);
@@ -6512,6 +6828,10 @@ index 0000000..098b9c8
 +	g->swings = 0u;                 /* (the hits since he was last knocked down) */
 +	g->target = 4u;
 +	g_wrestler_beaten = false;
++	g_wrestler_shade = 5u;
++	mod_boss_reset();
++	mod_boss_effect(MOD_BOSS_LIGHTS_DOWN_A);        /* (the arena's lights go down as he comes in) */
++	mod_boss_effect(MOD_BOSS_LIGHTS_DOWN_B);
 +	wrestler_play(object, g, WR_SUIT);
 +	g_wrestler_rig = 0u;            /* (the rig is put in once his place on the screen is known: WS_DROP) */
 +	g->paces = 0u;
@@ -6593,7 +6913,7 @@ index 0000000..098b9c8
 +	stand_still(object);
 +	OBJECT(object)->height_speed = 0;
 +	effect(0x6600u, 0xA8u);
-+	g->stay = 8u;
++	mod_boss_effect(MOD_BOSS_HIT);
 +	g->hitter = by_player ? (uint8_t)((attacker - OBJECT_ADDRESS(0)) / 0x50u + 1u) : 0u;
 +	g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
 +	if (getenv("TMNT_GOONS_LOG"))
@@ -6609,16 +6929,42 @@ index 0000000..098b9c8
 +	wrestler_knock_down(object, g);
 +}
 +
++/* His colours by his life, as there (boss_shade_by_vitality): his gauge's five pieces of his table's life a piece by
++   the players, from the last five of his life at the start; the level the fifths left (1 to 4, 5 unhurt), only ever
++   lower; 0 once beaten (his colours as they were). Each level's colours go round (runtime/src/mod_stage.c). */
++static void wrestler_shade(goon *g)
++{
++	const unsigned piece = DATA8(wrestler_table(WR_GAUGE + wrestler_players() - 1u));
++	const uint8_t over = (uint8_t)(g->life - (uint8_t)(0xC0u - 5u * piece));
++	unsigned level = 1u, threshold = piece;
++
++	if (g_wrestler_beaten || g->life == 0u)
++		g_wrestler_shade = 0u;
++	else if (piece != 0u)
++	{
++		while (threshold < over && level < 5u)
++		{
++			threshold += piece;
++			level++;
++		}
++		if (level < g_wrestler_shade)
++		{
++			g_wrestler_shade = level;
++			if (getenv("TMNT_GOONS_LOG"))
++				fprintf(stderr, "frame %llu: the wrestler's colours go to level %u (life %u)\n", (unsigned long long)tmnt_board.frame,
++					level, g->life);
++		}
++	}
++	mod_boss_shade(g_wrestler_shade);
++}
++
 +static void wrestler(uint32_t object, goon *g)
 +{
 +	const uint32_t rig = g_wrestler_rig;
 +	const bool rig_there = rig != 0u && (OBJECT(rig)->kind & 0x7Fu) == GOON_KIND && goon_of(rig)->hat == 11u;
 +
-+	if (g->stay != 0u)              /* (flashing, in the sprite palette 7, as there his palette when hit, posing, beaten) */
-+	{
-+		g->stay--;
-+		OBJECT(object)->colour = (g->stay & 2u) != 0u ? 0x07u : 0xFFu;
-+	}
++	wrestler_shade(g);
++
 +	if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u)     /* (once a blow: its first frame that lands) */
 +	{
 +		static uint64_t logged;
@@ -6651,7 +6997,7 @@ index 0000000..098b9c8
 +		if (g->timer != 0u && --g->timer == 0u)
 +		{
 +			effect(0x6700u, 0u);
-+			g->stay = 16u;
++			mod_boss_effect(MOD_BOSS_POSE);
 +			wrestler_play(object, g, WR_POSE);
 +			g->lying = 0x40u;
 +		}
@@ -6668,6 +7014,8 @@ index 0000000..098b9c8
 +			stand_still(object);
 +			effect(0x6400u, 0u);
 +			mod_stage_shake(16u);
++			mod_boss_effect(MOD_BOSS_LIGHTS_UP_B);  /* (some of the arena's lights come up, and the rig's flicker) */
++			mod_boss_effect(MOD_BOSS_RIG);
 +			wrestler_play(object, g, WR_LANDED);
 +			g->timer = 0x40u;
 +			g->step = WS_LANDED;
@@ -6849,7 +7197,7 @@ index 0000000..098b9c8
 +		if (--g->timer == 0u)
 +		{
 +			effect(0x6700u, 0u);
-+			g->stay = 16u;
++			mod_boss_effect(MOD_BOSS_LIGHTS_UP_A);  /* (the rest of the arena's lights come up again) */
 +			g->timer = 0x40u;
 +			g->step = WS_BLINK;
 +		}
@@ -6866,6 +7214,7 @@ index 0000000..098b9c8
 +			g_wrestler_rig = 0u;
 +			g_wrestler_beaten = true;
 +			mod_music(0u);
++			mod_boss_reset();
 +			remove_object(object);
 +		}
 +		break;
@@ -8426,16 +8775,16 @@ index 0000000..098b9c8
 +/* One of that game's put where its list says: an object of the first group, as a Foot soldier is spawned
 +   (objects/spawns.c), at a place on the screen (an object's is its own less the spawns' scroll, plus 1A0 across and
 +   100 in depth) and a height, with its way in, that way's number and its flags for its start (enter) */
-+static bool springfield_put(unsigned type, int screen_x, int depth, unsigned height, unsigned way, unsigned number, unsigned flags)
++static uint32_t springfield_put(unsigned type, int screen_x, int depth, unsigned height, unsigned way, unsigned number, unsigned flags)
 +{
 +	uint32_t object = 0, free = 0;
 +	unsigned n;
 +
 +	if (mod_goon_block_of(type) == 0u)
-+		return false;
++		return 0u;
 +	take_free_object_in_group(0u, &object, &free);
 +	if (!free)
-+		return false;
++		return 0u;
 +	n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
 +	memset(OBJECT(object), 0, 0x50u);
 +	OBJECT(object)->flags = 1u;
@@ -8454,7 +8803,7 @@ index 0000000..098b9c8
 +	if (getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu comes in beside Springfield's street (type %u, way %u, at %d, %d)\n", n,
 +			(unsigned long long)tmnt_board.frame, type, way, screen_x, depth);
-+	return true;
++	return object;
 +}
 +
 +/* The stage's length: that game's screen scrolls to 1359 across its stage (its camera's record), further than the
@@ -8509,6 +8858,8 @@ index 0000000..098b9c8
 +	p->timer = 4u;
 +	p->variant = (uint8_t)doing;
 +	p->paces = (uint8_t)other;
++	p->bob = (uint8_t)which;        /* (its own look: a door's shut) */
++	p->sweep_way = (uint8_t)which;  /* (its look now) */
 +	p->life = doing == 5u ? 5u : 1u;        /* (the foods it has to drop) */
 +	p->step = 0u;
 +	OBJECT(object)->flags = 0x81u;
@@ -8534,9 +8885,60 @@ index 0000000..098b9c8
 +
 +	if (which >= DATA32(mod_goon_block_of(45u)))
 +		return;
++	goon_of(object)->sweep_way = (uint8_t)which;    /* (its look now: it goes round, run_prop) */
 +	g_block = 45u;
 +	set_animation(0u, object, animation_address(which));
 +	g_block = own;
++}
++
++/* how many enemies a door lets out, by the players in the game */
++static unsigned door_let_out(const goon *p)
++{
++	const unsigned seats = players() > 0u ? (players() < 4u ? players() : 4u) : 1u;
++
++	return (p->kept >> (2u * (seats - 1u))) & 3u;
++}
++
++/* the tree shaken (hit, or a bird landing on it or leaving it) for 12 frames */
++static void shake_tree(uint32_t tree)
++{
++	if (tree != 0u && goon_of(tree)->shown == 0u)
++		goon_of(tree)->shown = 12u;
++}
++
++/* A door striking as it swings open (its look's box: mod/tools/mapping.py, STAGE1_PROP_STRIKES), as that game's do:
++   a blow of a bar, which knocks a player down (the turtle's reaction 4) or makes it flinch (0); or no more */
++static void door_strikes(uint32_t object, bool on, bool knocks)
++{
++	if (!on)
++	{
++		OBJECT(object)->flags &= (uint8_t)~0x0Cu;
++		return;
++	}
++	OBJECT(object)->flags |= 0x04u;
++	OBJECT(object)->attack = knocks ? 4u : 0u;
++	OBJECT(object)->damage = 0x102u;
++}
++
++/* a look's frames once round */
++static unsigned prop_time(unsigned which)
++{
++	const unsigned own = g_block;
++	unsigned time;
++
++	if (which >= DATA32(mod_goon_block_of(45u)))
++		return 1u;
++	g_block = 45u;
++	time = time_of(which);
++	g_block = own;
++	return time != 0u ? time : 1u;
++}
++
++/* a look that goes round there: again from its start once it is over */
++static void prop_round(uint32_t object, unsigned which)
++{
++	if (OBJECT(object)->frame_time == 0u)
++		prop_look(object, which);
 +}
 +
 +static void run_prop(uint32_t object, goon *p)
@@ -8547,15 +8949,20 @@ index 0000000..098b9c8
 +	{
 +		if (--p->timer == 0u)
 +		{
-+			if (p->variant == 3u || p->variant == 6u)       /* (one who walks in: from 64 to the right of where it stops) */
++			if (p->variant == 3u || p->variant == 6u || p->variant == 10u)  /* (one who walks in: from 64 to the right of
++			                                                                   where it stops) */
 +			{
++				p->lying = (uint16_t)(OBJECT(object)->x >> 8);  /* (the woman's place, which she keeps near) */
 +				OBJECT(object)->x += 64u << 8;
 +				OBJECT(object)->x_speed = -0x100;
 +				p->stay = 0x40u;
 +				OBJECT(object)->flags |= 0x40u;
 +			}
-+			if (p->variant == 5u || p->variant == 6u)       /* (one that can be hit) */
++			if (p->variant == 5u || p->variant == 6u || p->variant == 11u)  /* (one that can be hit) */
 +			{
++				if (p->variant == 11u)  /* (the door is at the floor's back, behind the raised strip: a blow from the
++				                           strip's front reaches it) */
++					OBJECT(object)->depth = 24u;
 +				OBJECT(object)->flags |= 2u;
 +				OBJECT(object)->health_bars = 0x40u;
 +				OBJECT(object)->health = 0x10u;
@@ -8569,6 +8976,13 @@ index 0000000..098b9c8
 +		remove_object(object);
 +		return;
 +	}
++	if ((OBJECT(object)->flags & 0x0Cu) == 0x0Cu)  /* (a door's blow has landed: it can land on another too) */
++	{
++		OBJECT(object)->flags &= (uint8_t)~0x08u;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: a door's swing hits (knocks down %u)\n", (unsigned long long)tmnt_board.frame,
++				OBJECT(object)->attack == 4u);
++	}
 +	if (OBJECT(object)->routine == 4u)      /* (hit: the tree shakes and drops a food, the girl drops hers) */
 +	{
 +		OBJECT(object)->routine = 0u;
@@ -8576,6 +8990,17 @@ index 0000000..098b9c8
 +		OBJECT(object)->health = 0x10u;
 +		OBJECT(object)->flags &= (uint8_t)~0xEu;
 +		effect(MOD_SOUND_HIT, 0xA8u);
++		if (p->variant == 11u)          /* (the restaurant's door: it calls its owner over) */
++		{
++			if (p->step == 0u)
++			{
++				p->step = 1u;
++				g_door_called = object;
++				if (getenv("TMNT_GOONS_LOG"))
++					fprintf(stderr, "frame %llu: the restaurant door is hit, and calls its owner\n", (unsigned long long)tmnt_board.frame);
++			}
++			return;
++		}
 +		if (p->life != 0u)
 +		{
 +			p->life--;
@@ -8624,24 +9049,334 @@ index 0000000..098b9c8
 +				OBJECT(object)->x_speed = 0;
 +		}
 +		break;
-+	case 4:                 /* (one who runs off to the right, at its scroll: 2 a frame) */
-+		if (p->step == 0u && scroll >= 120)
++	/* The boy in sunglasses (that game's kid_in_sunglasses, type 2A): at the scroll 288 he runs right (2 a frame, his
++	   look running) for 44 frames; turns away (his own look) off the pavement, 1.25 across and 0.83 to the front a
++	   frame (heading E8 at 30 there), 24 frames; walks right and back 12 (1.25 and 0.5); stops facing left (his look
++	   stopped) 64; walks left 16 (2), dashes left 24 (5, his look dashing), stops 64, and walks off to the left. */
++	case 4:
++		{
++			static const struct { int16_t x, y; uint8_t look, frames, left; } k_boy[] = {
++				{ 0x200, 0, 0, 44, 0 }, { 0x13F, -0xD5, 0xFF, 24, 0 }, { 0x140, 0x80, 0, 12, 0 }, { 0, 0, 1, 64, 1 },
++				{ -0x200, 0, 0, 16, 1 }, { -0x500, 0, 2, 24, 1 }, { 0, 0, 1, 64, 1 }, { -0x200, 0, 0, 0, 1 } };
++
++			if (p->step == 0u)
++			{
++				if (p->lying == 0u || scroll < (int)p->lying)
++					break;
++				p->step = 1u;
++				p->stay = 1u;
++			}
++			if (p->stay != 0u && --p->stay == 0u && p->step <= sizeof(k_boy) / sizeof(k_boy[0]))
++			{
++				const unsigned at = p->step - 1u;
++
++				prop_look(object, k_boy[at].look == 0xFFu ? p->bob : p->paces + k_boy[at].look);
++				OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x40u) | (k_boy[at].left ? 0x40u : 0u));
++				OBJECT(object)->x_speed = k_boy[at].x;
++				OBJECT(object)->y_speed = k_boy[at].y;
++				p->stay = k_boy[at].frames;
++				p->step++;
++			}
++			OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++			OBJECT(object)->y += (uint32_t)(int32_t)OBJECT(object)->y_speed;
++		}
++		break;
++	/* A bystander (that game's bystander, type 29): once the police car stops (the scroll 672) it is startled (its
++	   look 'other'), and when that is over flees to the left at 2 a frame (its record's other look). */
++	case 9:
++		if (p->step == 0u && p->lying != 0u && scroll >= (int)p->lying)
 +		{
 +			prop_look(object, p->paces);
-+			OBJECT(object)->flags &= (uint8_t)~0x40u;
++			p->stay = (uint16_t)prop_time(p->paces);        /* (once round) */
 +			p->step = 1u;
 +		}
-+		if (p->step == 1u)
-+			OBJECT(object)->x += 0x200u;
++		else if (p->step == 1u && --p->stay == 0u)
++		{
++			prop_look(object, p->kept);
++			OBJECT(object)->flags |= 0x40u;
++			p->step = 2u;
++			if (getenv("TMNT_GOONS_LOG"))
++				fprintf(stderr, "frame %llu: a bystander flees\n", (unsigned long long)tmnt_board.frame);
++		}
++		else if (p->step == 2u)
++			OBJECT(object)->x -= 0x200u;
++		break;
++	/* The woman in the apron (that game's woman_in_apron, type 08): she walks in (64 frames), stands (her look
++	   'other') 32 frames, and wanders: she walks (her own look) left or right by chance, or back towards her place
++	   once she is 48 from it, 1 a frame for 16 to 79 frames, and stands 32 again. Her restaurant's door hit, she runs
++	   to it (4 a frame), steps into the doorway as it swings open (8 frames), stands there 32, and steps back out. */
++	case 10:
++		{
++			const uint32_t door = g_door_called;
++
++			if (door != 0u && p->step <= 2u && (OBJECT(door)->kind & 0x7Fu) == GOON_KIND && goon_of(door)->hat == 11u)
++			{
++				OBJECT(object)->x_speed = OBJECT(door)->x > OBJECT(object)->x ? 0x400 : -0x400;
++				face(object, OBJECT(object)->x_speed);
++				prop_look(object, p->bob);
++				p->its_hat = door;
++				g_door_called = 0u;
++				p->step = 3u;
++			}
++			switch (p->step)
++			{
++			case 0:                 /* (walking in) */
++				OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++				if (--p->stay == 0u)
++				{
++					OBJECT(object)->x_speed = 0;
++					prop_look(object, p->paces);
++					p->stay = 32u;
++					p->step = 1u;
++				}
++				break;
++			case 1:                 /* (standing) */
++				if (--p->stay == 0u)
++				{
++					const int away = (int)(OBJECT(object)->x >> 8) - (int)p->lying;
++
++					p->stay = (uint16_t)((roll(object) & 0x3Fu) + 0x10u);
++					OBJECT(object)->x_speed = away > 48 ? -0x100 : away < -48 ? 0x100 : (roll(object) & 0x80u) ? 0x100 : -0x100;
++					face(object, OBJECT(object)->x_speed);
++					prop_look(object, p->bob);
++					p->step = 2u;
++				}
++				break;
++			case 2:                 /* (walking about) */
++				OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++				if (--p->stay == 0u)
++				{
++					OBJECT(object)->x_speed = 0;
++					prop_look(object, p->paces);
++					p->stay = 32u;
++					p->step = 1u;
++				}
++				break;
++			case 3:                 /* (running to her door) */
++				{
++					const uint32_t at = p->its_hat;
++					const int apart = (int)(OBJECT(at)->x >> 8) - (int)(OBJECT(object)->x >> 8);
++
++					OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++					if (apart < 4 && apart > -4)
++					{
++						OBJECT(object)->x_speed = 0;
++						if ((OBJECT(at)->kind & 0x7Fu) == GOON_KIND && goon_of(at)->hat == 11u && goon_of(at)->variant == 11u)
++						{
++							goon_of(at)->step = 2u;         /* (she works it) */
++							if (getenv("TMNT_GOONS_LOG"))
++								fprintf(stderr, "frame %llu: the owner opens the restaurant door\n", (unsigned long long)tmnt_board.frame);
++						}
++						p->stay = 8u;
++						p->step = 4u;
++					}
++				}
++				break;
++			case 4:                 /* (behind it) */
++				OBJECT(object)->y += 0x100u;
++				if (--p->stay == 0u)
++				{
++					prop_look(object, p->paces);
++					p->stay = 32u;
++					p->step = 5u;
++				}
++				break;
++			case 5:
++				if (--p->stay == 0u)
++				{
++					prop_look(object, p->bob);
++					p->stay = 8u;
++					p->step = 6u;
++				}
++				break;
++			case 6:                 /* (back out) */
++				OBJECT(object)->y -= 0x100u;
++				if (--p->stay == 0u)
++				{
++					prop_look(object, p->paces);
++					p->stay = 1u;
++					p->step = 1u;
++				}
++				break;
++			}
++		}
++		break;
++	/* Her restaurant's door (that game's woman_in_apron_device, type 26): hit, it calls her over (above); as she comes
++	   to it it swings open (its look 'other', with its sound) once, and 32 frames after shuts (the next look, then its
++	   own), and 64 frames later can be hit again. Its swing strikes whoever is in front of it, and every other one
++	   knocks down (door_strikes). */
++	case 11:
++		if (p->step == 2u)
++		{
++			prop_look(object, p->paces);
++			effect(0x6000u, 0u);
++			door_strikes(object, true, (++p->swings & 1u) != 0u);  /* (every swing hits, every other knocks down) */
++			p->stay = (uint16_t)prop_time(p->paces);        /* (once round) */
++			p->step = 3u;
++		}
++		else if (p->step == 3u && --p->stay == 0u)
++		{
++			door_strikes(object, false, false);
++			prop_look(object, p->bob);
++			p->stay = 32u;
++			p->step = 4u;
++		}
++		else if (p->step == 4u && --p->stay == 0u)
++		{
++			prop_look(object, p->paces + 1u);
++			p->stay = 64u;
++			p->step = 5u;
++		}
++		else if (p->step == 5u && (--p->stay == 0u || (p->stay < 62u && OBJECT(object)->frame_time == 0u)))
++		{
++			prop_look(object, p->bob);
++			p->stay = 64u;
++			p->step = 6u;
++		}
++		else if (p->step == 6u && --p->stay == 0u)
++		{
++			OBJECT(object)->flags |= 2u;
++			p->step = 0u;
++		}
++		break;
++	/* The arcade's doors (that game's car_doors, type 12, saloon doors): 44 frames after their scroll they rattle
++	   (their look 0A, going round, 16 frames, with its sound) and swing shut (0B, then their look shut); 32 frames
++	   later they shake 8 and their enemies burst through (their own records); 54 frames after, the doors swing
++	   (0C, going round, with its sound) 16 frames an enemy let out, settle (0D) shut, and shake again. */
++	case 7:
++		switch (p->step)
++		{
++		case 0:
++			if (p->lying != 0u && scroll >= (int)p->lying)
++			{
++				p->stay = 44u;
++				p->step = 1u;
++			}
++			break;
++		case 1:
++			if (--p->stay == 0u)
++			{
++				prop_look(object, p->paces);
++				effect(0x6000u, 0u);
++				p->stay = 16u;
++				p->step = 2u;
++			}
++			break;
++		case 2:
++			prop_round(object, p->paces);
++			if (--p->stay == 0u)
++			{
++				prop_look(object, p->paces + 1u);
++				p->stay = 64u;  /* (at most, for its animation) */
++				p->step = 3u;
++			}
++			break;
++		case 3:
++			if (--p->stay == 0u || (p->stay < 62u && OBJECT(object)->frame_time == 0u))
++			{
++				prop_look(object, p->bob);
++				p->stay = 32u;
++				p->step = 4u;
++			}
++			break;
++		case 4:
++			if (p->stay > 24u)
++				OBJECT(object)->height ^= 0x100u;       /* (shaking, a pixel up and down, its first 8) */
++			if (--p->stay == 0u)
++			{
++				p->stay = 54u;
++				p->step = 5u;
++			}
++			break;
++		case 5:
++			if (--p->stay == 0u)
++			{
++				prop_look(object, p->paces + 2u);
++				effect(0x6000u, 0u);
++				p->stay = (uint16_t)(16u * door_let_out(p));
++				if (p->stay == 0u)
++					p->stay = 1u;
++				p->step = 6u;
++			}
++			break;
++		case 6:
++			prop_round(object, p->paces + 2u);
++			if (--p->stay == 0u)
++			{
++				prop_look(object, p->paces + 3u);
++				p->stay = 64u;
++				p->step = 7u;
++			}
++			break;
++		case 7:
++			if (--p->stay == 0u || (p->stay < 62u && OBJECT(object)->frame_time == 0u))
++			{
++				prop_look(object, p->bob);
++				p->stay = 8u;
++				p->step = 8u;
++			}
++			break;
++		case 8:
++			OBJECT(object)->height ^= 0x100u;
++			if (--p->stay == 0u)
++				p->step = 9u;
++			break;
++		}
++		break;
++	/* The shop's door (that game's door_kind_0f, type 0C): at its scroll it swings open (its look 0F, going round,
++	   with its sound), knocking down whoever it hits; once its animation has gone round it lets its enemies out
++	   (their own records), and 16 frames an enemy let out later, 24 if none, it swings shut (10, then its look
++	   shut). */
++	case 8:
++		if (p->step == 0u && p->lying != 0u && scroll >= (int)p->lying)
++		{
++			prop_look(object, p->paces);
++			effect(0x6000u, 0u);
++			door_strikes(object, true, true);               /* (swinging open, it knocks down whom it hits) */
++			p->stay = (uint16_t)prop_time(p->paces);        /* (once round) */
++			p->step = 1u;
++		}
++		else if (p->step == 1u && --p->stay == 0u)
++		{
++			door_strikes(object, false, false);
++			p->stay = door_let_out(p) != 0u ? (uint16_t)(16u * door_let_out(p)) : 24u;
++			p->step = 2u;
++		}
++		else if (p->step == 2u)
++		{
++			prop_round(object, p->paces);
++			if (--p->stay == 0u)
++			{
++				prop_look(object, p->paces + 1u);
++				p->stay = 64u;
++				p->step = 3u;
++			}
++		}
++		else if (p->step == 3u && (--p->stay == 0u || (p->stay < 62u && OBJECT(object)->frame_time == 0u)))
++		{
++			prop_look(object, p->bob);
++			p->step = 4u;
++		}
++		break;
++	case 5:                 /* (the tree: its three bluebirds, unseen until it is on the screen) */
++		if (p->step == 0u)
++		{
++			p->step = 1u;
++			tree_birds(object);
++		}
 +		break;
 +	default:                /* (only seen: gone once the scroll is past where it is gone, if it is) */
 +		if (p->lying != 0u && scroll >= (int)p->lying)
 +		{
 +			p->hat = 0u;
 +			remove_object(object);
++			return;
 +		}
 +		break;
 +	}
++	/* (its look over, it goes round again, as most of them do there: those that go on to another are seen to above) */
++	if (OBJECT(object)->frame_time == 0u)
++		prop_look(object, p->sweep_way);
 +}
 +
 +/* The stage's title, as that game's card says it, in place of the turtle game's first stage's: two lines of the
@@ -8677,6 +9412,7 @@ index 0000000..098b9c8
 +   holds and nothing comes; and the list's locks hold the scroll while more than their number are about. */
 +enum { SPRING_RECORD = 13, SPRING_PENDING = 12 };
 +static unsigned g_spring_next, g_spring_lock, g_spring_waiting;
++static uint8_t g_spring_done[64];       /* (the records taken, a bit each: some are taken out of turn) */
 +static bool g_spring_boss;              /* the boss is in */
 +static struct
 +{
@@ -8710,7 +9446,11 @@ index 0000000..098b9c8
 +
 +	if (record[6] == 0xFEu)         /* (a thing that is only seen, or that does a little) */
 +	{
-+		springfield_prop_doing(record[7], across - scroll + 96, depth, record[5], 8u * record[8], (unsigned)flags >> 4, record[9]);
++		const uint32_t prop = springfield_prop_doing(record[7], across - scroll + 96, depth, record[5], 8u * record[8],
++			(unsigned)flags >> 4, record[9]);
++
++		if (prop)
++			goon_of(prop)->kept = record[10];       /* (a door's enemies by the players: mod/tools/build_stage.py) */
 +		return;
 +	}
 +	if (record[6] == 49u)           /* (the car's top: a solid thing of the turtle game's, of its group of them) */
@@ -8750,6 +9490,7 @@ index 0000000..098b9c8
 +	if (tmnt_board.frame > last_frame + 60u || last_frame == 0u)   /* (the stage starts: its tune, and its list from the top) */
 +	{
 +		g_spring_next = 0u;
++		memset(g_spring_done, 0, sizeof(g_spring_done));
 +		g_spring_boss = false;
 +		g_spring_lock = 0u;
 +		g_spring_waiting = 0u;
@@ -8773,38 +9514,47 @@ index 0000000..098b9c8
 +		}
 +	{
 +		static const uint8_t k_limit[8] = { 2, 2, 2, 3, 3, 4, 4, 4 };
++		const bool full = springfield_enemies() > k_limit[springfield_level() & 7u];
 +
-+		if (springfield_enemies() > k_limit[springfield_level() & 7u])
-+			return;
-+	}
-+	/* (the boss, once the screen is at the stage's end: his tune and his entrance) */
-+	if (!g_spring_boss && scroll >= 1359 - 8 && !getenv("TMNT_NO_BOSS"))
-+	{
-+		g_spring_boss = true;
-+		springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
-+	}
-+	while (g_spring_next < (unsigned)view->spawn_count)
-+	{
-+		const uint8_t *record = view->spawns + SPRING_RECORD * g_spring_next;
-+
-+		if ((record[0] << 8 | record[1]) > scroll)
-+			break;
-+		if (record[6] == 0xFFu)         /* (a lock: in force unless few enough are about already) */
++		/* (the boss, once the screen is at the stage's end: his tune and his entrance) */
++		if (!full && !g_spring_boss && scroll >= 1359 - 8 && !getenv("TMNT_NO_BOSS"))
 +		{
-+			if (springfield_enemies() > record[8])
-+				g_spring_lock = record[8] + 1u;
++			g_spring_boss = true;
++			springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
 +		}
-+		else if (record[6] == 0xFEu || (springfield_level() >= record[9] && players() >= record[10]))   /* (things: always) */
++		/* (with too many about, the list waits; but not the things only seen, nor those a door, a car or the gates
++		   let out, which there are their scenery's, coming as it does: those are taken out of turn) */
++		for (unsigned number = g_spring_next; number < (unsigned)view->spawn_count && number < 8u * sizeof(g_spring_done); number++)
 +		{
-+			if (record[12] != 0u && g_spring_waiting < SPRING_PENDING)
++			const uint8_t *record = view->spawns + SPRING_RECORD * number;
++			const bool scenerys = record[6] == 0xFEu || ((record[11] & 4u) != 0u && record[12] != 0u);
++
++			if ((record[0] << 8 | record[1]) > scroll)
++				break;
++			if ((g_spring_done[number / 8u] >> (number % 8u)) & 1u)
++				continue;
++			if (full && !scenerys)
++				continue;
++			g_spring_done[number / 8u] |= (uint8_t)(1u << (number % 8u));
++			if (record[6] == 0xFFu)         /* (a lock: in force unless few enough are about already) */
 +			{
-+				g_spring_pending[g_spring_waiting].record = (uint16_t)g_spring_next;
-+				g_spring_pending[g_spring_waiting++].frames = (uint16_t)(4u * record[12]);
++				if (springfield_enemies() > record[8])
++					g_spring_lock = record[8] + 1u;
 +			}
-+			else
-+				springfield_take(view, g_spring_next, scroll);
++			else if (record[6] == 0xFEu || (springfield_level() >= record[9] && players() >= record[10]))   /* (things: always) */
++			{
++				if (record[12] != 0u && g_spring_waiting < SPRING_PENDING)
++				{
++					g_spring_pending[g_spring_waiting].record = (uint16_t)number;
++					g_spring_pending[g_spring_waiting++].frames = (uint16_t)(4u * record[12]);
++				}
++				else
++					springfield_take(view, number, scroll);
++			}
 +		}
-+		g_spring_next++;
++		while (g_spring_next < (unsigned)view->spawn_count && g_spring_next < 8u * sizeof(g_spring_done)
++			&& ((g_spring_done[g_spring_next / 8u] >> (g_spring_next % 8u)) & 1u))
++			g_spring_next++;
 +	}
 +}
 +
@@ -10340,18 +11090,20 @@ index ccb9bfd..e6c5b87 100644
  	area_cleared = 0u;
  	scene = 2u;
 diff --git a/src/stage/layers.c b/src/stage/layers.c
-index 44ea7a6..d1d8401 100644
+index 44ea7a6..4a61773 100644
 --- a/src/stage/layers.c
 +++ b/src/stage/layers.c
-@@ -221,6 +221,7 @@ void start_layers_building(void)
+@@ -221,6 +221,9 @@ void start_layers_building(void)
  		if (floor_place >= OBJECT_ADDRESS(0))
  			break;
  	}
 +	mod_springfield_floor();        /* MOD: the other game's stage's street in its place, when that is played */
++	if (mod_springfield())
++		mod_boss_reset();       /* MOD: and its boss's colours and its arena's lights as they were */
  	start_scroll_segment();
  	load_layer_b();
  	tile_place = TILE_RAM + 0x4000u;
-@@ -843,7 +844,8 @@ void update_area_layers(void)
+@@ -843,7 +846,8 @@ void update_area_layers(void)
  	else
  	{
  		hurry_time++;
@@ -10361,7 +11113,7 @@ index 44ea7a6..d1d8401 100644
  		{
  			hurry_time = 0u;
  			OBJECT(OBJECT_ADDRESS(49))->flags = 0u;
-@@ -869,7 +871,7 @@ void update_area_layers(void)
+@@ -869,7 +873,7 @@ void update_area_layers(void)
  				animation = hurry_arrow_down_animation_ADDRESS;
  			set_animation(0u, object, animation);
  		}
@@ -10370,7 +11122,7 @@ index 44ea7a6..d1d8401 100644
  		{
  			hurry_time = 0x100u;
  			return;
-@@ -925,7 +927,7 @@ void update_layers_building(uint16_t on_right)
+@@ -925,7 +929,7 @@ void update_layers_building(uint16_t on_right)
  	draw_new_row_and_column();
  	save_layer_b();
  	set_layers_scroll();

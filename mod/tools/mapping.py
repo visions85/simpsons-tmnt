@@ -256,8 +256,18 @@ STAGE1_PROPS = ((0x0F, 0x00), (0x0F, 0x04), (0x0F, 0x06), (0x0F, 0x09), (0x0F, 0
                 (0x0F, 0x1A), (0x0F, 0x1B), (0x0F, 0x1C), (0x0F, 0x1D), (0x87, 0x01), (0x93, 0x01), (0xA8, 0x03), (0xB5, 0x00),
                 (0xA5, 0x00), (0xC4, 0x01), (0xC3, 0x01),
                 (0x0F, 0x11),   # (... and the lighting rig the stage's boss comes down under; and what the doors show as they
-                (0x0F, 0x0A), (0x0F, 0x0B), (0x0F, 0x0F), (0x0F, 0x10), (0x0F, 0x15),   # open: the arcade's, the shop's,
-                (0x93, 0x02))   # the gates' as they break; the boy running)
+                (0x0F, 0x0A), (0x0F, 0x0B), (0x0F, 0x0C), (0x0F, 0x0D),     # open and close: the arcade's (opening, open,
+                (0x0F, 0x0F), (0x0F, 0x10), (0x0F, 0x15),   # closing, closed), the shop's (opening, closing); the gates' as
+                (0x93, 0x02), (0x93, 0x03), (0x93, 0x04),   # they break; the boy running, stopped, dashing; the bystanders:
+                (0xA8, 0x05), (0xA8, 0x04), (0xA8, 0x06), (0xB5, 0x01),  # the man waiting, startled, fleeing, the boy
+                (0x0F, 0x26),   # fleeing (his waiting is his startled); the figure's pose; the woman in the apron standing,
+                (0x87, 0x00), (0x0F, 0x07), (0x0F, 0x08))   # her restaurant's door swinging open and shut)
+# The two of those doors that strike as they swing open, as there: the shop's (door_kind_0f_open: strength 08, which
+# knocks a player down) and the restaurant's (woman_in_apron_device_strike: every swing, and every other one knocks
+# down). Their boxes there (hit_box 036410 and 02DF8B) are 24 across, 8 deep and 32 high; here 24 a side of the
+# door's middle, from the ground to 56 up (a player's height), and 20 deep, so that a door at the floor's back
+# reaches a player at the raised strip's front, as a blow at it does (src/objects/mod_goon.c)
+STAGE1_PROP_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 20), (0x0F, 0x07): (0, 24, 0, 56, 20)}
 # The wrestler's body is wider than a turtle's (his record's 32 a side there): the turtle game's body box 120 (a
 # record of its table, 56 high and 32 a side), which its own big ones have
 WRESTLER_BODY_BOX = 120
@@ -426,7 +436,8 @@ MORE_GOONS = (
     dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x04, 0x05)),
     dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x06, 0x07)),
     # the first stage's things that are only seen (STAGE1_PROPS): its set's first animation, then the others
-    dict(kind=0x0F, table_size=1, strikes={}, flying={}, page=6, extras=tuple((kind, number, None) for kind, number in STAGE1_PROPS[1:])),
+    dict(kind=0x0F, table_size=1, strikes={}, flying={}, page=6,
+         extras=tuple((kind, number, STAGE1_PROP_STRIKES.get((kind, number))) for kind, number in STAGE1_PROPS[1:])),
     # 94: the first stage's boss, the wrestler (its own code there: bosses/wrestler.c), its 16 animations. His blows' boxes
     # are the program's hit box records (021E99): the punch (07) and the guard's blow back (0F) on their marked frames,
     # and as he lands from a jump all round him (05 again, as the set's last, a box on every frame). His own tables,

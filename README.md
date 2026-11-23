@@ -68,7 +68,8 @@ sound board; its floor, the same band as the building's corridor with two raised
 Its things that are only seen are there too, where its list has them: the shops' doors and the fence's gates
 (gone when they open), the fire station's shutter (gone when it goes up), the lamp posts, the tree, the clouds, the
 parked police car, and those who stand about (a woman in an apron, a boy, a man with a broom, a schoolboy, a girl
-with a burger, two men in hats). Two of its things to throw lie where it has them, and its bluebird comes. Its
+with a burger, two men in hats, a pig in a window). Two of its things to throw lie where it has them, and its
+bluebird comes. Its
 title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
 
 What is still the turtle game's first area's underneath: the way the area starts and ends. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
@@ -77,14 +78,25 @@ player and in reach punches, guards (out of reach of the blows, striking back), 
 with a blow all round him; he flinches when hit, and every fifth hit or a blow that sends flying knocks him down.
 His life and his blows are that game's (an extra character's blow takes what it takes there; a turtle's an
 ordinary one's). Knocked down with too little life left for the players in the game, he is beaten: his tune, the
-rig goes up, he blinks out, and the stage is over once the players are ready. The backdrop shakes as he lands, and he flashes when hit, as he
-poses and as he is beaten. Not in: his gauge in the HUD.
-Its doors open where its enemies come out (the arcade's and the shop's swing open, the fire station's gates break),
-the woman in the apron and the girl with the burger walk in, the boy runs off, the tree drops a food each time it
-is hit (five) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
+rig goes up, he blinks out, and the stage is over once the players are ready. The backdrop shakes as he lands.
+His colours and the arena's are that game's palette effects, run as its palette jobs (converted into stage.bin):
+the arena's lights go down as he drops in and come up again as he lands and as he is beaten, he sparkles posing,
+flashes red when hit, and as his life goes by fifths he flickers pale, pulses red and at the last flashes red.
+(That game shows no gauge for him.)
+Its doors are that game's: the arcade's saloon doors rattle and swing shut, its enemies burst through, and they
+swing behind them, 16 frames an enemy, and settle shut; the shop's door swings open, lets its goons out and shuts
+again; the fire station's gates break. The woman in the apron walks in and wanders about in front of her
+restaurant; hit its door and she runs over and it swings open as she steps into the doorway. The boy in sunglasses
+runs in, turns away off the pavement, stops, and walks and dashes off to the left; the two bystanders are startled
+when the police car stops and run off; the pig poses in the pet shop's window. The tree's three bluebirds fly in as
+it comes on the screen (the third swooping from the front, four times its size), perch on it, look about, and fly
+off when hit or once the tree has scrolled by. The girl with the burger walks in, the tree drops a food each time
+it is hit (five) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
 street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
-solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's HURRY arrow does not show there. Not in: the bluebirds in the
-tree, the passers-by's other moves, the doors closing again.
+solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's
+HURRY arrow does not show there. The doors that swing out strike as there: the shop's knocks down whoever is in
+front of it as it opens, and the restaurant's hits on every swing and knocks down on every other. Not in: the bit
+that falls off the tree when a bird lands on it.
 
 ### The goons (a trial)
 
