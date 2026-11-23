@@ -5,7 +5,8 @@
 # put in its riders, go once the police car stops and be over, its camera must reach its record's last entry (the
 # screen at 1871 across, the boss's part), its things must come in (14 or more: the props, the tree, the stalls, the
 # cart, the cages, the shutters, the people) with its cart charging, its bear's bars crashing down and its Show Hall's
-# shutters rolling up, its boss, the Krusty balloon, must come in and be beaten, its closing scene and its cliff scene must play, and then the
+# shutters rolling up, its boss, the Krusty balloon, must come in and be beaten, its closing scene and its cliff scene must play, Foot soldiers of the turtle game's must come beside its own (5 or
+# more), and then the
 # turtle game's first area must follow (the backdrop no longer
 # wanted, the layer at the area's own height, 256; a game over shows another). Springfield
 # (TMNT_STAGE=1): its camera must reach its last entry (1359), its closing scene must end, and Krustyland must follow
@@ -23,7 +24,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing " > "$results/$1"
+		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -35,6 +36,7 @@ krustyland() {
 		/the teacup ride is over/ { ride = 1 }
 		/goes on to its record.s entry 1/ { at_end = 1 }
 		/Krusty balloon rises/ { boss = 1 }
+		/Foot soldier of kind/ { foot++ }
 		/Krustyland.s thing [0-9]+ .* comes/ { things++ }
 		/ice-cream cart charges/ { cart = 1 }
 		/cage bars crash down/ { bars = 1 }
@@ -46,10 +48,10 @@ krustyland() {
 		/^trace / { if ($8 + 0 > level) level = $8 + 0 }
 		END {
 			bad = came < 30 || !locks || !waves || !ride || !at_end || !boss || !beaten || !after || (want_level && level < want_level) \
-				|| things < 14 || !cart || !bars || !shutters || !closing || !cliff
-			printf "%s: %s %d enemies from its list, %d locks, its waves %s, its teacup ride %s, %d things (the cart %s, the bars %s, %d shutters up), %s, %s, %s, %s, %s%s\n", name,
+				|| things < 14 || !cart || !bars || !shutters || !closing || !cliff || foot < 5
+			printf "%s: %s %d enemies from its list, %d locks, its waves %s, its teacup ride %s, %d things (the cart %s, the bars %s, %d shutters up), %d Foot soldiers, %s, %s, %s, %s, %s%s\n", name,
 				bad ? "FAILED" : "passed", came, locks, waves ? "over" : "NOT OVER", ride ? "over" : "NOT OVER",
-				things, cart ? "charging" : "NOT CHARGING", bars ? "down" : "NOT DOWN", shutters,
+				things, cart ? "charging" : "NOT CHARGING", bars ? "down" : "NOT DOWN", shutters, foot,
 				at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
 				beaten ? "its boss beaten" : boss ? "ITS BOSS NOT BEATEN" : "NO BOSS",
 				closing ? "its closing scene over" : "NO CLOSING SCENE", cliff ? "its cliff scene over" : "NO CLIFF SCENE",

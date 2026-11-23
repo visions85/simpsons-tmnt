@@ -82,6 +82,14 @@ eight. On the turtle stages one more of the other game's enemies comes a player,
 of that game's has only four players' entries (a goon's waits before its blows), past four it is as for four. The
 turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players).
 
+On the other game's stages the turtle game's Foot soldiers come too, beside that stage's own enemies, as the other
+game's come on the turtle game's: in turn bare-handed, with a sword, a hammer, knives, a spear, an axe, a gun, a
+boomerang and stars, one each 192 pixels the screen moves on or after 8 seconds while it is held, three in four from
+the side it moves toward and the rest from behind, at a player's depth; none while as many are about as the players
+allow (2 for one or two, then one a player), none from the boss's part on, and those about are gone when the stage
+is won. There a Foot soldier is as hard to beat as a plain goon there: two ordinary blows. `TMNT_NO_FOOT=1` leaves
+them out.
+
 **Blows and life go by the stage.** On the other game's stages every player's blow takes what that game's blow
 for the move takes, whoever makes it: the combo's blows and the attacks from a jump 4 of an enemy's life there,
 the jump kick 12 (an extra character's swung weapon 8). A turtle's blows there are the same as an extra

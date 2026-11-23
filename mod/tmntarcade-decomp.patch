@@ -3375,10 +3375,10 @@ index 886f6e7..c0ed078 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..b2e8fb8
+index 0000000..7b38f97
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10658 @@
+@@ -0,0 +1,10769 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -6297,6 +6297,8 @@ index 0000000..b2e8fb8
 +
 +/* ---- the players' blows ---- */
 +
++static bool foot_kind(uint32_t object, bool thrown);      /* (a Foot soldier of the turtle game's: Foot soldiers' section) */
++
 +/* A player's blow as the other game counts it (what it takes of an enemy's life there, and its kind), by the stage.
 +   On that game's stages every player's blow is as there: an extra character's its own (mod_blow: its combo's 4, its
 +   jump kick's 12, a weapon's swing 8), a turtle's that of its move (mod_blow_of_move), of no kind of that game's. On
@@ -6318,7 +6320,16 @@ index 0000000..b2e8fb8
 +{
 +	unsigned takes;
 +
-+	if (!mod_springfield() || enemy < OBJECT_ADDRESS(0) || (OBJECT(enemy)->kind & 0x7Fu) != GOON_KIND || !is_seat_object(player))
++	if (!mod_springfield() || enemy < OBJECT_ADDRESS(0) || !is_seat_object(player))
++		return damage;
++	if (foot_kind(enemy, false))    /* (a Foot soldier there takes that game's blow too, as much of its life as a plain
++	                                   goon there: three quarters of what it takes, so that its 3 bars and 6 go in two
++	                                   ordinary blows, as a plain goon's 8) */
++	{
++		takes = player_blow(seat_of(player), (OBJECT(player)->attack & 0x7Fu) % 12u) >> 8;
++		return takes ? (damage & 0xFF00u) | (3u * takes / 4u ? 3u * takes / 4u : 1u) : damage;
++	}
++	if ((OBJECT(enemy)->kind & 0x7Fu) != GOON_KIND)
 +		return damage;
 +	takes = player_blow(seat_of(player), (OBJECT(player)->attack & 0x7Fu) % 12u) >> 8;
 +	return takes ? (damage & 0xFF00u) | (takes / 2u ? takes / 2u : 1u) : damage;
@@ -10836,7 +10847,8 @@ index 0000000..b2e8fb8
 +	{
 +		const goon *g = goon_of(object);
 +
-+		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type))
++		if (OBJECT(object)->flags != 0u && (((OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type))
++			|| foot_kind(object, true)))        /* (and the turtle game's Foot soldiers, and what they throw) */
 +			remove_object(object);
 +	}
 +}
@@ -13683,6 +13695,104 @@ index 0000000..b2e8fb8
 +		krusty_cliff_over();
 +}
 +
++
++/* The turtle game's Foot soldiers on the other game's stages, as that game's enemies come on the turtle game's
++   (mod_turtle_arrivals): beside the stage's own, in turn bare-handed, with a sword, a hammer, knives, a spear, an
++   axe, a gun, a boomerang and stars (its kinds 00, 01, 02, 03, 05, 07, 09, 0B and 0D), one each 192 pixels the
++   screen moves on or after 8 seconds while it is held, three in four from the side it moves toward and the rest from
++   behind, at the depth of a player in play; none while as many are about as the players allow (2 for one or two,
++   then one a player), none once the camera is at the boss's part or the stage is over. TMNT_NO_FOOT=1 leaves them
++   out. */
++static const uint8_t k_foot_kinds[9] = { 0x00, 0x01, 0x02, 0x03, 0x05, 0x07, 0x09, 0x0B, 0x0D };
++
++/* one of them, or (with 'thrown') a thing one throws: its knife, spear, axe, shot, boomerang or star */
++static bool foot_kind(uint32_t object, bool thrown)
++{
++	const unsigned kind = OBJECT(object)->kind & 0x7Fu;
++
++	return kind <= 0x0Du && (kind <= 0x03u || (kind & 1u) != 0u || (thrown && kind >= 0x04u));
++}
++
++static unsigned foot_about(void)
++{
++	unsigned count = 0;
++
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++		count += OBJECT(object)->flags != 0u && foot_kind(object, false);
++	return count;
++}
++
++static void foot_arrivals(void)
++{
++	static uint64_t last_frame, last_arrival;
++	static uint32_t moved, x_before;
++	static int heading;
++	static unsigned arrivals;
++	static bool boss_part;          /* (the camera has come to the boss's part: none from then on, though it goes back) */
++	unsigned seats[SEATS], playing = 0, limit, player;
++	uint32_t object = 0, free = 0;
++	int x_step, screen_x;
++	bool right;
++
++	if (getenv("TMNT_NO_FOOT") || getenv("TMNT_STAGE_EMPTY"))      /* (none, or none on a stage played empty) */
++		return;
++	if (tmnt_board.frame > last_frame + 60u)        /* (a stage starts) */
++	{
++		moved = 0u;
++		last_arrival = tmnt_board.frame;
++		x_before = spawn_x;
++		heading = 0;
++		arrivals = 0u;
++		boss_part = false;
++	}
++	last_frame = tmnt_board.frame;
++	x_step = (int)(int32_t)(spawn_x - x_before);
++	x_before = spawn_x;
++	if (abs(x_step) < 0x2000)
++	{
++		moved += (uint32_t)abs(x_step);
++		if (x_step != 0)
++			heading = x_step > 0 ? 1 : -1;
++	}
++	if (mod_simpsons_camera_x() >= (mod_krustyland() ? 0x74F : 1359) - 8)
++		boss_part = true;
++	if (mod_simpsons_controls_cut() || boss_part)
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (in_play(seat))
++			seats[playing++] = seat;
++	if (playing == 0u)
++		return;
++	if (moved < (uint32_t)ARRIVE_EVERY << 8 && tmnt_board.frame < last_arrival + ARRIVE_WAIT)
++		return;
++	limit = playing <= 2u ? 2u : playing;
++	if (foot_about() >= limit)
++	{
++		if (moved > (uint32_t)ARRIVE_EVERY << 8)
++			moved = (uint32_t)ARRIVE_EVERY << 8;    /* (it comes once there is room) */
++		return;
++	}
++	take_free_object_in_group(0u, &object, &free);
++	if (!free)
++		return;
++	player = seats[(tmnt_board.frame * 7u + arrivals) % playing];
++	right = heading != 0 ? (arrivals % 4u != 3u) == (heading > 0) : (arrivals & 1u) != 0u;
++	screen_x = right ? 0x1A0 + 24 : 0x60 - 24;
++	memset(OBJECT(object), 0, 0x50u);
++	memset(goon_of(object), 0, sizeof(goon));
++	OBJECT(object)->flags = 1u;
++	OBJECT(object)->kind = k_foot_kinds[arrivals % 9u];
++	OBJECT(object)->colour = 0xFFu;
++	OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)(((int16_t)OBJECT(SEAT_OBJECT(player))->screen_y - 0x100) * 256));
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "foot %u frame %llu: a Foot soldier of kind %02x arrives beside the stage's own\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, OBJECT(object)->kind);
++	arrivals++;
++	moved = 0u;
++	last_arrival = tmnt_board.frame;
++}
++
 +/* That game's things of the stage, as its own list has them (the stage's file: mod/tools/build_stage.py from its
 +   program's list), when its stage engine takes them (src/system/mod_simpsons_stage.c, which walks the list as that
 +   game's does): each comes in at the screen's side it is on, or behind the floor's back where a door or a car lets it
@@ -13793,6 +13903,7 @@ index 0000000..b2e8fb8
 +	krusty_closing();
 +	krusty_cliff();
 +	mod_simpsons_spawns();
++	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
 +	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS"));        /* (its end: when its boss is gone) */
