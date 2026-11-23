@@ -68,6 +68,15 @@ things on the map (its props, Krustyland's things, the parked car's top) are put
 none of them shows up from nothing. The boxes stay in the middle as the port's do; with eight players, one row across
 the window with the characters' icons, unless OPTIONS > MOD > HUD is MINIMAL.
 
+**The other game's music.** Its stages play its own songs on its sound board (each stage's, the bosses', the
+closing and cliff scenes', the robot's), and around them: in TMNT, the choice of characters plays The Simpsons' theme
+(its attract's song) when OPTIONS > MOD > STAGE is one of its stages, until the stage's tune; on its stages, in TMNT and
+TMNT Arcade, the continue's countdown plays its continue tune, GAME OVER its game over, and the ranking's name entry
+its name entry. A continue taken gives the tune before it back (the stage's, or its boss's), and the stage goes on as
+it was. While one of its tunes plays, the turtle game's own music is quiet. `TMNT_GOONS_NO_TUNE=1` leaves them all out.
+For tests, `TMNT_SOUND_LOG=1` writes the commands sent to its sound board (and the voices) to the terminal, and
+`TMNT_MOD_VOICES=FILE` writes what the mod adds to the sound into FILE (16 bits, the game's mix rate, 55930 Hz).
+
 ## Playing TMNT Arcade
 
 Insert a coin (keys 5 to 8, one a player; players 5 to 8 their game controllers' Back). While a player has a credit
@@ -622,7 +631,7 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ninja's smoke and its parting in two; the mallet's strike; the ghost's drop and its landing; the swarm's
   buzz; the robot's shocks, wind-ups and break-up; the donut's small one; the devil appearing, its bolt and its landing; the saxophone's leap, its
   notes, its own hit and its landing; the men in suits' jump and landing; the goon with a hose's puff. (The
-  plain goons, the gorilla and the rabbit have none of their own there.) There is none of its music.
+  plain goons, the gorilla and the rabbit have none of their own there.)
 
 ## Legal
 

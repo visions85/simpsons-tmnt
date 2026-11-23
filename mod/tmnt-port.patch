@@ -38,7 +38,7 @@ index 811de28..adce7f2 100644
  # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
 diff --git a/console/console.c b/console/console.c
-index 0149c2b..3eab29f 100644
+index 0149c2b..0d1f763 100644
 --- a/console/console.c
 +++ b/console/console.c
 @@ -26,6 +26,7 @@
@@ -361,7 +361,15 @@ index 0149c2b..3eab29f 100644
  	const int kind = console.page != PAGE_GAME || scene == SCENE_CONTINUE || console_lan_playing()
  		? PRESS_START_BLINK : console_settings.press_start;
  
-@@ -833,7 +853,8 @@ void console_restart_game(void)
+@@ -825,6 +845,7 @@ void console_quit_game(void)
+ 	players_joining = 0u;
+ 	queue_sound_command(TITLE_MUSIC_STOP);
+ 	queue_sound_command(SOUND_SILENCE);
++	mod_music(0u);    /* (MOD: the other game's tune too, its stage's) */
+ 	back_to_attract();
+ }
+ 
+@@ -833,7 +854,8 @@ void console_restart_game(void)
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
@@ -371,7 +379,7 @@ index 0149c2b..3eab29f 100644
  		console.choice_picked[player] = console_slot_of[player] >= 0;
  	}
  	console_quit_game();
-@@ -849,7 +870,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+@@ -849,7 +871,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  void console_describe(char *text, size_t size)
  {
  	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
@@ -382,7 +390,7 @@ index 0149c2b..3eab29f 100644
  
  	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
  		pages[console.page],
-@@ -859,4 +882,9 @@ void console_describe(char *text, size_t size)
+@@ -859,4 +883,9 @@ void console_describe(char *text, size_t size)
  		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
  		console.level_select && console.infinite_health ? ", infinite health" : "",
  		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
@@ -532,10 +540,18 @@ index 460c9cd..0635766 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..d247da6 100644
+index 99fde07..95802f9 100644
 --- a/console/menu.c
 +++ b/console/menu.c
-@@ -83,6 +83,18 @@ static const int wide_crops[WIDE_KINDS] = { 0, 9, 0, 13 };
+@@ -25,6 +25,7 @@
+ #include "tmnt/machine.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #define SCREEN_WIDTH        320
+@@ -83,6 +84,18 @@ static const int wide_crops[WIDE_KINDS] = { 0, 9, 0, 13 };
  #define CHOICE_HEADING_Y    44
  #define CHOICE_NAME_Y       188
  #define CHOICE_JOIN_Y       206          /* PRESS START TO JOIN, under the pictures */
@@ -554,7 +570,7 @@ index 99fde07..d247da6 100644
  #define PAUSE_Y             76           /* the pause's PAUSE, and its lines under it */
  #define PAUSE_LINES_Y       108
  #define PAUSE_LINE_STEP     14
-@@ -99,17 +111,18 @@ enum { MENU_ARCADE, MENU_SPLINTER_WAY, MENU_LAN, MENU_OPTIONS, MENU_EXIT, MENU_I
+@@ -99,17 +112,18 @@ enum { MENU_ARCADE, MENU_SPLINTER_WAY, MENU_LAN, MENU_OPTIONS, MENU_EXIT, MENU_I
  enum { WAY_NORMAL, WAY_BOSS_RUSH, WAY_RONIN, WAY_BACK, WAY_ITEMS };
  enum { LEVEL_AREA, LEVEL_LIVES, LEVEL_HEALTH, LEVEL_ORIGINAL, LEVEL_SAME, LEVEL_START, LEVEL_BACK, LEVEL_ITEMS };
  #ifdef TMNT_HANDHELD
@@ -576,7 +592,7 @@ index 99fde07..d247da6 100644
  
  #ifdef TMNT_SYSTEM_EXIT
  static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "SPLINTER WAY", "MULTIPLAYER", "OPTIONS" };
-@@ -126,11 +139,11 @@ static const char *const area_names[AREAS] = { "BUILDING", "APARTMENT", "STREET"
+@@ -126,11 +140,11 @@ static const char *const area_names[AREAS] = { "BUILDING", "APARTMENT", "STREET"
     no coins at home, so no COIN1 (Sebas): COINS, off by default, the ARCADE game with them (players' issue 17) */
  #ifdef TMNT_HANDHELD
  static const char *const option_items[OPTION_ITEMS] = { "DIFFICULTY", "LIVES", "COINS", "DEMO SOUND", "REGION",
@@ -590,7 +606,7 @@ index 99fde07..d247da6 100644
  static const char *const video_items[VIDEO_ITEMS] = { "WINDOW", "FULL SCREEN", "PIXELS", "INTEGER SCALE", "WIDE",
  	"VSYNC", "FPS", "PRESS START", "BACK" };
  #endif
-@@ -171,7 +184,9 @@ static const char *const press_start_kinds[PRESS_START_KINDS] = { "BLINK", "ON",
+@@ -171,7 +185,9 @@ static const char *const press_start_kinds[PRESS_START_KINDS] = { "BLINK", "ON",
     (the World and US sets'), HERO (the UK's), NINJA with its Japanese subtitle under TURTLES (the Japanese set's,
     the banner a little higher), and HERO with the subtitle (no set's) */
  static const char *const regions[CONSOLE_REGIONS] = { "NINJA", "HERO", "JAPAN", "HERO JAPAN" };
@@ -601,7 +617,7 @@ index 99fde07..d247da6 100644
  
  static uint8_t song;           /* the song the menus asked for, or the coin's screen started (0: none) */
  static int sound_song, sound_effect, sound_voice;    /* SOUND TEST's: a song (songs[]), an effect, a voice */
-@@ -308,6 +323,8 @@ static int change(uint32_t pressed)
+@@ -308,6 +324,8 @@ static int change(uint32_t pressed)
  	return (pressed & ACTION_BIT(ACTION_LEFT)) ? -1 : ((pressed & ACTION_BIT(ACTION_RIGHT)) ? 1 : 0);
  }
  
@@ -610,7 +626,7 @@ index 99fde07..d247da6 100644
  static bool picked(uint32_t pressed)
  {
  	return (pressed & (ACTION_BIT(ACTION_ACCEPT) | ACTION_BIT(ACTION_START))) != 0;
-@@ -320,10 +337,10 @@ static void choose_turtle(int mode)
+@@ -320,10 +338,10 @@ static void choose_turtle(int mode)
  	console.turtle = 0;
  	console.chooser = console.last_presser;
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
@@ -624,7 +640,7 @@ index 99fde07..d247da6 100644
  	open_page(PAGE_CHOICE, 0);
  }
  
-@@ -657,6 +674,9 @@ static void options_page(uint32_t pressed)
+@@ -657,6 +675,9 @@ static void options_page(uint32_t pressed)
  			case OPTION_VIDEO:
  				open_page(PAGE_VIDEO, 0);
  				return;
@@ -634,7 +650,7 @@ index 99fde07..d247da6 100644
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +767,43 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +768,43 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -678,7 +694,7 @@ index 99fde07..d247da6 100644
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +969,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +970,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -717,7 +733,7 @@ index 99fde07..d247da6 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1012,25 @@ static void draw_pictures(void)
+@@ -923,13 +1013,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -745,7 +761,7 @@ index 99fde07..d247da6 100644
  	{
  		bool taken = false;
  
-@@ -941,11 +1042,13 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,11 +1043,13 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -760,7 +776,7 @@ index 99fde07..d247da6 100644
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
  		console_slot_of[player] = -1;
-@@ -954,12 +1057,16 @@ static void start_chosen_game(void)
+@@ -954,12 +1058,16 @@ static void start_chosen_game(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  		{
@@ -780,7 +796,7 @@ index 99fde07..d247da6 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -988,7 +1095,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -988,7 +1096,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		{
  			if (console.ronin)
  				continue;    /* (RONIN: its one player alone) */
@@ -789,7 +805,7 @@ index 99fde07..d247da6 100644
  				queue_sound_command(MOVE_SOUND);
  			continue;
  		}
-@@ -1015,7 +1122,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1015,7 +1123,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  			continue;
  		if (change(pressed))
  		{
@@ -798,7 +814,7 @@ index 99fde07..d247da6 100644
  
  			*turtle = other >= 0 ? other : *turtle;
  		}
-@@ -1118,6 +1225,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1118,6 +1226,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
@@ -806,7 +822,7 @@ index 99fde07..d247da6 100644
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1240,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1241,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
@@ -816,7 +832,7 @@ index 99fde07..d247da6 100644
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1271,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1272,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
@@ -826,7 +842,7 @@ index 99fde07..d247da6 100644
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1308,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1309,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
@@ -834,7 +850,26 @@ index 99fde07..d247da6 100644
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1301,6 +1414,7 @@ static void options_overlay(void)
+@@ -1217,6 +1331,18 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+ 	console_wide_menus();
+ 	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
+ 		draw_pictures();
++	/* MOD: the choice with one of the other game's stages to start on (OPTIONS > MOD > STAGE): that game's theme, its
++	   attract's song (80), the coin's screen's quiet under it (mod_music), until the stage's own tune; off again back in
++	   the menus */
++	{
++		const bool theme = (console.page == PAGE_CHOICE || console.page == PAGE_STARTING) && mod_stage_chosen() != 0u
++			&& !getenv("TMNT_GOONS_NO_TUNE");
++
++		if (theme && console.page == PAGE_CHOICE && mod_music_now() != 0x8000u)
++			mod_music(0x8000u);
++		else if (!theme && mod_music_now() == 0x8000u)
++			mod_music(0u);
++	}
+ 	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
+ 	   song again after it) */
+ 	if (console.page == PAGE_SOUND_TEST)
+@@ -1301,6 +1427,7 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -842,7 +877,7 @@ index 99fde07..d247da6 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1446,15 @@ static void video_overlay(void)
+@@ -1332,6 +1459,15 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -858,7 +893,7 @@ index 99fde07..d247da6 100644
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1564,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1577,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -867,7 +902,7 @@ index 99fde07..d247da6 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1582,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1595,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -878,7 +913,7 @@ index 99fde07..d247da6 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1615,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1628,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -890,7 +925,7 @@ index 99fde07..d247da6 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1649,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1662,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -916,7 +951,7 @@ index 99fde07..d247da6 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1678,37 @@ static void choice_overlay(void)
+@@ -1551,15 +1691,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -957,7 +992,7 @@ index 99fde07..d247da6 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,15 +1716,24 @@ static void choice_overlay(void)
+@@ -1567,15 +1729,24 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -986,7 +1021,7 @@ index 99fde07..d247da6 100644
  		drawn[turtle]++;
  	}
  	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
-@@ -1635,6 +1793,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +1806,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -1425,10 +1460,10 @@ index a549029..795ae6b 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..ef51d0b 100644
+index a0895c2..a595cae 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,226 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,227 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1622,6 +1657,7 @@ index a0895c2..ef51d0b 100644
 +uint32_t mod_give_thing(uint32_t at, unsigned what, unsigned player, unsigned up);
 +const mod_stage_view *mod_stage(void);
 +void mod_music(unsigned word);
++unsigned mod_music_now(void);
 +float mod_music_gain(void);
 +void mod_goon_frame(void);
 +int mod_animal_take(uint32_t turtle);
@@ -2662,10 +2698,10 @@ index 0000000..f7fb366
 +}
 diff --git a/runtime/src/mod_sound.c b/runtime/src/mod_sound.c
 new file mode 100644
-index 0000000..c49ab04
+index 0000000..550a0a5
 --- /dev/null
 +++ b/runtime/src/mod_sound.c
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,234 @@
 +/**
 + *    Name:        mod_sound.c
 + *    Description: MOD: the extra characters' voices, samples of their own mixed into the board's sound
@@ -2680,6 +2716,7 @@ index 0000000..c49ab04
 + *    hands it a command as that game's program would, and what it plays is mixed in here.
 + */
 +#include "game/data.h"
++#include "tmnt/machine.h"
 +
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -2750,8 +2787,8 @@ index 0000000..c49ab04
 +   argument): 0 when that board is not here to play it */
 +int mod_sound_command(unsigned word)
 +{
-+	if (getenv("TMNT_MOD_VOICES"))
-+		fprintf(stderr, "sound command %04x\n", word);
++	if (getenv("TMNT_SOUND_LOG"))    /* (for tests; TMNT_MOD_VOICES is a file the sound is written into) */
++		fprintf(stderr, "sound command %04x (frame %llu)\n", word, (unsigned long long)tmnt_board.frame);
 +	return mod_simpsons_sound_command(word);
 +}
 +
@@ -2759,16 +2796,27 @@ index 0000000..c49ab04
 +   music is quiet (its FM chip's music channels: mod_music_gain, which the sound board asks for each sample and
 +   which goes down or comes back over a fraction of a second; its sound effects stay as they are). Nothing changes without that game's sound board. */
 +static int g_tune;
++static unsigned g_tune_word;    /* (the tune asked for last, while one is: mod_music_now) */
 +
 +void mod_music(unsigned word)
 +{
 +	if (word != 0u)
++	{
 +		g_tune = mod_sound_command(word);
++		g_tune_word = g_tune ? word : 0u;
++	}
 +	else if (g_tune)
 +	{
 +		mod_sound_command(0u);
 +		g_tune = 0;
++		g_tune_word = 0u;
 +	}
++}
++
++/* the other game's tune playing now (its sound command), 0 none */
++unsigned mod_music_now(void)
++{
++	return g_tune ? g_tune_word : 0u;
 +}
 +
 +float mod_music_gain(void)
@@ -2812,7 +2860,7 @@ index 0000000..c49ab04
 +	chosen->rate = read32(12u + 12u * sample);
 +	chosen->sample = sample;
 +	chosen->started = ++g_starts;
-+	if (getenv("TMNT_MOD_VOICES"))
++	if (getenv("TMNT_SOUND_LOG"))
 +		fprintf(stderr, "voice %u\n", sample);
 +}
 +
@@ -4812,10 +4860,10 @@ index e60bb44..0db523f 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 83e666c..606ab96 100644
+index 83e666c..75e1973 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,99 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,102 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -4824,6 +4872,9 @@ index 83e666c..606ab96 100644
 +   in the console version (runtime/src/mod_stage.c, mod_wide_left/right: 0 in TMNT Arcade) */
 +#define MOD_SCREEN_LEFT     (0x60 - mod_wide_left())
 +#define MOD_SCREEN_RIGHT    (0x1A0 + mod_wide_right())
++void mod_springfield_continued(int continued);    /* MOD: objects/mod_goon.c */
++void mod_music_frame(void);    /* MOD: objects/mod_goon.c */
++void mod_music_game_over(void);
 +void mod_select_fixed(bool fixed);    /* MOD: system/mod_select.c, for console/console.c */
 +void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y);    /* MOD: system/mod_select.c, for console/menu.c */
 +/* MOD: eight players. The board's four have their places in its work RAM; players 5 to 8 (seats 4 to 7) have
@@ -4917,10 +4968,10 @@ index 83e666c..606ab96 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..ff02bf0
+index 0000000..6a0491a
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10771 @@
+@@ -0,0 +1,10834 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -15423,13 +15474,23 @@ index 0000000..ff02bf0
 +
 +/* each frame of the stage (objects/spawns.c): its start (its tune), its floor, its list (the stage engine's), its
 +   boss once the screen is at its end, and its closing scene */
++/* A pause of more than 60 frames in the stage's frames is its start (a new game's, the next stage's), but for a
++   continue's countdown, which is longer: after one the stage goes on (once it began again, its boss's tune the stage's
++   and its boss to come again). mod_music_frame notes a continue, a new game or the attract forgets it. */
++static bool g_spring_continued;
++
++void mod_springfield_continued(int continued)
++{
++	g_spring_continued = continued != 0;
++}
++
 +void mod_springfield_spawns(void)
 +{
 +	static uint64_t last_frame;
 +
 +	if (!mod_stage())
 +		return;
-+	if (tmnt_board.frame > last_frame + 60u || last_frame == 0u)   /* (the stage starts: its tune) */
++	if ((tmnt_board.frame > last_frame + 60u && !g_spring_continued) || last_frame == 0u)   /* (the stage starts: its tune) */
 +	{
 +		g_spring_closing = 0u;
 +		g_spring_boss = false;
@@ -15442,6 +15503,7 @@ index 0000000..ff02bf0
 +			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
 +	}
 +	last_frame = tmnt_board.frame;
++	g_spring_continued = false;
 +	mod_springfield_floor();
 +	springfield_closing();
 +	krusty_closing();
@@ -15459,6 +15521,58 @@ index 0000000..ff02bf0
 +		g_spring_boss = true;
 +		springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
 +	}
++}
++
++/* The other game's music past its stages' play, on them (that game's songs, its music.txt): CONTINUE to its continue
++   tune (A1, when the last player's last life is lost), GAME OVER to its game over (92), and the ranking's name entry
++   to its name entry (90); the turtle game's own music quiet meanwhile, as with every tune of that game's (mod_music),
++   and back at the ranking's table before a name is entered. A continue taken: the tune that played before it again
++   (the stage's, or its boss's). Each frame of a game (system/frame.c, run_game); back to the attract, none
++   (scenes/ranking.c, back_to_attract). TMNT_GOONS_NO_TUNE=1 leaves these out with the rest. */
++static int g_end_tune;          /* 0 none; 1 the continue's; 2 GAME OVER's; 3 the name entry's */
++static unsigned g_tune_before;  /* (the one before the continue) */
++
++void mod_music_frame(void)
++{
++	int now = 0;
++
++	if (scene == 7u)
++		mod_springfield_continued(1);    /* (the stage, if it goes on, goes on as it was) */
++	else if (scene == 0u)
++		mod_springfield_continued(0);    /* (a new game: its stage from its start) */
++	if (!mod_springfield() || getenv("TMNT_GOONS_NO_TUNE"))
++		now = 0;
++	else if (scene == 7u && scene_step == 1u)
++		now = 1;
++	else if (scene == 7u && scene_step == 2u)
++		now = scene_substep >= 2u ? 2 : g_end_tune;    /* (from its box on, as the turtle game's own sound) */
++	else if (scene == 8u)
++		now = scene_step >= 5u ? 3 : 0;
++	if (now == g_end_tune)
++		return;
++	if (now == 1)
++	{
++		g_tune_before = mod_music_now();
++		mod_music(0xA100u);
++	}
++	else if (now == 2)
++		mod_music(0x9200u);
++	else if (now == 3)
++		mod_music(0x9000u);
++	else if (g_end_tune == 1 && scene == 4u && g_tune_before)
++		mod_music(g_tune_before);       /* (a continue taken: the play goes on to its tune) */
++	else
++		mod_music(0u);
++	g_end_tune = now;
++}
++
++/* the game over: none of these tunes on (scenes/ranking.c, back_to_attract; the console's quitting a game) */
++void mod_music_game_over(void)
++{
++	mod_springfield_continued(0);
++	if (g_end_tune)
++		mod_music(0u);
++	g_end_tune = 0;
 +}
 +
 +/* The robot's tune, as there (its sound command 9B, which its setup queues): it starts when a robot comes in and
@@ -18151,6 +18265,18 @@ index f44ea99..5750d2f 100644
  	area++;
  	area_cleared = 0u;
  	scene = 2u;
+diff --git a/src/scenes/ranking.c b/src/scenes/ranking.c
+index 51f89c7..81c9a84 100644
+--- a/src/scenes/ranking.c
++++ b/src/scenes/ranking.c
+@@ -502,6 +502,7 @@ void leave_ranking(void)
+ /* the game over, back to the attract mode's first step */
+ void back_to_attract(void)
+ {
++	mod_music_game_over();    /* MOD */
+ 	game_state = 1u;
+ 	game_step = 0u;
+ 	scene = 0u;
 diff --git a/src/stage/layers.c b/src/stage/layers.c
 index 7ea06bc..e7454b7 100644
 --- a/src/stage/layers.c
@@ -18218,7 +18344,7 @@ index cd0295a..a9104a6 100644
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
 diff --git a/src/system/frame.c b/src/system/frame.c
-index 74134d3..d281645 100644
+index 74134d3..4cf42ce 100644
 --- a/src/system/frame.c
 +++ b/src/system/frame.c
 @@ -279,6 +279,7 @@ void vblank_interrupt(void)
@@ -18237,7 +18363,15 @@ index 74134d3..d281645 100644
  	return kept_bits;
  }
  
-@@ -599,17 +601,22 @@ void check_starts(void)
+@@ -488,6 +490,7 @@ void CONSOLE_ORIGINAL(run_attract)(void)
+ /* the game's frame by its scene */
+ void run_game(void)
+ {
++	mod_music_frame();    /* MOD: the other game's continue, GAME OVER and name entry tunes on its stages */
+ 	switch (scene)
+ 	{
+ 	case 0:
+@@ -599,17 +602,22 @@ void check_starts(void)
  	uint32_t inputs = 0, player = 0;
  	uint8_t t1 = 0;
  
@@ -18263,7 +18397,7 @@ index 74134d3..d281645 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -631,22 +638,27 @@ void check_joins(void)
+@@ -631,22 +639,27 @@ void check_joins(void)
  
  	if (game_on == 0u)
  		return;
@@ -18294,7 +18428,7 @@ index 74134d3..d281645 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -820,7 +832,10 @@ void join_players(void)
+@@ -820,7 +833,10 @@ void join_players(void)
  		use_life_player_3();
  	if ((players_joining & 8u) != 0u)
  		use_life_player_4();
@@ -18306,7 +18440,7 @@ index 74134d3..d281645 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_joining = 0u;
-@@ -843,9 +858,12 @@ void respawn_players(void)
+@@ -843,9 +859,12 @@ void respawn_players(void)
  		use_life_player_3();
  	if ((players_knocked_out & 8u) != 0u)
  		use_life_player_4();
@@ -18603,7 +18737,7 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..7df89fa
+index 0000000..d81fafb
 --- /dev/null
 +++ b/src/system/mod_select.c
 @@ -0,0 +1,877 @@
@@ -19479,7 +19613,7 @@ index 0000000..7df89fa
 +			least = distance;
 +		}
 +	}
-+	if (getenv("TMNT_MOD_VOICES"))
++	if (getenv("TMNT_SOUND_LOG"))
 +		fprintf(stderr, "pizza taken, nearest player %d\n", nearest);
 +	if (nearest >= 0)
 +		mod_voice((unsigned)nearest, MOD_VOICE_EATING);
