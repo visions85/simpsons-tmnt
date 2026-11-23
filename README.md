@@ -76,8 +76,15 @@ screen up, as one of the four's does.
 With more than four players, more of the other game's enemies are about at once (one more a player in
 Springfield; on the turtle stages one a player) and the wrestler has 16 more life a player; the tables both games
 go by stop at four players, and past four they are as for four. The turtle game's own enemies come as they always
-do (its spawns go by its difficulty, not its players). Not in: players 5 to 8's part in the area-exit and story
-scenes, which are the four's: they come back with them at the next area's start.
+do (its spawns go by its difficulty, not its players).
+
+At an area's end, players 5 to 8 go out with the four, as the game takes its four out (`src/scenes/area_exits.c`,
+each of its loops over the four's turtles going on to theirs, `next_seat_object`): they walk to the spot and
+vanish, jump into the manhole, leap out of the sewer, board the van, gather and ride off, and so on, each where the
+player of the four of its column goes, and the exit goes on when all eight are done. The exit waits, as for the
+four, until none of them is knocked out. In the story's pictures between the areas (the kidnap, the van's crash)
+the turtle of a column is there when either of its two players plays; April's thanks go, as ever, to the best of
+the four. Between the areas, when the game's boxes are off the screen, so is the compact row.
 
 ### The players' boxes
 
@@ -362,6 +369,7 @@ mod/tools/mapping.py          which animation of a character each of a turtle's 
 mod/tools/sheets.py           review sheets of both games' animations (needs Pillow)
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
+mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.

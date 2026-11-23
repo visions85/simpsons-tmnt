@@ -1,0 +1,15 @@
+# MOD test: five players, two of the four and three of players 5 to 8 (system/mod_seats.c), put a coin in and come
+# in, then stand still until every one is beaten and out of lives: the game must go on to its GAME OVER, the
+# continue's count and back to the attract mode (mod/tests/check_game_over.sh runs it so). With TMNT_CHARACTERS=
+# 0,1,2,3,4,5,6,7 players 5 to 7 are Lisa, Bart and Marge: a game with the other game's characters among players
+# 5 to 8 once never ended (the GAME OVER of their boxes, which takes a seat's out-of-lives bit off, was not run).
+705 press coin1
+710 press coin5
+715 press coin3
+720 press coin6
+725 press coin7
+765 press jump1
+770 press jump5
+775 press jump3
+780 press jump6
+785 press jump7

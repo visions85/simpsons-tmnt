@@ -2920,10 +2920,10 @@ index ae4773a..fb97c12 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..872f547 100644
+index 886f6e7..bd991e4 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,55 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,63 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -2943,6 +2943,14 @@ index 886f6e7..872f547 100644
 +{
 +	return object >= OBJECT_ADDRESS(0) + SEAT_BANK ? 4u + (object - OBJECT_ADDRESS(0) - SEAT_BANK) / 0x50u
 +		: (object - OBJECT_ADDRESS(0)) / 0x50u;
++}
++/* the objects of the eight seats' turtles in turn: the four's, then players 5 to 8's (a loop over the four's that
++   goes on to theirs: object = next_seat_object(object) while object != SEAT_OBJECTS_END) */
++#define SEAT_OBJECTS_END (OBJECT_ADDRESS(4) + SEAT_BANK)
++static inline uint32_t next_seat_object(uint32_t object)
++{
++	object += 0x50u;
++	return object == OBJECT_ADDRESS(4) ? OBJECT_ADDRESS(0) + SEAT_BANK : object;
 +}
 +static inline bool is_seat_object(uint32_t object)
 +{
@@ -12170,6 +12178,512 @@ index 949180d..650048f 100644
  		reaction_variant = 2u;
  		if (OBJECT(object)->health_bars == 0u)
  			reaction_variant = 4u;
+diff --git a/src/scenes/area_exits.c b/src/scenes/area_exits.c
+index 93379e1..f5c08a0 100644
+--- a/src/scenes/area_exits.c
++++ b/src/scenes/area_exits.c
+@@ -34,6 +34,14 @@ void turtle_start_area_exit(void)
+ 		marker_time++;
+ 		object += 0x50u;
+ 	} while (turtle < OBJECT_ADDRESS(4));
++	for (unsigned seat = 4; seat < SEATS; seat++)      /* MOD: players 5 to 8's turtles and markers as the four's */
++		if ((OBJECT(SEAT_OBJECT(seat))->flags & 1u) != 0u)
++		{
++			OBJECT(SEAT_OBJECT(seat))->flags |= 0x80u;
++			OBJECT(mod_seat_marker_object(seat))->flags = 0u;
++			RAM8(marker_times_ADDRESS + SEAT_BANK + (seat & 3u)) = 0u;
++			OBJECT(SEAT_OBJECT(seat))->turtle.invulnerable_time = 0u;
++		}
+ 	time_since_balloon = cleared;
+ 	balloons_said = (uint8_t)cleared;
+ 	balloon_time = (uint8_t)cleared;
+@@ -91,8 +99,8 @@ void turtle_exit_building_start(void)
+ 				routine_state++;
+ 			turtle_set_state(routine_state, turtle, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	cutscene_counter = 0u;
+ }
+ 
+@@ -112,8 +120,8 @@ void turtle_exit_apartment_start(void)
+ 			routine_state = 0u;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ }
+ 
+ /* area 2's exit starts: each turtle walks, facing the spot where they jump, with a sound */
+@@ -135,8 +143,8 @@ void turtle_exit_street_start(void)
+ 			routine_state = 0x100u;
+ 			turtle_set_state(routine_state, turtle, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	cutscene_time = 0xA0u;
+ 	sound = 0x73u;
+ 	queue_sound(sound);
+@@ -162,8 +170,8 @@ void turtle_exit_sewer_start(void)
+ 				routine_state++;
+ 			turtle_set_state(routine_state, turtle, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	sound = 0x6Eu;
+ 	queue_sound(sound);
+ }
+@@ -189,7 +197,7 @@ void turtle_exit_car_street_start(void)
+ 			OBJECT(turtle)->flags &= 0xBFu;
+ 			turtle_x = OBJECT(turtle)->x >> 8;
+ 			screen_x_high = turtle_x;
+-			if (car_street_exit_x[OBJECT(turtle)->kind * 2u] < (uint16_t)turtle_x)
++			if (car_street_exit_x[(OBJECT(turtle)->kind & 3u) * 2u] < (uint16_t)turtle_x)
+ 				OBJECT(turtle)->flags |= 0x40u;
+ 			routine_state = 0x100u;
+ 			OBJECT(turtle)->turtle.exit_step = 0u;
+@@ -197,8 +205,8 @@ void turtle_exit_car_street_start(void)
+ 				routine_state++;
+ 			turtle_set_state(routine_state, turtle, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	object = OBJECT_ADDRESS(44);
+ 	animation = turtle_cheer_animation_ADDRESS;
+ 	set_animation(ignored, object, animation);
+@@ -225,8 +233,8 @@ void turtle_exit_highway_start(void)
+ 			routine_state = 0x200u;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	sound = 0xFEu;
+ 	queue_sound(sound);
+ }
+@@ -276,8 +284,8 @@ void turtle_exit_building_site_start(void)
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 			OBJECT(object)->frame_time = 0u;
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	sound = 0x6Eu;
+ 	queue_sound(sound);
+ }
+@@ -300,8 +308,8 @@ void turtle_exit_technodrome_start(void)
+ 				routine_state++;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	layer_priority = 4u;
+ 	io_write8(PRIORITY_0C0001, 4u);
+ 	cutscene_wait = 0xC0u;
+@@ -319,8 +327,8 @@ void turtle_exit_final_start(void)
+ 	do
+ 	{
+ 		OBJECT(object)->frame_time = 0u;
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ }
+ 
+ /* every frame of an area's exit: the balloon timed out, then the stage's exit */
+@@ -427,8 +435,8 @@ void turtle_exit_building(void)
+ 					OBJECT(object)->flags &= 0x7Fu;
+ 			}
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way == 0u)
+ 		cutscene_counter = 0x20u;
+ }
+@@ -486,8 +494,8 @@ void exit_apartment_shredder_appears(void)
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 			OBJECT(object)->frame_time = 0u;
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	object = OBJECT_ADDRESS(48);
+ 	OBJECT(OBJECT_ADDRESS(48))->flags = 0x81u;
+ 	OBJECT(OBJECT_ADDRESS(48))->colour = 0xFFu;
+@@ -621,8 +629,8 @@ void exit_apartment_shredder_escapes(void)
+ 				screen_x_high = (screen_x_high & ~0xFFFFu) | 0x100u;
+ 				move_in_direction((uint8_t)direction, speed, object);
+ 			}
+-			object += 0x50u;
+-		} while (object < OBJECT_ADDRESS(4));
++			object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++		} while (object != SEAT_OBJECTS_END);
+ 		return;
+ 	}
+ 	OBJECT(object)->flags = 0u;
+@@ -630,6 +638,8 @@ void exit_apartment_shredder_escapes(void)
+ 	OBJECT(OBJECT_ADDRESS(1))->flags &= 0x7Fu;
+ 	OBJECT(OBJECT_ADDRESS(2))->flags &= 0x7Fu;
+ 	OBJECT(OBJECT_ADDRESS(3))->flags &= 0x7Fu;
++	for (unsigned seat = 4; seat < SEATS; seat++)      /* MOD: players 5 to 8's too */
++		OBJECT(SEAT_OBJECT(seat))->flags &= 0x7Fu;
+ 	next_area_step();
+ 	exit_cutscene = 0xFFu;
+ 	LAYER(LAYER_A)->x = 0x800u;
+@@ -717,7 +727,8 @@ void exit_apartment_kidnap_picture(void)
+ 	object_2 = OBJECT_ADDRESS(0);
+ 	do
+ 	{
+-		if ((OBJECT(object_2)->flags & 1u) != 0u)
++		/* (MOD: the picture's turtle of the column there for players 5 to 8 too) */
++		if ((OBJECT(object_2)->flags & 1u) != 0u || (OBJECT(object_2 + SEAT_BANK)->flags & 1u) != 0u)
+ 		{
+ 			OBJECT(object)->flags = 0x81u;
+ 			OBJECT(object)->height = 0u;
+@@ -791,8 +802,8 @@ void turtle_exit_street(void)
+ 				break;
+ 			}
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	t1 = cutscene_time;
+ 	cutscene_time = t1 - 1u;
+ 	if (t1 == 1u)
+@@ -885,7 +896,7 @@ void turtle_exit_street_jump(uint32_t object)
+ 			spot_y = 0x34u;
+ 			OBJECT(object)->screen_x = 0x13Cu;
+ 			OBJECT(object)->screen_y = 0x34u;
+-			animation = exit_street_jump_animations[OBJECT(object)->kind];
++			animation = exit_street_jump_animations[(OBJECT(object)->kind & 3u)];
+ 			spot_y = set_animation(spot_y, object, animation);
+ 			OBJECT(object)->turtle.exit_step++;
+ 			screen_x_high = spot_y;
+@@ -955,8 +966,8 @@ void turtle_exit_sewer(void)
+ 				break;
+ 			}
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return;
+ 	exit_cutscene = 0xFFu;
+@@ -1162,8 +1173,8 @@ void turtle_exit_car_street(void)
+ 			}
+ 			update_screen_place(turtle);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way == 0u)
+ 	{
+ 		cutscene_time = 0x97u;
+@@ -1176,6 +1187,8 @@ void turtle_exit_car_street(void)
+ 	OBJECT(OBJECT_ADDRESS(1))->turtle.exit_step = 1u;
+ 	OBJECT(OBJECT_ADDRESS(2))->turtle.exit_step = 1u;
+ 	OBJECT(OBJECT_ADDRESS(3))->turtle.exit_step = 1u;
++	for (unsigned seat = 4; seat < SEATS; seat++)      /* MOD: players 5 to 8's too */
++		OBJECT(SEAT_OBJECT(seat))->turtle.exit_step = 1u;
+ 	object = OBJECT_ADDRESS(40);
+ 	OBJECT(OBJECT_ADDRESS(40))->flags = 0x81u;
+ 	OBJECT(OBJECT_ADDRESS(40))->contacts = 0u;
+@@ -1215,7 +1228,7 @@ void turtle_exit_car_street_wait(uint32_t object)
+ 	uint16_t screen_y = 0, screen_x_2 = 0;
+ 
+ 	turtles_on_the_way--;
+-	screen_x = car_street_exit_x[OBJECT(object)->kind * 2u];
++	screen_x = car_street_exit_x[(OBJECT(object)->kind & 3u) * 2u];
+ 	screen_x_high = (screen_x_high & ~0xFFFFu) | screen_x;
+ 	screen_y = OBJECT(object)->screen_y;
+ 	y_from_place = (uint16_t)(screen_y - 0x3Cu);
+@@ -1227,7 +1240,7 @@ void turtle_exit_car_street_wait(uint32_t object)
+ 		{
+ 			OBJECT(object)->turtle.move_timer = 0x10u;
+ 			OBJECT(object)->flags &= 0xBFu;
+-			if (OBJECT(object)->kind >= 2u)
++			if ((OBJECT(object)->kind & 3u) >= 2u)
+ 				OBJECT(object)->flags |= 0x40u;
+ 			routine_state = 0x101u;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+@@ -1236,7 +1249,7 @@ void turtle_exit_car_street_wait(uint32_t object)
+ 		}
+ 	}
+ 	turtles_not_waiting = 0xFFu;
+-	kind_offset = (uint16_t)((uint32_t)OBJECT(object)->kind << 2);
++	kind_offset = (uint16_t)((uint32_t)(OBJECT(object)->kind & 3u) << 2);
+ 	target_x = car_street_exit_x[kind_offset / 2u];
+ 	target_y = car_street_exit_y[kind_offset / 2u];
+ 	kind_offset = direction_to(kind_offset, target_x, target_y, object);
+@@ -1754,8 +1767,8 @@ void turtle_exit_highway(void)
+ 				}
+ 			}
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way == 0u)
+ 	{
+ 		area_beaten = 0u;
+@@ -1811,6 +1824,8 @@ void run_exit_skateboard(void)
+ 		OBJECT(OBJECT_ADDRESS(1))->contacts |= 0x80u;
+ 		OBJECT(OBJECT_ADDRESS(2))->contacts |= 0x80u;
+ 		OBJECT(OBJECT_ADDRESS(3))->contacts |= 0x80u;
++		for (unsigned seat = 4; seat < SEATS; seat++)  /* MOD: players 5 to 8's too */
++			OBJECT(SEAT_OBJECT(seat))->contacts |= 0x80u;
+ 	}
+ 	save_layer_a();
+ 	set_layers_scroll();
+@@ -1828,8 +1843,8 @@ uint32_t turtle_exit_skateboard_gather(void)
+ 	do
+ 	{
+ 		turtle_exit_go_to_place(turtle);
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return turtle;
+ 	object = OBJECT_ADDRESS(40);
+@@ -1992,8 +2007,8 @@ uint32_t turtle_exit_skateboard_board(void)
+ 					}
+ 				}
+ 			}
+-			object += 0x50u;
+-		} while (object < OBJECT_ADDRESS(4));
++			object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++		} while (object != SEAT_OBJECTS_END);
+ 	}
+ 	else
+ 	{
+@@ -2006,8 +2021,8 @@ uint32_t turtle_exit_skateboard_board(void)
+ 	{
+ 		if ((OBJECT(object)->flags & 0x80u) != 0u)
+ 			return object;
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	next_area_step();
+ 	return object;
+ }
+@@ -2149,7 +2164,8 @@ uint32_t exit_skateboard_crash_picture(uint32_t step_object)
+ 	object_2 = OBJECT_ADDRESS(0);
+ 	do
+ 	{
+-		if ((OBJECT(object_2)->flags & 1u) != 0u)
++		/* (MOD: the picture's turtle of the column there for players 5 to 8 too) */
++		if ((OBJECT(object_2)->flags & 1u) != 0u || (OBJECT(object_2 + SEAT_BANK)->flags & 1u) != 0u)
+ 		{
+ 			OBJECT(object)->flags = 0x81u;
+ 			OBJECT(object)->height = 0u;
+@@ -2203,7 +2219,7 @@ void turtle_exit_go_to_place(uint32_t object)
+ 	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0, kind_offset_2 = 0, place_y = 0, screen_x = 0;
+ 	uint16_t screen_y = 0, screen_x_2 = 0;
+ 
+-	kind_offset = (uint16_t)((uint32_t)OBJECT(object)->kind << 2);
++	kind_offset = (uint16_t)((uint32_t)(OBJECT(object)->kind & 3u) << 2);
+ 	screen_x = exit_places_x[kind_offset / 2u];
+ 	place_y = exit_places_y[kind_offset / 2u];
+ 	screen_y = OBJECT(object)->screen_y;
+@@ -2211,7 +2227,7 @@ void turtle_exit_go_to_place(uint32_t object)
+ 	if (screen_y < 0x2Du || y_from_place >= 7u)
+ 	{
+ 		turtles_on_the_way--;
+-		kind_offset_2 = (uint16_t)((uint32_t)OBJECT(object)->kind << 2);
++		kind_offset_2 = (uint16_t)((uint32_t)(OBJECT(object)->kind & 3u) << 2);
+ 		target_x = (uint16_t)(exit_places_x[kind_offset_2 / 2u] + 3u);
+ 		place_y_2 = exit_places_y[kind_offset_2 / 2u];
+ 		kind_offset_2 = direction_to(kind_offset_2, target_x, place_y_2, object);
+@@ -2225,7 +2241,7 @@ void turtle_exit_go_to_place(uint32_t object)
+ 	if (screen_x_2 < screen_x || x_from_place >= 7u)
+ 	{
+ 		turtles_on_the_way--;
+-		kind_offset_2 = (uint16_t)((uint32_t)OBJECT(object)->kind << 2);
++		kind_offset_2 = (uint16_t)((uint32_t)(OBJECT(object)->kind & 3u) << 2);
+ 		target_x = (uint16_t)(exit_places_x[kind_offset_2 / 2u] + 3u);
+ 		place_y_2 = exit_places_y[kind_offset_2 / 2u];
+ 		kind_offset_2 = direction_to(kind_offset_2, target_x, place_y_2, object);
+@@ -2338,8 +2354,8 @@ void turtle_exit_building_site_walk(void)
+ 			routine_state = 0x101u;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	next_area_step();
+ }
+ 
+@@ -2455,8 +2471,8 @@ void turtle_exit_building_site_jump(void)
+ 				}
+ 			}
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return;
+ 	OBJECT(OBJECT_ADDRESS(44))->flags = 0u;
+@@ -2587,7 +2603,7 @@ void turtle_exit_building_site_drop(void)
+ 		{
+ 			OBJECT(turtle)->flags = 0x81u;
+ 			OBJECT(turtle)->contacts = 0u;
+-			kind_offset = (uint16_t)((uint32_t)OBJECT(turtle)->kind << 3);
++			kind_offset = (uint16_t)((uint32_t)(OBJECT(turtle)->kind & 3u) << 3);
+ 			screen_x = building_site_exit_x[kind_offset / 2u];
+ 			screen_y = building_site_exit_y[kind_offset / 2u];
+ 			OBJECT(turtle)->height = building_site_exit_heights[kind_offset / 2u];
+@@ -2599,8 +2615,8 @@ void turtle_exit_building_site_drop(void)
+ 			routine_state = 0x203u;
+ 			turtle_set_state(routine_state, turtle, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	LAYER(WORKING_LAYER)->x = 0x2000u;
+ 	LAYER(LAYER_A)->x = 0x2000u;
+ 	LAYER(LAYER_B)->x = 0x2000u;
+@@ -2658,8 +2674,8 @@ void turtle_exit_building_site_land(void)
+ 				}
+ 			}
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return;
+ 	cutscene_wait = 0xA0u;
+@@ -2694,15 +2710,15 @@ void turtle_exit_building_site_wait(uint32_t on_right)
+ 					routine_state = 0x200u;
+ 					turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 				}
+-				object += 0x50u;
+-			} while (object < OBJECT_ADDRESS(4));
++				object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++			} while (object != SEAT_OBJECTS_END);
+ 			return;
+ 		}
+ 		object = OBJECT_ADDRESS(0);
+ 		while ((OBJECT(object)->flags & 1u) == 0u)
+ 		{
+-			object += 0x50u;
+-			if (object >= OBJECT_ADDRESS(4))
++			object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++			if (object == SEAT_OBJECTS_END)
+ 				return;
+ 		}
+ 		on_right &= ~0xFFu;
+@@ -2723,8 +2739,8 @@ void turtle_exit_building_site_wait(uint32_t on_right)
+ 			routine_state = 0x201u;
+ 			turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	next_area_step();
+ }
+ 
+@@ -2741,7 +2757,7 @@ void turtle_exit_building_site_rise(void)
+ 		{
+ 			if (OBJECT(object)->screen_y >= 0x100u)
+ 			{
+-				animation = exit_building_site_rise_animations[OBJECT(object)->kind];
++				animation = exit_building_site_rise_animations[(OBJECT(object)->kind & 3u)];
+ 				set_animation(ignored, object, animation);
+ 			}
+ 			else
+@@ -2751,8 +2767,8 @@ void turtle_exit_building_site_rise(void)
+ 				OBJECT(object)->screen_y = OBJECT(object)->y >> 8;
+ 			}
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way == 0u)
+ 	{
+ 		next_area_step();
+@@ -2782,8 +2798,8 @@ void turtle_exit_building_site_leave(void)
+ 			else
+ 				OBJECT(turtle)->flags &= 0x7Fu;
+ 		}
+-		turtle += 0x50u;
+-	} while (turtle < OBJECT_ADDRESS(4));
++		turtle = next_seat_object(turtle);    /* (MOD: players 5 to 8's too) */
++	} while (turtle != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return;
+ 	area_beaten = 0u;
+@@ -2819,8 +2835,8 @@ void turtle_exit_technodrome(void)
+ 			if (OBJECT(object)->x >= 0x18800u)
+ 				OBJECT(object)->flags &= 0x7Fu;
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (cutscene_wait == 0u && turtles_on_the_way == 0u)
+ 	{
+ 		area_beaten = 0u;
+@@ -2866,8 +2882,8 @@ void turtle_exit_final_walk(void)
+ 					routine_state = 0x100u;
+ 					turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 				}
+-				object += 0x50u;
+-			} while (object < OBJECT_ADDRESS(4));
++				object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++			} while (object != SEAT_OBJECTS_END);
+ 			sound = 0x34u;
+ 			queue_sound(sound);
+ 		}
+@@ -2894,8 +2910,8 @@ void turtle_exit_final_walk(void)
+ 					routine_state = 0x100u;
+ 					turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ 				}
+-				object += 0x50u;
+-			} while (object < OBJECT_ADDRESS(4));
++				object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++			} while (object != SEAT_OBJECTS_END);
+ 		}
+ 	}
+ 	turtles_on_the_way = 0u;
+@@ -2908,8 +2924,8 @@ void turtle_exit_final_walk(void)
+ 			OBJECT(object)->x -= 0x300u;
+ 			OBJECT(object)->screen_x = OBJECT(object)->x >> 8;
+ 		}
+-		object += 0x50u;
+-	} while (object < OBJECT_ADDRESS(4));
++		object = next_seat_object(object);    /* (MOD: players 5 to 8's too) */
++	} while (object != SEAT_OBJECTS_END);
+ 	if (turtles_on_the_way != 0u)
+ 		return;
+ 	cutscene_wait = 0x80u;
 diff --git a/src/scenes/attract.c b/src/scenes/attract.c
 index 46a3d46..be5000f 100644
 --- a/src/scenes/attract.c
@@ -12277,7 +12791,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index ccb9bfd..e6c5b87 100644
+index ccb9bfd..e2d4bfd 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -12301,6 +12815,15 @@ index ccb9bfd..e6c5b87 100644
  	game_scene_timer = 0xB4u;
  	box_flags = 0xB7Fu;
  	offset_high_word = box_flags;
+@@ -608,7 +611,7 @@ void play_frame(void)
+ 		scene_subsubstep = 0u;
+ 		return;
+ 	}
+-	if (area_cleared == 0u || ((players_knocked_out | players_out_of_lives) & 0xFu) != 0u)
++	if (area_cleared == 0u || ((players_knocked_out | players_out_of_lives) & 0xFFu) != 0u)    /* MOD: players 5 to 8 too */
+ 		return;
+ 	scene = 5u;
+ 	scene_step = 0u;
 @@ -751,6 +754,15 @@ void area_exit_next_area(void)
  		scene_step = 0u;
  		return;
@@ -12767,10 +13290,10 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..450d080
+index 0000000..f1c97be
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,794 @@
+@@ -0,0 +1,802 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -13017,6 +13540,7 @@ index 0000000..450d080
 +#define C_COLUMNS MOD_COMPACT_COLUMNS
 +#define BOX_FIRST_ROW 2u                /* (the first row of boxes' first row in the fixed layer, its first column 14) */
 +#define BOX_FIRST_COLUMN 14u
++#define BOX_CORNER 0x2Cu
 +
 +/* a cell of the seat's box in the fixed layer (row and column in it) */
 +static uint32_t box_cell(unsigned seat, unsigned row, unsigned column)
@@ -13077,6 +13601,13 @@ index 0000000..450d080
 +
 +		for (unsigned at = 0; at < MOD_COMPACT_ROWS; at++)
 +			row[at] = cells + at * C_COLUMNS;
++		/* (none while the game's box of its column is not on the screen, as between the areas: the top left of a
++		   box is its tile 2C) */
++		if (tmnt_board.tile_ram[0x2000u + BOX_FIRST_ROW * 64u + BOX_FIRST_COLUMN + 9u * (seat & 3u)] != BOX_CORNER)
++		{
++			mod_hud_compact(1, seat, cells);
++			continue;
++		}
 +		for (unsigned y = 0; y < 2u; y++)
 +			for (unsigned x = 0; x < 2u; x++)                       /* (the label) */
 +				row[y][x] = box_cell(seat, y, 1u + x);
