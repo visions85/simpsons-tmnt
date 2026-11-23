@@ -37,6 +37,55 @@ their own voices when they attack, are hurt, are defeated, are knocked flying an
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
 
+### The players' boxes
+
+Each player's box at the top of the screen goes with its character, not the stage: a turtle has the turtle game's
+box, and one of the other game's characters that game's own panel, side by side in the same game, on every stage.
+The panel is that game's, converted from your ROM set (`hud.bin`, `mod/tools/simphud.py`), and shows what the
+turtle game knows of that player as that game shows it: the character's portrait, the score, the life gauge (4 cells of 8 steps; a turtle game's bar is 4 of that game's 40 life),
+which goes down or up toward the life a step every 3 frames as there, the lives in big digits; out of play, PRESS START
+when the seat has bought lives, else INSERT COIN. The words in a panel
+(INSERT COIN, PRESS START) flash white and pink as there, a round of 40 frames. Not shown: that game's CONTINUE
+count and GAME OVER (the turtle game's continue is a screen of its own).
+
+### Springfield, a stage of the other game's (a first step)
+
+On the screen where the players choose their characters, up and down choose the stage: **TURTLES**, the turtle
+game's own stages as they are, or **SPRINGFIELD**, the other game's first stage, its downtown. Nothing of the
+turtle game's is taken away: Springfield is played first, and after it the turtle game's stages follow from their
+first. `TMNT_STAGE=1` chooses it from the start, for tests.
+
+What is that game's in it: its backdrop, both layers, laid out as its program lays them and drawn with its own
+colours (`mod/tools/build_stage.py`, which the
+converter runs with the rest, writes it into `stage.bin`); its enemies of that
+stage, from its program's own list: each is due when the screen's scroll reaches its place, and comes in on its
+side of the screen, at its depth, its own way (walking in, running in for its frames, or out of a doorway: the
+arcade's, the pet shop's, the fire station's, behind the shop's front until it is on the pavement); how many come
+goes by the players, as there; the scroll holds where that list locks it and while more enemies are about than
+its level allows; none of the turtle game's Foot soldiers or of its burning building's things; its tune, on its
+sound board; its floor, the same band as the building's corridor with two raised strips at its back.
+
+Its things that are only seen are there too, where its list has them: the shops' doors and the fence's gates
+(gone when they open), the fire station's shutter (gone when it goes up), the lamp posts, the tree, the clouds, the
+parked police car, and those who stand about (a woman in an apron, a boy, a man with a broom, a schoolboy, a girl
+with a burger, two men in hats). Two of its things to throw lie where it has them, and its bluebird comes. Its
+title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
+
+What is still the turtle game's first area's underneath: the way the area starts and ends. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
+his suit under a lighting rig, which stays hanging; his suit torn off, he drops, gets up and taunts. He walks at a
+player and in reach punches, guards (out of reach of the blows, striking back), or jumps at the player and lands
+with a blow all round him; he flinches when hit, and every fifth hit or a blow that sends flying knocks him down.
+His life and his blows are that game's (an extra character's blow takes what it takes there; a turtle's an
+ordinary one's). Knocked down with too little life left for the players in the game, he is beaten: his tune, the
+rig goes up, he blinks out, and the stage is over once the players are ready. The backdrop shakes as he lands, and he flashes when hit, as he
+poses and as he is beaten. Not in: his gauge in the HUD.
+Its doors open where its enemies come out (the arcade's and the shop's swing open, the fire station's gates break),
+the woman in the apron and the girl with the burger walk in, the boy runs off, the tree drops a food each time it
+is hit (five) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
+street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
+solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's HURRY arrow does not show there. Not in: the bluebirds in the
+tree, the passers-by's other moves, the doors closing again.
+
 ### The goons (a trial)
 
 `TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
@@ -87,8 +136,7 @@ behaviours and the one with a hat with another, and the robot.
   behind its scenery, which the turtle game's stages have no place for.
 - **Animals:** that game's three animals that harm nobody come through now and then (with one new Foot
   soldier in five): a cat, a squirrel and a dog. One runs in from the screen's side, stops and stands a while,
-  runs on, stands again and runs off. A blow reaches it while it stands and knocks it away as there: it flies
-  up the screen growing, comes down and runs off. It scores nothing. An extra character with nothing in hand that presses attack beside one standing
+  runs on, stands again and runs off. A blow reaches it while it stands and knocks it away as there: it flies toward the viewer growing, comes down and runs off. It scores nothing. An extra character with nothing in hand that presses attack beside one standing
   picks it up, as there, and carries it over its head (the character's own carrying animations, and as high as
   that game holds it for each); its next attack throws it, the way it faces, with a yelp: the enemies it
   touches take a blow twice as hard as a bare-handed one, and where it lands it is knocked away and runs off.
@@ -96,6 +144,16 @@ behaviours and the one with a hat with another, and the robot.
   round, and flies off when its time is up or a blow reaches it; the white **rabbit** runs in and stands about
   until a blow sends it off crying, or 8 seconds pass. `TMNT_GOONS_NO_ANIMALS=1` keeps them all out. Not in:
   that game's wandering zombie and the goons on its teacup ride.
+- **Things to throw:** three of that game's things of a scene come the same way, down from above: a newspaper
+  box, a folded sign and a barrel. One lies 20 seconds. An extra character picks it up and carries it as it does
+  an animal (its own animations for that), and throws it with its next attack: it flies 4 a frame, strikes the
+  enemies it touches twice as hard as a bare-handed blow, lands with its sound, bounces once and bursts. Put
+  down, it lies again. The sign a fat goon carries in is one of these once the goon is hit and drops it.
+- **Turtles** take some of this too. A turtle carries and throws an animal or a thing as an extra character
+  does, but has no pictures of carrying: it walks as it always does with the thing over its head, and its own
+  attack is the throw. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
+  is its own, and a pellet leaves it besides, 20 times. It has no pictures with the mop or the hammer, and
+  leaves those lying. With turtles alone in the game the slingshot is the one weapon enemies leave.
 - **Sizes:** the other game's board draws a sprite bigger or smaller by a zoom (40 is its own size, 20 twice,
   80 half), and its program moves a zoomed object's sprites nearer to or further from the object's place by a
   table of its own. Both are here as there: the runtime draws the extra sprites as that board's sprite chip
@@ -162,7 +220,8 @@ behaviours and the one with a hat with another, and the robot.
   two shocks, a wind-up, a turn round, two shocks). Its blows and sparks take twice an ordinary blow's. Hit, it
   flashes and strikes back at once, then does what that game's table says by turns, one of them sending the
   glow of its antennae off, big, into the back. Beaten, it breaks down flashing and bursts into eight pieces,
-  which fly out, bounce and end in sparks. Its music is not played.
+  which fly out, bounce and end in sparks. Its tune plays while one is about, on that game's sound board, and the turtle game's own music is quiet
+  meanwhile (`TMNT_GOONS_NO_TUNE=1` leaves it out).
 
 The other game draws an enemy of one of its scenes with sprite palettes only that scene loads. The extra palette
 here has a page for each such scene (the zombies', the lumberjack's and the gorilla's, the rabbit's, the
@@ -205,7 +264,9 @@ foot of the one with a hat, 7 the goon's and the fat goon's walk up the screen),
 18 the zombie that goes under the ground, 19 the devil on a cloud, 20 the saxophone, 21, 23 and 25 the men in
 suits, 22, 24 and 26 the same without their helmets, 27 the clown on a ball, 28 the goon with a hose, 29 the
 man with a mallet, 30 the ghost on a rope, 31 the swarm, 32 to 34 the goon with its other behaviours, 35 the
-one with a hat with its other, 36 the robot, 37 to 39 the cat, the squirrel and the dog, 40 the bluebird, 41 the rabbit that stands about).
+one with a hat with its other, 36 the robot, 37 to 39 the cat, the squirrel and the dog, 40 the bluebird, 41 the rabbit that stands about, 42 to 44 the newspaper box, the sign and the barrel, 45
+Springfield's things only seen, 46 to 48 its round sign, flower pot and bowling ball, 49 its parked car's top, 50 the
+wrestler; `TMNT_NO_BOSS=1` leaves Springfield's boss out).
 
 ### Things to pick up
 

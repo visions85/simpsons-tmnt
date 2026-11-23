@@ -32,7 +32,7 @@ check() {
 		$4 + 0 >= 2400 && /taken by/ { taken++ }
 		$4 + 0 >= 2400 && /shoots/ { shots++ }
 		$4 + 0 >= 2400 && /what flew hits/ { pellets++ }
-		/ routine [0-9]+ x / { if ($10 + 0 > 300 || $10 + 0 < 0) off++ }
+		/ routine [0-9]+ x / { if (($10 + 0 > 300 || $10 + 0 < 0) && $12 + 0 == 0) off++ }    # (on the floor, not on its way in through the air)
 		END {
 			count["landed"] = landed; count["holds"] = holds; count["taken"] = taken; count["pellets"] = pellets
 			bad = far < 1000 || off > 0

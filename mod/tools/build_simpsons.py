@@ -10,6 +10,8 @@ simpsons-decomp extractor wrote, and writes into <tmnt assets>/simpsons/:
                 a turtle's set whose frames show a Simpsons character's sprite lists instead
 No game data is in this file: everything comes from the ROM sets at run time.
 
+  hud.bin                                 the other game's players' panels (simphud.py)
+  stage.bin                               its first stage, Springfield: its backdrop and its list (build_stage.py)
   sound_program.bin, sound_samples.bin   the other game's sound program and its samples as its ROMs have them,
                 for its own sound board, which the game runs beside the turtle game's
 
@@ -312,7 +314,7 @@ def typed_text(lines, column):
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
-               marks=(), tables=None, marked=None, tails=(), only=()):
+               marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -370,7 +372,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
             if key not in lists:
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows, page) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
-            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, GOON_BODY_BOX)
+            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, body_box)
             if strike is not None and i >= strike and (number not in marked or f['flip']):
                 x, half, low, high = boxes[number][:4]      # (a fifth: its depth, 4 unless given)
                 body += struct.pack('>hhhhh', boxes[number][4] if len(boxes[number]) > 4 else 4, x, low, half, high)
@@ -904,6 +906,12 @@ def main():
     open(os.path.join(out, 'data.bin'), 'wb').write(blob)
     print('\n'.join(report))
     print(f"data.bin {len(blob)} bytes, sprites.bin {bank.next} cells, palette.bin {len(palette) // 32} rows")
+    # the players' panels of the other game's (simphud.py), and its first stage, Springfield (build_stage.py)
+    import simphud, build_stage
+    hud = simphud.hud_block(simp_rom)
+    open(os.path.join(out, 'hud.bin'), 'wb').write(hud)
+    print(f"hud.bin {len(hud)} bytes")
+    build_stage.write(simp_rom, out)
 
 
 if __name__ == '__main__':

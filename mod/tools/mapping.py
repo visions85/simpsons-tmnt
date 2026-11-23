@@ -213,11 +213,13 @@ PLAYER_MOVES, PLAYER_JUMP_ATTACKS = 0x39DF7, (0x39E07, 0x39E11)
 # ... and a thing a player carries over its head and throws, the program's kind 4 (an animal that harms nobody,
 # here): its standing, walking and jumping animations are the first set after the bare-handed ones, and its use is
 # the throw, animation 48 (Homer's own is 96). It is the fourth of the things held, after the three weapons
-WEAPONS = (6, 7, 8, 4)
-WEAPON_USE = {6: 50, 7: 51, 8: 52, 4: 48}
+# ... and its kind 5, a thing of a scene's that is carried and thrown the same way (a newspaper box, a folded sign,
+# a barrel): the second set after the bare-handed ones, and the throw the program's animation 49. The fifth held
+WEAPONS = (6, 7, 8, 4, 5)
+WEAPON_USE = {6: 50, 7: 51, 8: 52, 4: 48, 5: 49}
 WEAPON_USE_OWN = {(4, 1): 96}           # (by the thing and the character's kind there)
 WEAPON_THROWN = 8
-WEAPONS_NO_BLOW = (8, 4)                # (their use is a shot or a throw: the character's own frames strike nobody)
+WEAPONS_NO_BLOW = (8, 4, 5)                # (their use is a shot or a throw: the character's own frames strike nobody)
 WEAPON_HALF = 16                # half the width of a swing's attack box, which ends where its strike frame does
 
 # The other game's food: an object of kind 9 whose animation is the food (the even ones lying, the next one each
@@ -245,6 +247,20 @@ WEAPON_USES = 20                        # (the program's own number, a constant 
 #       (and, charging in, its run swinging it, 24, with the box of the program's hit box record 79C6: its set's last)
 # The last two are drawn in the sprite palette 6 whatever their sprite lists say (4): their setup sets their
 # sprites' attributes so (the program's goon_set_armed_attributes)
+# The other game's first stage's things that are only seen (mod/tools/build_stage.py puts them where its list has
+# them): the animations of them, a set and a number each, all drawn in that stage's palette. The first is the set
+# 0F's 00, the parked police car; then the tree, three kinds of door and the fence's gate, the lamp post, the fire
+# station's shutter, four clouds, and those who stand about: a woman in an apron, a boy, a man with a broom, a
+# schoolboy, a girl with a burger and two men in hats
+STAGE1_PROPS = ((0x0F, 0x00), (0x0F, 0x04), (0x0F, 0x06), (0x0F, 0x09), (0x0F, 0x0E), (0x0F, 0x14), (0x0F, 0x16), (0x0F, 0x17),
+                (0x0F, 0x1A), (0x0F, 0x1B), (0x0F, 0x1C), (0x0F, 0x1D), (0x87, 0x01), (0x93, 0x01), (0xA8, 0x03), (0xB5, 0x00),
+                (0xA5, 0x00), (0xC4, 0x01), (0xC3, 0x01),
+                (0x0F, 0x11),   # (... and the lighting rig the stage's boss comes down under; and what the doors show as they
+                (0x0F, 0x0A), (0x0F, 0x0B), (0x0F, 0x0F), (0x0F, 0x10), (0x0F, 0x15),   # open: the arcade's, the shop's,
+                (0x93, 0x02))   # the gates' as they break; the boy running)
+# The wrestler's body is wider than a turtle's (his record's 32 a side there): the turtle game's body box 120 (a
+# record of its table, 56 high and 32 a side), which its own big ones have
+WRESTLER_BODY_BOX = 120
 # What a fat goon carries in on its head and throws, on one of its ways in: the set 05's folded sign (its animation
 # 04 carried, 05 flying, with the box of the program's hit box record 7AA8, and 00 the burst it ends in), all in
 # the palette every scene has. Its throw (27) strikes nobody: its box marks the frame of the program's event, where
@@ -403,6 +419,29 @@ MORE_GOONS = (
     # that stands about (00; it runs off, 01), both in the palette every scene has
     dict(kind=0xA0, table_size=5, strikes={}, flying={}),
     dict(kind=0x95, table_size=3, strikes={}, flying={}),
+    # 05 three times: things of a scene's that a player picks up and throws, a newspaper box (its animation 02
+    # lying and carried, 03 flying), a folded sign (04, 05) and a barrel (06, 07), all in the palette every scene
+    # has; each ends in the set's burst (00). The set has many more things, in their scenes' palettes
+    dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x02, 0x03)),
+    dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x04, 0x05)),
+    dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x06, 0x07)),
+    # the first stage's things that are only seen (STAGE1_PROPS): its set's first animation, then the others
+    dict(kind=0x0F, table_size=1, strikes={}, flying={}, page=6, extras=tuple((kind, number, None) for kind, number in STAGE1_PROPS[1:])),
+    # 94: the first stage's boss, the wrestler (its own code there: bosses/wrestler.c), its 16 animations. His blows' boxes
+    # are the program's hit box records (021E99): the punch (07) and the guard's blow back (0F) on their marked frames,
+    # and as he lands from a jump all round him (05 again, as the set's last, a box on every frame). His own tables,
+    # from his beaten health by the players to his speeds by the rank (021E71 to 021EE1), are after the block
+    # the stage's other things to throw, on the set 05's burst: a round street sign (05's 0A lying, 0B flying), a
+    # flower pot (04's 08, 09), a bowling ball (04's 1A, 1B), in the stage's palette
+    dict(kind=0x05, table_size=1, page=6, strikes={}, flying={}, extras=((0x05, 0x0A, None), (0x05, 0x0B, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=6, strikes={}, flying={}, extras=((0x04, 0x08, None), (0x04, 0x09, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=6, strikes={}, flying={}, extras=((0x04, 0x1A, None), (0x04, 0x1B, (0, 16, 4, 8, 16)))),
+    # and the parked police car as a thing to stand on: nothing seen (the car is a thing only seen, STAGE1_PROPS), a body
+    # of the turtle game's box 120 (32 high, 56 a side: the car's cabin and the near halves of its hood and trunk), set
+    # 14 off the street (build_stage.py) so its top is the car's roof, 46 up
+    dict(kind=0x0F, table_size=1, page=6, strikes={}, flying={}, body_box=120),
+    dict(kind=0x94, table_size=16, page=6, strikes={}, flying={}, marked={0x07: (32, 32, 16, 40, 8), 0x0F: (0, 64, 0, 40, 8)},
+         charge=(0x05, (0, 48, 0, 32, 8)), tables=(0x21E71, 0x21EE1), body_box=WRESTLER_BODY_BOX),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
