@@ -110,10 +110,10 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..040a247 100644
+index a0895c2..b51e6aa 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,188 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,195 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -237,9 +237,17 @@ index a0895c2..040a247 100644
 +	int shake;                      /* how far it is shaken up or down this frame */
 +	const uint8_t *spawns;          /* that game's enemies of the stage, 13 bytes each (mod/tools/build_stage.py) */
 +	int spawn_count;
-+	const uint8_t *floor;           /* its floor where its file gives it: a byte a cell of 8, a column after another */
++	const uint8_t *floor;           /* its floor: a byte a cell of 8, a column after another (FF a wall, else its height
++	                                   in eights) */
 +	int floor_columns, floor_rows;
++	const uint8_t *camera;          /* its camera and settings ('CAM1': mod/tools/build_stage.py, camera_block) */
++	const uint8_t *waves;           /* its waves ('WAV1': waves_block), and their length */
++	int waves_length;
 +} mod_stage_view;
++/* a record of a stage's list, and the camera block's head and its entries (mod/tools/build_stage.py) */
++#define MOD_STAGE_RECORD 14u
++#define MOD_CAMERA_HEAD 24u
++#define MOD_CAMERA_ENTRY 21u
 +void mod_stage_load(const char *folder);
 +unsigned mod_stage_chosen(void);        /* (the stage the players chose to play: 0 the turtle game's own, 1 Springfield, 2 Krustyland) */
 +int mod_stage_floor(int column, int row);
@@ -252,7 +260,6 @@ index a0895c2..040a247 100644
 +void mod_turtle_arrivals(int list_through);
 +void mod_springfield_floor(void);
 +void mod_springfield_spawns(void);
-+uint32_t mod_springfield_hold(void);
 +void mod_springfield_title(void);
 +uint32_t mod_scroll_end(uint32_t end);  /* (where the area's part of the scroll ends, and its mode: Springfield's own) */
 +unsigned mod_scroll_mode(unsigned mode);
@@ -1457,10 +1464,10 @@ index 0000000..c49ab04
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..2c13992
+index 0000000..82e80bb
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,378 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1507,6 +1514,7 @@ index 0000000..2c13992
 +	bool have_kept;
 +} g_shade;
 +
++/* (the 'SHD2' block's: the extra palette's page, how many effects, then each) */
 +static void shade_load(const uint8_t *at, size_t left)
 +{
 +	const uint8_t *const end = at + left;
@@ -1514,11 +1522,11 @@ index 0000000..2c13992
 +	memset(&g_shade, 0, sizeof(g_shade));
 +	for (unsigned job = 0; job < SHADE_JOBS; job++)
 +		g_shade.job[job].effect = -1;
-+	if (left < 6u || memcmp(at, "SHD2", 4) != 0 || at[5] > SHADE_EFFECTS)
++	if (left < 2u || at[1] > SHADE_EFFECTS)
 +		return;
-+	g_shade.page = at[4];
-+	g_shade.effects = at[5];
-+	at += 6;
++	g_shade.page = at[0];
++	g_shade.effects = at[1];
++	at += 2;
 +	for (unsigned number = 0; number < g_shade.effects; number++)
 +	{
 +		shade_effect *effect = &g_shade.effect[number];
@@ -1670,8 +1678,9 @@ index 0000000..2c13992
 +	}
 +}
 +
-+/* one stage's file: its backdrop, then that game's enemies of the stage (how many, then 13 bytes each), then the
-+   boss's colours ('SHD2', the first stage's) or the stage's floor ('FLR1', the second's) */
++/* one stage's file (mod/tools/build_stage.py): its backdrop, then that game's list of the stage (how many, then
++   MOD_STAGE_RECORD bytes each), then its blocks, each its tag, its length (32 bits) and what it holds: the boss's
++   colours ('SHD2', Springfield's), the floor ('FLR1'), the camera ('CAM1') and the waves ('WAV1', Krustyland's) */
 +static void load_one(const char *path, unsigned which)
 +{
 +	FILE *file = fopen(path, "rb");
@@ -1715,21 +1724,38 @@ index 0000000..2c13992
 +
 +		view->spawn_count = left >= 2u ? after[0] << 8 | after[1] : 0;
 +		view->spawns = after + 2;
-+		if (left < 2u + 13u * (size_t)view->spawn_count)
++		if (left < 2u + MOD_STAGE_RECORD * (size_t)view->spawn_count)
 +		{
 +			view->spawn_count = 0;
 +			return;
 +		}
-+		rest = view->spawns + 13 * view->spawn_count;
++		rest = view->spawns + MOD_STAGE_RECORD * view->spawn_count;
 +		rest_left = (size_t)(data + size - rest);
-+		if (which == 0u)
-+			shade_load(rest, rest_left);
-+		else if (rest_left >= 7u && memcmp(rest, "FLR1", 4) == 0
-+			&& rest_left >= 7u + (size_t)(rest[4] << 8 | rest[5]) * rest[6])
++		while (rest_left >= 8u)
 +		{
-+			view->floor_columns = rest[4] << 8 | rest[5];
-+			view->floor_rows = rest[6];
-+			view->floor = rest + 7;
++			const size_t length = (size_t)rest[4] << 24 | (size_t)rest[5] << 16 | (size_t)rest[6] << 8 | rest[7];
++			const uint8_t *const payload = rest + 8;
++
++			if (length > rest_left - 8u)
++				break;
++			if (memcmp(rest, "SHD2", 4) == 0 && which == 0u)
++				shade_load(payload, length);
++			else if (memcmp(rest, "FLR1", 4) == 0 && length >= 3u && length >= 3u + (size_t)(payload[0] << 8 | payload[1]) * payload[2])
++			{
++				view->floor_columns = payload[0] << 8 | payload[1];
++				view->floor_rows = payload[2];
++				view->floor = payload + 3;
++			}
++			else if (memcmp(rest, "CAM1", 4) == 0 && length >= MOD_CAMERA_HEAD + 1u
++				&& length >= MOD_CAMERA_HEAD + 1u + (size_t)payload[MOD_CAMERA_HEAD] * MOD_CAMERA_ENTRY)
++				view->camera = payload;
++			else if (memcmp(rest, "WAV1", 4) == 0 && length >= 1u)
++			{
++				view->waves = payload;
++				view->waves_length = (int)length;
++			}
++			rest += 8u + length;
++			rest_left -= 8u + length;
 +		}
 +	}
 +}
@@ -1808,8 +1834,9 @@ index 0000000..2c13992
 +	return g_files[which] ? &g_views[which] : NULL;
 +}
 +
-+/* where the stage being played has floor: whether the cell 'row' rows below its floor's top line (the map's line
-+   128) of the column of 8 pixels 'column' across its map is floor; -1 where the stage gives none (its first) */
++/* the floor of the stage being played: the cell 'row' rows below its floor's top line (the map's line 128) of the
++   column of 8 pixels 'column' across its map: 0xFF a wall, else the floor's height in eights; -1 where the stage
++   gives none */
 +int mod_stage_floor(int column, int row)
 +{
 +	const mod_stage_view *view = mod_stage();
@@ -1817,7 +1844,7 @@ index 0000000..2c13992
 +	if (!view || !view->floor || row < 0 || row >= view->floor_rows)
 +		return -1;
 +	column = column < 0 ? 0 : column >= view->floor_columns ? view->floor_columns - 1 : column;
-+	return view->floor[column * view->floor_rows + row] == 1u;
++	return view->floor[column * view->floor_rows + row];
 +}
 diff --git a/runtime/src/script.c b/runtime/src/script.c
 index c58551c..13b1fb4 100644
@@ -1906,7 +1933,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..5f8938e 100644
+index 7f83bcc..a6ada09 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -44,7 +44,21 @@
@@ -2279,7 +2306,7 @@ index 7f83bcc..5f8938e 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,16 +812,226 @@ static void update_colours(void)
+@@ -553,16 +812,228 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -2362,7 +2389,9 @@ index 7f83bcc..5f8938e 100644
 +{
 +	const int wide = 8 * stage->width, high = 8 * stage->height;
 +	const int scroll_x = stage->x - 32 < 0 ? 0 : stage->x - 32 > wide - 320 ? wide - 320 : stage->x - 32;
-+	const int scroll_y = (16 > high - 224 ? high - 224 : 16) + stage->shake;
++	/* (the camera's y, as the layer's is 272 less it: src/system/mod_simpsons_stage.c) */
++	const int camera_y = 272 - stage->y < 0 ? 0 : 272 - stage->y > high - 224 ? high - 224 : 272 - stage->y;
++	const int scroll_y = camera_y + stage->shake;
 +
 +	for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
 +	{
@@ -2507,7 +2536,7 @@ index 7f83bcc..5f8938e 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -570,7 +1039,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -570,7 +1041,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -2972,10 +3001,10 @@ index ae4773a..fb97c12 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..1923540 100644
+index 886f6e7..fcf0f20 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,64 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,88 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -3034,6 +3063,30 @@ index 886f6e7..1923540 100644
 +uint32_t mod_pickup_run(uint32_t object);
 +void mod_enemy_beaten(uint32_t object);
 +void mod_things_placed(int list_through);
++/* MOD: system/mod_simpsons_stage.c, the other game's stage engine */
++void mod_simpsons_stage_start(void);
++void mod_simpsons_camera_before(void);
++void mod_simpsons_camera(void);
++int mod_simpsons_camera_x(void);
++int mod_simpsons_camera_y(void);
++void mod_simpsons_camera_hold(bool x, bool y);
++void mod_simpsons_floor_rule(uint32_t object);
++void mod_simpsons_floor_before(uint32_t object);
++void mod_springfield_bases(unsigned height);
++void mod_simpsons_spawns(void);
++bool mod_simpsons_full(void);
++uint32_t mod_simpsons_held(void);
++void mod_simpsons_stage_won(void);
++void mod_simpsons_stage_closed(void);
++bool mod_simpsons_stage_done(void);
++bool mod_simpsons_controls_cut(void);
++void mod_simpsons_stage_end(bool has_boss);
++void mod_springfield_clear_enemies(void);
++bool mod_springfield_closing_start(void);
++/* MOD: objects/mod_goon.c, the other game's stage's things put in */
++unsigned mod_springfield_enemies(void);
++uint32_t mod_springfield_put(unsigned type, int screen_x, int depth, unsigned height, unsigned way);
++uint32_t mod_springfield_take(unsigned number);
 +void mod_attack_started(uint32_t turtle);
 +uint32_t mod_weapon_buttons(uint32_t turtle, uint32_t pressed);
 +void mod_pickups_frame(void);
@@ -3042,10 +3095,10 @@ index 886f6e7..1923540 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..a643750
+index 0000000..ee352ed
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7769 @@
+@@ -0,0 +1,7754 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -7600,6 +7653,7 @@ index 0000000..a643750
 +	WS_GUARD, WS_JUMP_UP, WS_JUMP_DOWN, WS_JUMP_LANDED, WS_IDLE, WS_FLINCH, WS_KNOCKED, WS_LYING, WS_RISING, WS_BEATEN,
 +	WS_BLINK };
 +static bool g_wrestler_beaten;
++static uint64_t g_spring_boss_gone;      /* the frame Springfield's boss was gone (0: not yet) */
 +static uint32_t g_wrestler_rig;
 +static unsigned g_spring_closing, g_spring_close_wait;  /* (Springfield's closing scene: its step and wait) */
 +static uint32_t g_spring_car[3];        /* (the closing scene's balloon, in its three parts) */
@@ -8082,8 +8136,8 @@ index 0000000..a643750
 +				remove_object(rig);
 +			}
 +			g_wrestler_rig = 0u;
-+			g_spring_closing = 1u;          /* (the stage's closing scene, and then its end) */
-+			g_spring_close_wait = 0x80u;
++			g_spring_boss_gone = tmnt_board.frame;
++			mod_simpsons_stage_won();       /* (the stage is over: then its closing scene, and its end) */
 +			mod_music(0u);
 +			mod_boss_reset();
 +			remove_object(object);
@@ -9585,17 +9639,12 @@ index 0000000..a643750
 +
 +/* ---- Springfield ---- */
 +
-+/* The other game's first stage, chosen on the select screen (system/mod_select.c), is played on the first area's
-+   own machinery, which stays as it is for the turtle game's stage: the area's scroll, its start and its end. What is
-+   Springfield's own:
-+     its backdrop    that game's two layers in place of the area's (runtime/src/mod_stage.c, video.c);
-+     its floor       that game's street: the corridor's own band, two raised strips at its back, no wall at its end;
-+     its enemies     none of the area's Foot soldiers or things: that game's enemies of that stage, from its own
-+                     list, where and how that list has them come in, with its holds of the scroll;
-+     its tune        that game's, on its sound board.
-+   Not yet: that stage's things (its cars, its doors' pictures, its food and things to throw, its passers-by),
-+   its boss and its end. After it the turtle
-+   game's own stages follow from their first. */
++/* The other game's stages, chosen on the select screen (system/mod_select.c): its first, Springfield, then its
++   second, Krustyland. Each is played in the turtle game's first area (its players, objects and boxes), on that
++   game's own stage engine (system/mod_simpsons_stage.c: its camera, its list, its locks and waves, its end). Here
++   is what is each stage's own: its floor (from its file), its things put in (mod_springfield_take), its boss (the
++   wrestler), its closing scene and its tune; the backdrop is drawn by runtime/src/mod_stage.c and video.c. After
++   them the turtle game's own stages follow from their first. (mod_springfield: one of them is being played.) */
 +int mod_springfield(void)
 +{
 +	return (mod_stage_chosen() == 1u || mod_stage_chosen() == 2u) && area == 0u;
@@ -9610,45 +9659,66 @@ index 0000000..a643750
 +	return mod_stage_chosen() == 2u && area == 0u;
 +}
 +
-+/* The street's floor, as that game's (read from its floor data: mod/tools, the floor's decode). It is the same band
-+   as the building's corridor, which the area has filled in already: walkable for 112 pixels up from the map's
-+   foot, a wall behind. Two strips at its back are raised there and stop a walker, in front of the restaurant's
-+   planter (232 to 327 across the stage) and of the arcade (416 to 607), 16 deep: they are walls here. The floor map
-+   is a ring of 64 columns of 8 pixels that goes round with the scroll, so the two rows at the band's back are
-+   written again each frame, for the stage's part each column is at. */
++/* The stage's floor, as that game's (its file's 'FLR1': mod/tools/build_stage.py, from its map's blocks' floor
++   patterns): its map's 16 rows of 8 pixels from the line 128 down are the floor map's rows 16 to 31 (the turtle
++   game's floor map puts the screen's foot in its last row), and the rows above them walls. A cell of that game's is
++   a wall, or floor at a height in eights. The turtle game's floor map has a floor at a height where it is seen: a
++   thing standing on it reads the cell as many rows up as its floor is high (stage/floor_map.c). So a raised floor
++   (Springfield's restaurant's awning and the arcade's canopy, 80 and 88 up; Krustyland's ticket booths' counters,
++   32) is a wall where it stands, which stops a walker, and floor that many rows up, where one that has
++   jumped onto it stands (system/mod_simpsons_stage.c, mod_simpsons_floor_rule, lets a player onto it, as that
++   game does, only from as high as it is). The floor map is a ring of 64 columns of 8 pixels that goes round with
++   the scroll, so it is written again each frame, for the stage's part each column is at (the stage's backdrop
++   starts 26 before the layer's own). */
 +void mod_springfield_floor(void)
 +{
 +	const int layer = (int)(LAYER(LAYER_B)->x >> 8);
 +
 +	if (!mod_springfield())
 +		return;
-+	if (mod_krustyland())           /* (that stage's own floor, from its file: its map's 16 rows from the line 128 down,
-+	                                   which are the floor map's rows 16 to 31, the street's band and two behind it) */
-+	{
-+		for (int column = 0; column < 64; column++)
-+		{
-+			const int place = layer - 96 + (((8 * column - (layer - 96)) % 512) + 512) % 512;
-+
-+			for (int row = 0; row < 16; row++)
-+			{
-+				const int floor = mod_stage_floor((place - 32) / 8, row);
-+
-+				if (floor >= 0)
-+					FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)(16 + row) * 64u + (uint32_t)column)->cell = floor ? 0x01u : 0xFFu;
-+			}
-+		}
-+		return;
-+	}
 +	for (int column = 0; column < 64; column++)
 +	{
-+		/* (the column's place in the layer's map nearest the screen, and what is there of the stage: the stage's
-+		   backdrop starts 26 before the layer's own) */
 +		const int place = layer - 96 + (((8 * column - (layer - 96)) % 512) + 512) % 512;
-+		const int across = place - 26;
-+		const bool raised = (across >= 232 - 7 && across < 328) || (across >= 416 - 7 && across < 608);
 +
-+		FLOOR_MAP_CELL(floor_map_ADDRESS + 18u * 64u + (uint32_t)column)->cell = raised ? 0xFFu : 0x01u;
-+		FLOOR_MAP_CELL(floor_map_ADDRESS + 19u * 64u + (uint32_t)column)->cell = raised ? 0xFFu : 0x01u;
++		if (mod_stage_floor((place - 26) / 8, 0) < 0)
++			continue;
++		for (int row = 0; row < 16; row++)
++			FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)row * 64u + (uint32_t)column)->cell = 0xFFu;
++		for (int row = 0; row < 16; row++)
++			FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)(16 + row) * 64u + (uint32_t)column)->cell =
++				mod_stage_floor((place - 26) / 8, row) == 0 ? 0x01u : 0xFFu;
++		for (int row = 0; row < 16; row++)          /* (the raised floors, where they are seen) */
++		{
++			const int floor = mod_stage_floor((place - 26) / 8, row), seen = 16 + row - floor;
++
++			if (floor > 0 && floor != 0xFF && seen >= 0
++				&& FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)seen * 64u + (uint32_t)column)->cell == 0xFFu)
++				FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)seen * 64u + (uint32_t)column)->cell = 0x01u;
++		}
++	}
++}
++
++/* The raised floors' bases, where they stand on the floor map, for one thing that is 'height' high: open (floor) to
++   it where it is as high as they are, so that it moves over them; walls where it is not (and to every other thing:
++   'height' 0) (system/mod_simpsons_stage.c, around the turtle game's collision of a player). */
++void mod_springfield_bases(unsigned height)
++{
++	const int layer = (int)(LAYER(LAYER_B)->x >> 8);
++
++	if (!mod_springfield())
++		return;
++	for (int column = 0; column < 64; column++)
++	{
++		const int place = layer - 96 + (((8 * column - (layer - 96)) % 512) + 512) % 512;
++
++		for (int row = 0; row < 16; row++)
++		{
++			const int floor = mod_stage_floor((place - 26) / 8, row);
++
++			if (floor > 0 && floor != 0xFF)
++				FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)(16 + row) * 64u + (uint32_t)column)->cell =
++					(unsigned)(8 * floor) <= height ? 0x01u : 0xFFu;
++		}
 +	}
 +}
 +
@@ -9714,7 +9784,7 @@ index 0000000..a643750
 +{
 +	/* (Springfield's ends once its boss is beaten: until then its part goes on, its screen at the stage's end;
 +	   Krustyland's, which has no boss yet, at its end) */
-+	return !mod_springfield() ? end : g_wrestler_beaten || getenv("TMNT_NO_BOSS") || mod_krustyland() ? stage_end() : 0xFFFFFFFFu;
++	return !mod_springfield() ? end : mod_simpsons_stage_done() ? stage_end() : 0xFFFFFFFFu;
 +}
 +
 +unsigned mod_scroll_mode(unsigned mode)
@@ -10331,12 +10401,37 @@ index 0000000..a643750
 +}
 +
 +/* The stage's closing scene, as there (its scenes/stage_ends.c, stage 1's, which its notes call a police car):
-+   128 frames after the boss is gone, its tune (9600) and, below the screen's foot, the Krusty balloon that Smithers
-+   gets away in with Maggie, in three parts (the balloon, its basket 96 above, and its flame; STAGE1_PROPS 20 to
-+   22); 224 frames later a sound (9500) and it rises up the screen, a pixel a frame (there by its height, here by
-+   its depth: the turtle game draws no height under the ground), its sound (4A00) every 16 frames while it is low;
-+   448 frames after, the scene is over and the stage can end (mod_scroll_end). */
++   128 frames after the boss is gone (or once the players stand still, if later: src/system/mod_simpsons_stage.c), its
++   tune (9600) and, below the screen's foot, the Krusty balloon that Smithers gets away in with Maggie, in three
++   parts (the balloon, its basket 96 above, and its flame; STAGE1_PROPS 20 to 22); 224 frames later a sound (9500)
++   and it rises up the screen, a pixel a frame (there by its height, here by its depth: the turtle game draws no
++   height under the ground), its sound (4A00) every 16 frames while it is low; 448 frames after, the scene is over
++   and the stage ends. */
 +enum { SPRING_CAR_FRONT = 20, SPRING_CAR_START_DEPTH = -208 };
++
++/* its start, from the stage engine (Springfield's only, for now) */
++bool mod_springfield_closing_start(void)
++{
++	const uint64_t since = tmnt_board.frame - g_spring_boss_gone;
++
++	if (mod_krustyland() || g_spring_boss_gone == 0u)
++		return false;
++	g_spring_closing = 1u;
++	g_spring_close_wait = since >= 0x7Fu ? 1u : (unsigned)(0x80u - since);
++	return true;
++}
++
++/* the enemies about cleared at the stage's end (clear_enemy_objects: that game's list of them) */
++void mod_springfield_clear_enemies(void)
++{
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++	{
++		const goon *g = goon_of(object);
++
++		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type))
++			remove_object(object);
++	}
++}
 +
 +static void springfield_closing(void)
 +{
@@ -10370,6 +10465,7 @@ index 0000000..a643750
 +	default:
 +		g_spring_closing = 0u;
 +		g_wrestler_beaten = true;
++		mod_simpsons_stage_closed();
 +		if (getenv("TMNT_GOONS_LOG"))
 +			fprintf(stderr, "frame %llu: Springfield's closing scene is over\n", (unsigned long long)tmnt_board.frame);
 +		break;
@@ -10441,46 +10537,41 @@ index 0000000..a643750
 +		area_entry_done = 0xFFu;
 +}
 +
-+/* That game's enemies of the stage come as its own list has them (the stage's file: mod/tools/build_stage.py from
-+   its program's list): each is due when the screen's scroll reaches its place, comes in at the screen's side it is
-+   on, or behind the floor's back where a door or a car lets it out there, at its depth, by its way in. As there:
-+   the level is the players less one, plus one (its second difficulty setting); a record that needs a higher level
-+   or more players is passed over; with more enemies about than the level allows (2, 2, 2, 3, 3, 4, 4, 4) the scroll
-+   holds and nothing comes; and the list's locks hold the scroll while more than their number are about. */
-+enum { SPRING_RECORD = 13, SPRING_PENDING = 12 };
-+static unsigned g_spring_next, g_spring_lock, g_spring_waiting;
-+static uint8_t g_spring_done[64];       /* (the records taken, a bit each: some are taken out of turn) */
++/* That game's things of the stage, as its own list has them (the stage's file: mod/tools/build_stage.py from its
++   program's list), when its stage engine takes them (src/system/mod_simpsons_stage.c, which walks the list as that
++   game's does): each comes in at the screen's side it is on, or behind the floor's back where a door or a car lets it
++   out there, or at its place on the map, at its depth, by its way in. */
 +static bool g_spring_boss;              /* the boss is in */
-+static struct
-+{
-+	uint16_t record;
-+	uint16_t frames;
-+} g_spring_pending[SPRING_PENDING];
 +
-+static unsigned springfield_level(void)
++unsigned mod_springfield_enemies(void)
 +{
-+	return players() > 0u ? players() : 1u;
++	return springfield_enemies();
 +}
 +
-+uint32_t mod_springfield_hold(void)
++/* one of that game's enemies put at a place on the screen, its depth and height, by its way in (and none: 0) */
++uint32_t mod_springfield_put(unsigned type, int screen_x, int depth, unsigned height, unsigned way)
 +{
-+	static const uint8_t k_limit[8] = { 2, 2, 2, 3, 3, 4, 4, 4 };
-+	const unsigned here = springfield_enemies();
-+
-+	if (g_spring_lock != 0u && here <= g_spring_lock - 1u)
-+		g_spring_lock = 0u;
-+	return here > k_limit[springfield_level() & 7u] || g_spring_lock != 0u;
++	return springfield_put(type, screen_x, depth, height, way, 0u, 0u);
 +}
 +
-+static void springfield_take(const mod_stage_view *view, unsigned number, int scroll)
++/* the list's record 'number' put in: what it made, 0 none */
++uint32_t mod_springfield_take(unsigned number)
 +{
-+	const uint8_t *record = view->spawns + SPRING_RECORD * number;
-+	const int across = record[2] << 8 | record[3], flags = record[11];
-+	const bool behind = (flags & (4 | 8)) != 0;      /* (behind the floor's back, or at its place on the map) */
-+	/* (a thing's feet on the map's pixel 'map_y' are 256 less that above the screen's foot; behind the floor's back,
-+	   it is where its door is across) */
-+	const int depth = 256 - record[4];
++	const mod_stage_view *view = mod_stage();
++	const int scroll = mod_simpsons_camera_x();
++	const uint8_t *record;
++	int across, flags, depth;
++	bool behind;
 +
++	if (!view || number >= (unsigned)view->spawn_count)
++		return 0u;
++	record = view->spawns + MOD_STAGE_RECORD * number;
++	across = record[2] << 8 | record[3];
++	flags = record[11];
++	behind = (flags & (4 | 8)) != 0;        /* (behind the floor's back, or at its place on the map) */
++	/* (a thing's feet on the map's pixel 'map_y' are 256 less that above the screen's foot, with the camera's y at
++	   16; behind the floor's back, it is where its door is across) */
++	depth = 256 - record[4] + (mod_simpsons_camera_y() - 16);
 +	if (record[6] == 0xFEu)         /* (a thing that is only seen, or that does a little) */
 +	{
 +		const uint32_t prop = springfield_prop_doing(record[7], across - scroll + 96, depth, record[5], 8u * record[8],
@@ -10488,7 +10579,7 @@ index 0000000..a643750
 +
 +		if (prop)
 +			goon_of(prop)->kept = record[10];       /* (a door's enemies by the players: mod/tools/build_stage.py) */
-+		return;
++		return prop;
 +	}
 +	if (record[6] == 49u)           /* (the car's top: a solid thing of the turtle game's, of its group of them) */
 +	{
@@ -10496,7 +10587,7 @@ index 0000000..a643750
 +
 +		take_free_object_in_group(2u, &object, &free);
 +		if (!free)
-+			return;
++			return 0u;
 +		memset(OBJECT(object), 0, 0x50u);
 +		OBJECT(object)->flags = 1u;
 +		OBJECT(object)->kind = GOON_KIND;
@@ -10510,93 +10601,40 @@ index 0000000..a643750
 +		if (getenv("TMNT_GOONS_LOG"))
 +			fprintf(stderr, "goon %u frame %llu: the parked car's top, to stand on\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +				(unsigned long long)tmnt_board.frame);
-+		return;
++		return object;
 +	}
 +	/* (as deep as its floor goes: Krustyland's is two rows deeper) */
-+	springfield_put(record[6], behind ? across - scroll + 96 : (flags & 1) ? 0x50 : 0x1B0,
++	return springfield_put(record[6], behind ? across - scroll + 96 : (flags & 1) ? 0x50 : 0x1B0,
 +		behind ? depth : depth < 0x10 ? 0x10 : depth > (mod_krustyland() ? 0x7C : 0x6C) ? (mod_krustyland() ? 0x7C : 0x6C) : depth,
 +		record[5], record[7], record[8], (unsigned)flags);
 +}
 +
++/* each frame of the stage (objects/spawns.c): its start (its tune), its floor, its list (the stage engine's), its
++   boss once the screen is at its end, and its closing scene */
 +void mod_springfield_spawns(void)
 +{
 +	static uint64_t last_frame;
-+	const mod_stage_view *view = mod_stage();
-+	const int scroll = (int)(LAYER(LAYER_B)->x >> 8) - 32 < 0 ? 0 : (int)(LAYER(LAYER_B)->x >> 8) - 32;
 +
-+	if (!view)
++	if (!mod_stage())
 +		return;
-+	if (tmnt_board.frame > last_frame + 60u || last_frame == 0u)   /* (the stage starts: its tune, and its list from the top) */
++	if (tmnt_board.frame > last_frame + 60u || last_frame == 0u)   /* (the stage starts: its tune) */
 +	{
-+		g_spring_next = 0u;
-+		memset(g_spring_done, 0, sizeof(g_spring_done));
 +		g_spring_closing = 0u;
 +		g_spring_boss = false;
-+		g_spring_lock = 0u;
-+		g_spring_waiting = 0u;
++		g_spring_boss_gone = 0u;
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
 +			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
 +	}
 +	last_frame = tmnt_board.frame;
-+	if (scroll_segment == 0u)       /* (the screen scrolls as far as that game's does) */
-+	{
-+		LAYER(LAYER_A)->x_max = stage_end();
-+		LAYER(LAYER_B)->x_max = stage_end();
-+	}
-+	mod_springfield_floor();        /* (the floor's two rows that change along the stage) */
++	mod_springfield_floor();
 +	springfield_closing();
-+	/* (those let out by a door or a car a while after they are due) */
-+	for (unsigned at = 0; at < g_spring_waiting; at++)
-+		if (--g_spring_pending[at].frames == 0u)
-+		{
-+			springfield_take(view, g_spring_pending[at].record, scroll);
-+			g_spring_pending[at] = g_spring_pending[--g_spring_waiting];
-+			at--;
-+		}
++	mod_simpsons_spawns();
++	mod_simpsons_stage_end(!mod_krustyland() && !getenv("TMNT_NO_BOSS"));   /* (its end: Springfield's when its boss is gone) */
++	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
++	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
 +	{
-+		static const uint8_t k_limit[8] = { 2, 2, 2, 3, 3, 4, 4, 4 };
-+		/* (with more than four players, one more about for each: the other game's limits stop at four) */
-+		const bool full = springfield_enemies() > k_limit[springfield_level() & 7u] + (players_all() - players());
-+
-+		/* (the boss, once the screen is at the stage's end: his tune and his entrance) */
-+		if (!full && !g_spring_boss && scroll >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
-+		{
-+			g_spring_boss = true;
-+			springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
-+		}
-+		/* (with too many about, the list waits; but not the things only seen, nor those a door, a car or the gates
-+		   let out, which there are their scenery's, coming as it does: those are taken out of turn) */
-+		for (unsigned number = g_spring_next; number < (unsigned)view->spawn_count && number < 8u * sizeof(g_spring_done); number++)
-+		{
-+			const uint8_t *record = view->spawns + SPRING_RECORD * number;
-+			const bool scenerys = record[6] == 0xFEu || ((record[11] & 4u) != 0u && record[12] != 0u);
-+
-+			if ((record[0] << 8 | record[1]) > scroll)
-+				break;
-+			if ((g_spring_done[number / 8u] >> (number % 8u)) & 1u)
-+				continue;
-+			if (full && !scenerys)
-+				continue;
-+			g_spring_done[number / 8u] |= (uint8_t)(1u << (number % 8u));
-+			if (record[6] == 0xFFu)         /* (a lock: in force unless few enough are about already) */
-+			{
-+				if (springfield_enemies() > record[8])
-+					g_spring_lock = record[8] + 1u;
-+			}
-+			else if (record[6] == 0xFEu || (springfield_level() >= record[9] && players() >= record[10]))   /* (things: always) */
-+			{
-+				if (record[12] != 0u && g_spring_waiting < SPRING_PENDING)
-+				{
-+					g_spring_pending[g_spring_waiting].record = (uint16_t)number;
-+					g_spring_pending[g_spring_waiting++].frames = (uint16_t)(4u * record[12]);
-+				}
-+				else
-+					springfield_take(view, number, scroll);
-+			}
-+		}
-+		while (g_spring_next < (unsigned)view->spawn_count && g_spring_next < 8u * sizeof(g_spring_done)
-+			&& ((g_spring_done[g_spring_next / 8u] >> (g_spring_next % 8u)) & 1u))
-+			g_spring_next++;
++		g_spring_boss = true;
++		springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
 +	}
 +}
 +
@@ -11726,7 +11764,7 @@ index acaa313..65a0797 100644
  	OBJECT(object)->flags &= ~6u;
  	animation = enemy_die_animation_ADDRESS;
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 949180d..650048f 100644
+index 949180d..ae6d01e 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -11922,13 +11960,14 @@ index 949180d..650048f 100644
  	if (stage_scroll_locks[stage] != 0u)
  	{
  		load_layer_b();
-@@ -696,16 +746,20 @@ void turtle_run_all(void)
+@@ -696,16 +746,21 @@ void turtle_run_all(void)
  		LAYER(WORKING_LAYER)->x_speed = (uint16_t)(no_scroll >> 16u);
  		LAYER(WORKING_LAYER)->y_speed = (uint16_t)no_scroll;
  	}
 -	object = OBJECT_ADDRESS(0);
 -	inputs = turtle_inputs_ADDRESS;
 -	presses = turtle_presses_ADDRESS;
++	mod_simpsons_camera_before();   /* MOD: the other game's stage's camera: where the players are before they move */
 +	/* (MOD: the eight seats: players 5 to 8's in the second bank, their inputs there too, then the four's, last, so
 +	   that the game's places are left as it leaves them) */
 +	for (uint32_t bank = SEAT_BANK; bank != SEAT_BANK * 2u; bank = bank == SEAT_BANK ? 0u : SEAT_BANK * 2u)
@@ -11947,7 +11986,7 @@ index 949180d..650048f 100644
  				OBJECT(object)->contacts |= 0x80u;
  			if (stage != 8u || scroll_mode >= 0)
  			{
-@@ -753,12 +807,15 @@ void turtle_run_all(void)
+@@ -753,12 +808,16 @@ void turtle_run_all(void)
  		presses++;
  		object += 0x50u;
  		inputs++;
@@ -11959,6 +11998,7 @@ index 949180d..650048f 100644
  	auto_scroll(object);
 -	object = OBJECT_ADDRESS(0);
 -	inputs = turtle_inputs_ADDRESS;
++	mod_simpsons_camera();          /* MOD: ... and its move, the layer's, which the players follow below */
 +	for (uint32_t bank = SEAT_BANK; bank != SEAT_BANK * 2u; bank = bank == SEAT_BANK ? 0u : SEAT_BANK * 2u)
 +	{
 +	object = OBJECT_ADDRESS(0) + bank;
@@ -11966,16 +12006,22 @@ index 949180d..650048f 100644
  	do
  	{
  		if ((OBJECT(object)->flags & 1u) != 0u)
-@@ -797,7 +854,7 @@ void turtle_run_all(void)
+@@ -795,9 +854,13 @@ void turtle_run_all(void)
+ 				load_layer_b();
+ 			}
  			else
++			{
++				mod_simpsons_floor_before(object);      /* MOD: (the raised floors it is as high as, open to it) */
  				turtle_collide(object, inputs);
++			}
++			mod_simpsons_floor_rule(object);        /* MOD: the other game's stage's raised floors, as there */
  		}
 -		if (OBJECT(object)->kind == 3u && OBJECT(object)->state == 7u)
 +		if (TURTLE_KIND(object) == 3u && OBJECT(object)->state == 7u)
  			OBJECT(object)->contacts |= 0x80u;
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFFu) | (((uint8_t)(OBJECT(object)->x >> 16u) & 0xFFu) << 8u);
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFF00u) | ((uint8_t)(OBJECT(object)->x >> 8u) & 0xFFu);
-@@ -805,7 +862,8 @@ void turtle_run_all(void)
+@@ -805,7 +868,8 @@ void turtle_run_all(void)
  		OBJECT(object)->screen_y = (OBJECT(object)->screen_y & 0xFF00u) | ((uint8_t)(OBJECT(object)->y >> 8u) & 0xFFu);
  		object += 0x50u;
  		inputs++;
@@ -11985,7 +12031,7 @@ index 949180d..650048f 100644
  	if (last_segment != 0u)
  	{
  		check_area_cleared();
-@@ -817,7 +875,7 @@ void turtle_run_all(void)
+@@ -817,7 +881,7 @@ void turtle_run_all(void)
  	scroll_stage = stage;
  	scroll_stage = (uint8_t)((uint32_t)scroll_stage << 2);
  	scroll_setting = SCROLL_SETTING_LIST(area_scroll_segments[scroll_stage / 4u] + (int16_t)scroll_segment);
@@ -11994,7 +12040,7 @@ index 949180d..650048f 100644
  	{
  		object_loop_slot = inputs;
  		return;
-@@ -829,7 +887,7 @@ void turtle_run_all(void)
+@@ -829,7 +893,7 @@ void turtle_run_all(void)
  		end = LAYER(WORKING_LAYER)->y;
  	if ((segment_end_axis & 0x7Fu) != 0u)
  	{
@@ -12003,7 +12049,7 @@ index 949180d..650048f 100644
  		{
  			object_loop_slot = inputs;
  			return;
-@@ -839,7 +897,7 @@ void turtle_run_all(void)
+@@ -839,7 +903,7 @@ void turtle_run_all(void)
  		start_scroll_segment();
  		return;
  	}
@@ -12012,7 +12058,7 @@ index 949180d..650048f 100644
  	{
  		scroll_segment += 4u;
  		object_loop_slot = inputs;
-@@ -866,7 +924,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
+@@ -866,7 +930,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
  			forced_input = 1u;
  		PLAYER_INPUT(inputs)->bits = forced_input;
  	}
@@ -12021,7 +12067,72 @@ index 949180d..650048f 100644
  	{
  		forced_input = 2u;
  		if ((OBJECT(object)->flags & 0x40u) == 0u)
-@@ -1893,8 +1951,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
+@@ -1754,6 +1818,17 @@ void turtle_push_scroll_left(uint32_t object, uint32_t inputs, uint32_t *p_new_c
+ 	uint16_t phase_step = 0, x_speed = 0;
+ 	uint32_t new_column_x = 0, speed_offset = 0, walk_speeds = 0, x_min = 0;
+ 
++	if (mod_springfield())          /* MOD: the other game's stage's camera moves its screen, not a turtle at its edge:
++	                                   the turtle walks on, as there (its camera follows a player past its line) */
++	{
++		turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
++		if ((OBJECT(object)->contacts & ((PLAYER_INPUT(inputs)->bits & 0xFu) != 5u ? 0x10u : 0x50u)) == 0u)
++			OBJECT(object)->x -= WALK_SPEED(walk_speeds + (uint16_t)speed_offset) & 0xFFFFu;
++		*p_new_column_x = LAYER(WORKING_LAYER)->x - 0x1800u;
++		*p_phase_step &= 0xFFFF0000u;
++		*p_carry = 0u;
++		return;
++	}
+ 	LAYER(WORKING_LAYER)->x_direction = 0x7F;
+ 	turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
+ 	LAYER(WORKING_LAYER)->x_speed = WALK_SPEED(walk_speeds + (uint16_t)speed_offset);
+@@ -1777,6 +1852,17 @@ void turtle_push_scroll_right(uint32_t object, uint32_t inputs, uint32_t *p_new_
+ 	uint16_t phase_step = 0, x_speed = 0;
+ 	uint32_t speed_offset = 0, walk_speeds = 0;
+ 
++	if (mod_springfield())          /* MOD: (as on the left) */
++	{
++		turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
++		if ((OBJECT(object)->contacts & ((PLAYER_INPUT(inputs)->bits & 0xFu) != 0xAu ? 8u : 0x28u)) == 0u)
++			OBJECT(object)->x += WALK_SPEED(walk_speeds + (uint16_t)speed_offset) & 0xFFFFu;
++		*p_new_column_x = LAYER(WORKING_LAYER)->x + 0x15800u;
++		*p_x_max = LAYER(WORKING_LAYER)->x_max;
++		*p_phase_step &= 0xFFFF0000u;
++		*p_carry = 0u;
++		return;
++	}
+ 	LAYER(WORKING_LAYER)->x_direction = -0x80;
+ 	turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
+ 	LAYER(WORKING_LAYER)->x_speed = WALK_SPEED(walk_speeds + (uint16_t)speed_offset);
+@@ -1798,6 +1884,14 @@ void turtle_push_scroll_up(uint32_t object, uint32_t inputs, uint32_t *p_scroll_
+ 	uint16_t phase_step = 0, y_speed = 0;
+ 	uint32_t speed_offset = 0, walk_speeds = 0;
+ 
++	if (mod_springfield())          /* MOD: (as on the left) */
++	{
++		*p_scroll_y = LAYER(WORKING_LAYER)->y;
++		*p_y_max = LAYER(WORKING_LAYER)->y_max;
++		*p_phase_step &= 0xFFFF0000u;
++		*p_carry = 0u;
++		return;
++	}
+ 	LAYER(WORKING_LAYER)->y_direction = 0x7F;
+ 	OBJECT(object)->turtle.scroll_push |= 0x80u;
+ 	turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
+@@ -1863,6 +1957,13 @@ void turtle_push_scroll_down(uint32_t object, uint32_t inputs, uint32_t *p_new_r
+ 	uint16_t phase_step = 0, y_speed = 0;
+ 	uint32_t new_row_y = 0, speed_offset = 0, walk_speeds = 0, y_min = 0;
+ 
++	if (mod_springfield())          /* MOD: (as on the left) */
++	{
++		*p_new_row_y = LAYER(WORKING_LAYER)->y - 0xF800u;
++		*p_phase_step &= 0xFFFF0000u;
++		*p_carry = 0u;
++		return;
++	}
+ 	LAYER(WORKING_LAYER)->y_direction = -0x80;
+ 	OBJECT(object)->turtle.scroll_push |= 0x80u;
+ 	turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
+@@ -1893,8 +1994,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
  	if ((direction_inputs & 3u) != 0u && (direction_copy & 0xCu) != 0u)
  		diagonal_offset = 2u;
  	*p_walk_speeds = turtle_walk_speeds_ADDRESS;
@@ -12037,7 +12148,19 @@ index 949180d..650048f 100644
  }
  
  /* whether another turtle stands at the opposite edge, so the scroll cannot move away from it */
-@@ -2110,13 +2174,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -2096,6 +2203,11 @@ void turtle_start_walk(uint8_t stick, uint32_t object)
+ 	turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
+ }
+ 
++/* MOD: the jump's gravity, and the speed it falls at most: on the other game's stages its own (player_jump: 0.25 a
++   frame, and no less fast than it went up), elsewhere the turtle game's */
++#define MOD_JUMP_GRAVITY (mod_springfield() ? 0x40u : 0x50u)
++#define MOD_JUMP_FALL_MOST (mod_springfield() ? 0x780u : 0x500u)
++
+ /* the jump button starts a jump, or the special attack with the attack button too */
+ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+ {
+@@ -2110,13 +2222,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
  		OBJECT(object)->turtle.combo_step = 0u;
  		OBJECT(object)->turtle.combo = 6u;
  		move = 7u;
@@ -12054,7 +12177,23 @@ index 949180d..650048f 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.move_timer = 0u;
  		turtle_start_attack(move, object);
-@@ -2162,12 +2228,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+@@ -2129,7 +2243,14 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+ 	OBJECT(object)->turtle.falling = 0u;
+ 	OBJECT(object)->turtle.move_timer = 0x10u;
+ 	OBJECT(object)->turtle.jump_flip = 0u;
+-	OBJECT(object)->height += 0x500u;
++	if (mod_springfield())          /* MOD: on the other game's stages its jump (player_stand: up at 7.5 a frame, however
++	                                   long the button is held, under a gravity of 0.25: 112 high), which reaches its
++	                                   raised floors */
++	{
++		OBJECT(object)->turtle.jump_speed = 0x780u;
++		OBJECT(object)->turtle.move_timer = 0u;
++	}
++	OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 	routine_state = 0x201u;
+ 	turtle_set_state(routine_state, object, &held, &ignored, &ignored_2);
+ 	turtle_jump((uint8_t)held, object, inputs, presses);
+@@ -2162,12 +2283,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
  		turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
  		return;
  	}
@@ -12080,7 +12219,7 @@ index 949180d..650048f 100644
  	if (OBJECT(object)->turtle.enemy_behind == 0u)
  	{
  		combo_step = COMBO_STEP(combo_table + (int32_t)range);
-@@ -2199,7 +2277,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2199,7 +2332,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  
  	OBJECT(object)->flags &= ~8u;
  	OBJECT(object)->flags |= 4u;
@@ -12089,7 +12228,7 @@ index 949180d..650048f 100644
  	if ((OBJECT(object)->flags & 0x40u) != 0u)
  		attack = attack | 0x80u;
  	if (move == 3u)
-@@ -2208,6 +2286,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2208,6 +2341,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  	attack &= 0x7Fu;
  	sound = turtle_attack_sounds_by_move[attack];
  	queue_sound(sound);
@@ -12097,7 +12236,7 @@ index 949180d..650048f 100644
  	OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
  	move = (uint16_t)((move & 0x7Fu) + 0x300u);
  	turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2225,6 +2304,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2225,6 +2359,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  	{
  		sound = 0x26u;
  		queue_sound(sound);
@@ -12105,7 +12244,7 @@ index 949180d..650048f 100644
  		player_offset = (player_offset & ~0xFFFFu) | OBJECT(object)->kind;
  		player = (uint16_t)player_offset;
  		player_offset = (player_offset & ~0xFFFFu) | (uint16_t)(player_offset << 3);
-@@ -2242,6 +2322,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2242,6 +2377,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  		}
  	}
  	OBJECT(object)->turtle.idle_time = 0u;
@@ -12115,7 +12254,7 @@ index 949180d..650048f 100644
  	OBJECT(object)->routine = (uint8_t)(routine_state >> 8u);
  	OBJECT(object)->state = (uint8_t)routine_state;
  	player_offset = turtle_set_animation(player_offset, object);
-@@ -2255,7 +2338,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
+@@ -2255,7 +2393,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
  	uint16_t table_offset = 0;
  	uint32_t animation_entry = 0, animation_set = 0;
  
@@ -12124,7 +12263,7 @@ index 949180d..650048f 100644
  	animation_set = turtle_animation_sets[table_offset / 4u];
  	table_offset = (uint16_t)(IN_PAGE(table_offset, OBJECT(object)->routine) << 2);
  	animation_entry = ANIMATION_ENTRY(ANIMATION_TABLE_ENTRY(animation_set + (table_offset / 4u) * 0x4u) + (IN_PAGE(table_offset, OBJECT(object)->state) & 0x3FFFu) * 0x4u);
-@@ -2273,6 +2356,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
+@@ -2273,6 +2411,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -12133,7 +12272,7 @@ index 949180d..650048f 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2321,6 +2406,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
+@@ -2321,6 +2461,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -12142,7 +12281,7 @@ index 949180d..650048f 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2377,10 +2464,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
+@@ -2377,10 +2519,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
  	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
  	{
  		attack_height = 0x38u;
@@ -12174,7 +12313,72 @@ index 949180d..650048f 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.jump_speed = 0x500u;
  		move = 0xAu;
-@@ -2700,6 +2807,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2425,14 +2587,14 @@ void turtle_jump_rise(uint32_t object, uint32_t inputs)
+ 	uint8_t move_timer = 0;
+ 
+ 	if (OBJECT(object)->turtle.move_timer == 0u)
+-		OBJECT(object)->turtle.jump_speed -= 0x50u;
++		OBJECT(object)->turtle.jump_speed -= MOD_JUMP_GRAVITY;
+ 	else
+ 	{
+ 		move_timer = OBJECT(object)->turtle.move_timer;
+ 		OBJECT(object)->turtle.move_timer = move_timer - 1u;
+ 		if (move_timer == 1u)
+ 		{
+-			OBJECT(object)->turtle.jump_speed -= 0x50u;
++			OBJECT(object)->turtle.jump_speed -= MOD_JUMP_GRAVITY;
+ 			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 			if (OBJECT(object)->turtle.jump_speed >= 0x400u)
+ 				return;
+@@ -2500,9 +2662,9 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+ 			turtle_land(object);
+ 			return;
+ 		}
+-		OBJECT(object)->turtle.jump_speed += 0x50u;
+-		if (OBJECT(object)->turtle.jump_speed >= 0x500u)
+-			OBJECT(object)->turtle.jump_speed = 0x500u;
++		OBJECT(object)->turtle.jump_speed += MOD_JUMP_GRAVITY;
++		if (OBJECT(object)->turtle.jump_speed >= MOD_JUMP_FALL_MOST)
++			OBJECT(object)->turtle.jump_speed = MOD_JUMP_FALL_MOST;
+ 		jump_speed = OBJECT(object)->turtle.jump_speed;
+ 		height = OBJECT(object)->height;
+ 		OBJECT(object)->height = height - jump_speed;
+@@ -2544,8 +2706,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+ 	if (OBJECT(object)->turtle.move_timer == 0u)
+ 	{
+ 		jump_speed_2 = OBJECT(object)->turtle.jump_speed;
+-		OBJECT(object)->turtle.jump_speed = jump_speed_2 - 0x50u;
+-		if (jump_speed_2 >= 0x50u)
++		OBJECT(object)->turtle.jump_speed = jump_speed_2 - MOD_JUMP_GRAVITY;
++		if (jump_speed_2 >= MOD_JUMP_GRAVITY)
+ 		{
+ 			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 			if (OBJECT(object)->turtle.jump_speed >= 0x380u || OBJECT(object)->turtle.jump_flip != 0u)
+@@ -2565,8 +2727,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+ 	if (move_timer == 1u)
+ 	{
+ 		jump_speed_2 = OBJECT(object)->turtle.jump_speed;
+-		OBJECT(object)->turtle.jump_speed = jump_speed_2 - 0x50u;
+-		if (jump_speed_2 >= 0x50u)
++		OBJECT(object)->turtle.jump_speed = jump_speed_2 - MOD_JUMP_GRAVITY;
++		if (jump_speed_2 >= MOD_JUMP_GRAVITY)
+ 		{
+ 			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
+ 			if (OBJECT(object)->turtle.jump_speed >= 0x380u || OBJECT(object)->turtle.jump_flip != 0u)
+@@ -2615,9 +2777,9 @@ void turtle_jump_fall(uint32_t object)
+ 		turtle_land(object);
+ 		return;
+ 	}
+-	OBJECT(object)->turtle.jump_speed += 0x50u;
+-	if (OBJECT(object)->turtle.jump_speed >= 0x500u)
+-		OBJECT(object)->turtle.jump_speed = 0x500u;
++	OBJECT(object)->turtle.jump_speed += MOD_JUMP_GRAVITY;
++	if (OBJECT(object)->turtle.jump_speed >= MOD_JUMP_FALL_MOST)
++		OBJECT(object)->turtle.jump_speed = MOD_JUMP_FALL_MOST;
+ 	jump_speed = OBJECT(object)->turtle.jump_speed;
+ 	height = OBJECT(object)->height;
+ 	OBJECT(object)->height = height - jump_speed;
+@@ -2700,6 +2862,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  	turtles_busy--;
  	if (OBJECT(object)->state >= 8u)
  	{
@@ -12184,7 +12388,7 @@ index 949180d..650048f 100644
  		PLAYER_INPUT(inputs)->bits &= 0x10u;
  		x_step = 0x400u;
  		if (OBJECT(object)->state != 9u)
-@@ -2712,6 +2822,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2712,6 +2877,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  					x_step = 0u;
  			}
  		}
@@ -12193,7 +12397,7 @@ index 949180d..650048f 100644
  		wall_bit = 3u;
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  		{
-@@ -2729,7 +2841,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2729,7 +2896,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  				turtle_land(object);
  				return;
  			}
@@ -12202,7 +12406,7 @@ index 949180d..650048f 100644
  			if (OBJECT(object)->turtle.jump_speed >= 0x500u)
  				OBJECT(object)->turtle.jump_speed = 0x500u;
  			jump_speed = OBJECT(object)->turtle.jump_speed;
-@@ -2745,8 +2857,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2745,8 +2912,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		if (OBJECT(object)->turtle.move_timer == 0u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -12213,7 +12417,7 @@ index 949180d..650048f 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2760,8 +2872,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2760,8 +2927,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		if (move_timer == 1u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -12224,7 +12428,7 @@ index 949180d..650048f 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2791,7 +2903,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2791,7 +2958,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		PLAYER_INPUT(inputs)->bits &= 0xCu;
  		return;
  	}
@@ -12233,7 +12437,7 @@ index 949180d..650048f 100644
  	{
  		x_step = 0x40u;
  		input_bit = 1u;
-@@ -2847,14 +2959,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2847,14 +3014,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  	{
  		OBJECT(object)->flags |= 8u;
  		job = 0x401u;
@@ -12251,7 +12455,7 @@ index 949180d..650048f 100644
  					job += 2u;
  			}
  		}
-@@ -2890,6 +3002,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2890,6 +3057,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			}
  			if ((pressed & 0x20u) != 0u)
  			{
@@ -12259,7 +12463,7 @@ index 949180d..650048f 100644
  				turtle_start_combo(object, inputs);
  				return;
  			}
-@@ -2916,13 +3029,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2916,13 +3084,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		if (OBJECT(object)->turtle.combo_step == 0u)
  		{
  			OBJECT(object)->turtle.combo_step++;
@@ -12275,7 +12479,7 @@ index 949180d..650048f 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2931,6 +3044,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2931,6 +3099,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -12283,7 +12487,7 @@ index 949180d..650048f 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2939,7 +3053,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2939,7 +3108,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			target = OBJECT(object)->turtle.hit_target;
  			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
  			{
@@ -12292,7 +12496,7 @@ index 949180d..650048f 100644
  				kind_offset += (uint32_t)kind_offset << 1;
  				throw_move = turtle_throw_moves[kind_offset / 2u];
  				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
-@@ -2959,18 +3073,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2959,18 +3128,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  					attack = 5u;
  					OBJECT(object)->routine = 3u;
  					OBJECT(object)->state = 5u;
@@ -12315,7 +12519,7 @@ index 949180d..650048f 100644
  					set_animation(attack, object, animation_entry);
  					return;
  				}
-@@ -2981,7 +3096,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2981,7 +3151,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			{
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -12324,7 +12528,7 @@ index 949180d..650048f 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2990,6 +3105,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2990,6 +3160,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -12332,7 +12536,7 @@ index 949180d..650048f 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3000,7 +3116,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3000,7 +3171,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				OBJECT(object)->flags |= 0x40u;
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -12341,7 +12545,7 @@ index 949180d..650048f 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -3009,6 +3125,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3009,6 +3180,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -12349,7 +12553,7 @@ index 949180d..650048f 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3017,7 +3134,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3017,7 +3189,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			OBJECT(object)->flags &= 0xBFu;
  			PLAYER_INPUT(inputs)->bits = 0u;
  			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -12358,7 +12562,7 @@ index 949180d..650048f 100644
  			if ((OBJECT(object)->flags & 0x40u) != 0u)
  				attack_2 = attack_2 | 0x80u;
  			if (move == 3u)
-@@ -3026,6 +3143,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3026,6 +3198,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			attack_2 &= 0x7Fu;
  			sound = turtle_attack_sounds_by_move[attack_2];
  			queue_sound(sound);
@@ -12366,7 +12570,7 @@ index 949180d..650048f 100644
  			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  			move = (uint16_t)((move & 7u) + 0x300u);
  			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3050,8 +3168,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3050,8 +3223,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		}
  		PLAYER_INPUT(inputs)->bits = 0u;
  		OBJECT(object)->turtle.combo_step++;
@@ -12377,7 +12581,7 @@ index 949180d..650048f 100644
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  			attack_2 = attack_2 | 0x80u;
  		if (move == 3u)
-@@ -3060,6 +3178,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3060,6 +3233,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		attack_2 &= 0x7Fu;
  		sound = turtle_attack_sounds_by_move[attack_2];
  		queue_sound(sound);
@@ -12385,7 +12589,7 @@ index 949180d..650048f 100644
  		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  		move = (uint16_t)((move & 7u) + 0x300u);
  		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3108,7 +3227,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3108,7 +3282,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  		hit_by = OBJECT(object)->turtle.hit_by;
  		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
  		if (x != 0xFFu)
@@ -12396,7 +12600,7 @@ index 949180d..650048f 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.hit_reaction = 0u;
  		OBJECT(object)->turtle.reaction_step = 0u;
-@@ -3153,7 +3275,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3153,7 +3330,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  				{
  					OBJECT(target)->routine = 5u;
  					OBJECT(target)->state = 0u;
@@ -12405,7 +12609,7 @@ index 949180d..650048f 100644
  				}
  			}
  			hit_reaction = OBJECT(object)->hit & 0x7Fu;
-@@ -3751,6 +3873,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+@@ -3751,6 +3928,7 @@ void turtle_knocked_flying_fly(uint32_t object)
  	{
  		sound = 0x89u;
  		queue_sound(sound);
@@ -13026,7 +13230,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index ccb9bfd..3bfccec 100644
+index ccb9bfd..67ee0f7 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -13050,7 +13254,7 @@ index ccb9bfd..3bfccec 100644
  	game_scene_timer = 0xB4u;
  	box_flags = 0xB7Fu;
  	offset_high_word = box_flags;
-@@ -608,7 +611,7 @@ void play_frame(void)
+@@ -608,10 +611,10 @@ void play_frame(void)
  		scene_subsubstep = 0u;
  		return;
  	}
@@ -13058,7 +13262,11 @@ index ccb9bfd..3bfccec 100644
 +	if (area_cleared == 0u || ((players_knocked_out | players_out_of_lives) & 0xFFu) != 0u)    /* MOD: players 5 to 8 too */
  		return;
  	scene = 5u;
- 	scene_step = 0u;
+-	scene_step = 0u;
++	scene_step = mod_springfield() ? 2u : 0u;  /* MOD: the other game's stage has its own end: on to the next at once */
+ 	scene_substep = 0u;
+ 	scene_subsubstep = 0u;
+ }
 @@ -751,6 +754,16 @@ void area_exit_next_area(void)
  		scene_step = 0u;
  		return;
@@ -13077,10 +13285,10 @@ index ccb9bfd..3bfccec 100644
  	area_cleared = 0u;
  	scene = 2u;
 diff --git a/src/stage/layers.c b/src/stage/layers.c
-index 44ea7a6..4a61773 100644
+index 44ea7a6..4310747 100644
 --- a/src/stage/layers.c
 +++ b/src/stage/layers.c
-@@ -221,6 +221,9 @@ void start_layers_building(void)
+@@ -221,7 +221,11 @@ void start_layers_building(void)
  		if (floor_place >= OBJECT_ADDRESS(0))
  			break;
  	}
@@ -13088,9 +13296,11 @@ index 44ea7a6..4a61773 100644
 +	if (mod_springfield())
 +		mod_boss_reset();       /* MOD: and its boss's colours and its arena's lights as they were */
  	start_scroll_segment();
++	mod_simpsons_stage_start();     /* MOD: the other game's stage's camera at its start, the layer with it */
  	load_layer_b();
  	tile_place = TILE_RAM + 0x4000u;
-@@ -843,7 +846,8 @@ void update_area_layers(void)
+ 	draw_whole_layer(tile_place);
+@@ -843,7 +847,8 @@ void update_area_layers(void)
  	else
  	{
  		hurry_time++;
@@ -13100,7 +13310,7 @@ index 44ea7a6..4a61773 100644
  		{
  			hurry_time = 0u;
  			OBJECT(OBJECT_ADDRESS(49))->flags = 0u;
-@@ -869,7 +873,7 @@ void update_area_layers(void)
+@@ -869,7 +874,7 @@ void update_area_layers(void)
  				animation = hurry_arrow_down_animation_ADDRESS;
  			set_animation(0u, object, animation);
  		}
@@ -13109,7 +13319,7 @@ index 44ea7a6..4a61773 100644
  		{
  			hurry_time = 0x100u;
  			return;
-@@ -925,7 +929,7 @@ void update_layers_building(uint16_t on_right)
+@@ -925,7 +930,7 @@ void update_layers_building(uint16_t on_right)
  	draw_new_row_and_column();
  	save_layer_b();
  	set_layers_scroll();
@@ -13119,7 +13329,7 @@ index 44ea7a6..4a61773 100644
  	wall_column = floor_map_ADDRESS + 0x24u;
  	columns_left = 0xCu;
 diff --git a/src/stage/scroll.c b/src/stage/scroll.c
-index cd0295a..5219e7b 100644
+index cd0295a..a9104a6 100644
 --- a/src/stage/scroll.c
 +++ b/src/stage/scroll.c
 @@ -23,7 +23,7 @@ void start_scroll_segment(void)
@@ -13136,7 +13346,7 @@ index cd0295a..5219e7b 100644
  	uint32_t stage_number = 0;
  
 +	if (mod_springfield())          /* MOD: the other game's stage holds its scroll by its own enemies */
-+		return mod_springfield_hold();
++		return mod_simpsons_held();     /* (its camera's: src/system/mod_simpsons_stage.c) */
  	stage_number = stage;
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
@@ -14331,4 +14541,805 @@ index 0000000..493f01d
 +		fprintf(stderr, "pizza taken, nearest player %d\n", nearest);
 +	if (nearest >= 0)
 +		mod_voice((unsigned)nearest, MOD_VOICE_EATING);
++}
+diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
+new file mode 100644
+index 0000000..86ee889
+--- /dev/null
++++ b/src/system/mod_simpsons_stage.c
+@@ -0,0 +1,795 @@
++/**
++ *    Name:        mod_simpsons_stage.c
++ *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
++ *
++ *    The other game's stages are played on the turtle game's first area, whose players, objects, collisions and
++ *    boxes they share; but the stage runs as that game's runs it (the Simpsons decompilation's src/stages/scroll.c,
++ *    src/players/motion.c), from its own data (mod/tools/build_stage.py: the stage's 'CAM1'):
++ *
++ *    The camera.  camera_update: each frame its move is the players' push (below), unless it is held; then its
++ *        stage record's checks, by the way it moves: going right the entry's first check (0 it stops at the check's
++ *        place, 1 it does not move, 2 it goes on to the record's next entry once it passes the entry's x), going
++ *        left its second (0 it stops at the check's place, 1 it does not move, 2 it is free), going down its third
++ *        and going up its fourth (0 free, 1 it stops at the check's place, 2 it does not move, 3 free). Springfield's
++ *        and Krustyland's records: right up to the stage's end (1359, 1871) and never left; there the boss's part,
++ *        between two places; up and down between 0 and 31.
++ *    The players' push.  player_request_scroll: a player walking right past that game's screen line 100 pushes the
++ *        camera by its move, when no player is left of line 98 (walking left: left of C0, none right of 118); one
++ *        walking down the screen past line A8 (that game's object y: from the screen's foot) pushes it down when
++ *        none is above 140, one walking up past C0 pushes it up when none is below A8 (the stage's own lines, its
++ *        story_scene_settings); the push down or up is 2 pixels a frame (players_update_second_sprites). Here a
++ *        player's place is that game's object x less 20 and its object y less 136, in the turtle game's units.
++ *    The bridge.  The turtle game moves its screen by its layer, which its players' and its objects' places on the
++ *        screen follow (objects/turtles.c, turtle_run_all: every player is moved by the layer's speed; spawn_x, the
++ *        place objects are seen from, by the same speed: objects/spawns.c). So the camera's move is the layer's,
++ *        each frame: the layer is at the camera's x and 32, and at 272 less its y (the floor map, which goes with
++ *        the layer's y, stays where it is on the map; video.c draws the backdrop at the camera). The turtles' own
++ *        push of the layer at the screen's edges is not made on these stages (turtle_push_scroll_*).
++ */
++#include "game.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++static int cell_at(int32_t x, int32_t y);
++
++/* the camera block's head (build_stage.py, camera_block) */
++enum { CAM_START_X = 0, CAM_START_Y = 2, CAM_LINES = 4, CAM_LIMITS = 12, CAM_MUSIC = 20, CAM_ENTRIES = 24 };
++
++static void list_reset(void);
++static void end_reset(void);
++static struct
++{
++	bool on;
++	int32_t x, y;                   /* the camera, in 256ths of a pixel */
++	unsigned entry;                 /* the record's entry it follows */
++	bool held_x, held_y;            /* held this frame (by the enemies about, a lock, the waves) */
++	unsigned wait_frames;
++	int32_t player_x[SEATS], player_y[SEATS];       /* the players' places before their moves this frame */
++	uint8_t player_floor[SEATS];                    /* ... their floors' heights */
++	uint16_t player_height[SEATS];                  /* ... and their heights */
++	int32_t moved_x, moved_y;                       /* the camera's move this frame, which moved the players */
++	bool unknown_logged;
++} g_cam;
++
++static const uint8_t *camera_block(void)
++{
++	const mod_stage_view *view = mod_stage();
++
++	return view && view->camera ? view->camera : NULL;
++}
++
++static unsigned read16(const uint8_t *at)
++{
++	return (unsigned)at[0] << 8 | at[1];
++}
++
++static const uint8_t *entry_of(unsigned entry)
++{
++	const uint8_t *camera = camera_block();
++
++	if (!camera || entry >= camera[CAM_ENTRIES])
++		return NULL;
++	return camera + CAM_ENTRIES + 1u + MOD_CAMERA_ENTRY * entry;
++}
++
++static bool in_play(unsigned seat)
++{
++	return (players_in_play & (1u << seat)) != 0u && (OBJECT(SEAT_OBJECT(seat))->flags & 1u) != 0u;
++}
++
++int mod_simpsons_camera_x(void)
++{
++	return (int)(g_cam.x >> 8);
++}
++
++int mod_simpsons_camera_y(void)
++{
++	return (int)(g_cam.y >> 8);
++}
++
++void mod_simpsons_camera_hold(bool x, bool y)
++{
++	g_cam.held_x = g_cam.held_x || x;
++	g_cam.held_y = g_cam.held_y || y;
++}
++
++/* the stage starts (stage/layers.c, as the first area's layers are put): the camera at its start, the layer there */
++void mod_simpsons_stage_start(void)
++{
++	const uint8_t *camera = camera_block();
++
++	memset(&g_cam, 0, sizeof(g_cam));
++	list_reset();
++	end_reset();
++	if (!mod_springfield() || !camera)
++		return;
++	g_cam.on = true;
++	g_cam.x = (int32_t)read16(camera + CAM_START_X) << 8;
++	g_cam.y = (int32_t)read16(camera + CAM_START_Y) << 8;
++	LAYER(LAYER_B)->x = LAYER(LAYER_A)->x = LAYER(WORKING_LAYER)->x = (uint32_t)(g_cam.x + (32 << 8));
++	LAYER(LAYER_B)->y = LAYER(LAYER_A)->y = LAYER(WORKING_LAYER)->y = (uint32_t)((272 << 8) - g_cam.y);
++	LAYER(LAYER_B)->x_max = LAYER(LAYER_A)->x_max = LAYER(WORKING_LAYER)->x_max = 0xFFFFFFFFu;
++	if (getenv("TMNT_STAGE_LOG"))
++		fprintf(stderr, "simpsons stage: frame %llu the camera starts at %d, %d\n", (unsigned long long)tmnt_board.frame,
++			mod_simpsons_camera_x(), mod_simpsons_camera_y());
++}
++
++/* each frame, before the players move (objects/turtles.c, turtle_run_all): where they are */
++void mod_simpsons_camera_before(void)
++{
++	g_cam.moved_x = g_cam.moved_y = 0;
++	if (!g_cam.on || !mod_springfield())
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		if (mod_simpsons_controls_cut())        /* (from the stage's end on, no player is steered) */
++		{
++			const uint32_t bank = seat >= 4u ? SEAT_BANK : 0u;
++
++			PLAYER_INPUT(turtle_inputs_ADDRESS + bank + (seat & 3u))->bits = 0u;
++			PLAYER_INPUT(turtle_presses_ADDRESS + bank + (seat & 3u))->bits = 0u;
++		}
++		g_cam.player_x[seat] = (int32_t)OBJECT(SEAT_OBJECT(seat))->x;
++		g_cam.player_y[seat] = (int32_t)OBJECT(SEAT_OBJECT(seat))->y;
++		g_cam.player_floor[seat] = OBJECT(SEAT_OBJECT(seat))->floor_height;
++		g_cam.player_height[seat] = OBJECT(SEAT_OBJECT(seat))->height;
++	}
++}
++
++/* A player walking against the screen's side (the turtle game keeps a player's place between 90 and 160 across and
++   10 and A0 in depth, turtles.c, turtle_run_all) does not move; but that game's push is the speed the player walks at
++   (its x speed from the stick, player_steer), whether or not it gets anywhere: so there, a player standing at the
++   screen's side and walking into it pushes the camera. Here too: a player standing or walking (its routine 0 or 1)
++   that the stick steers and that has not moved pushes by its walking speed (turtle_walk_speed). */
++static void walking_push(unsigned seat, int32_t *moved_x, int32_t *moved_y)
++{
++	const uint32_t object = SEAT_OBJECT(seat);
++	const uint32_t inputs = turtle_inputs_ADDRESS + (seat >= 4u ? SEAT_BANK : 0u) + (seat & 3u);
++	const unsigned stick = PLAYER_INPUT(inputs)->bits & 0xFu;
++	uint32_t offset = 0, speeds = 0;
++
++	if (OBJECT(object)->routine > 1u || stick == 0u || mod_simpsons_controls_cut())
++		return;
++	turtle_walk_speed(object, inputs, &offset, &speeds);
++	/* (the stick: left 1, right 2, up 4, down 8; up the screen is a place's y growing) */
++	if (*moved_x == 0 && (stick & 3u) != 0u && (stick & 3u) != 3u)
++		*moved_x = (stick & 2u) ? (int32_t)WALK_SPEED(speeds + (uint16_t)offset) : -(int32_t)WALK_SPEED(speeds + (uint16_t)offset);
++	if (*moved_y == 0 && (stick & 0xCu) != 0u && (stick & 0xCu) != 0xCu)
++		*moved_y = (stick & 4u) ? (int32_t)WALK_SPEED(speeds + (uint16_t)offset + 4u) : -(int32_t)WALK_SPEED(speeds + (uint16_t)offset + 4u);
++}
++
++/* the players' push this frame (player_request_scroll), in that game's units: x as its x speed, y as its y speed
++   (up the screen positive) */
++static void players_push(int32_t *push_x, int32_t *push_y)
++{
++	const uint8_t *camera = camera_block();
++	/* (that game's lines in the turtle game's places: x less 20 and y less 136, both in 256ths) */
++	const int32_t right_line = (0x100 + 0x20) << 8, right_others = (0x98 + 0x20) << 8;
++	const int32_t left_line = (0xC0 + 0x20) << 8, left_others = (0x118 + 0x20) << 8;
++	const int32_t down_line = ((int32_t)read16(camera + CAM_LINES + 2) - 136) << 8;      /* (1842: going down the screen) */
++	const int32_t down_others = ((int32_t)read16(camera + CAM_LINES + 4) - 136) << 8;    /* (1844) */
++	const int32_t up_line = ((int32_t)read16(camera + CAM_LINES + 0) - 136) << 8;        /* (1840: going up) */
++	const int32_t up_others = ((int32_t)read16(camera + CAM_LINES + 6) - 136) << 8;      /* (1846) */
++
++	*push_x = 0;
++	*push_y = 0;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const int32_t x = (int32_t)OBJECT(SEAT_OBJECT(seat))->x, y = (int32_t)OBJECT(SEAT_OBJECT(seat))->y;
++		int32_t moved_x = x - g_cam.player_x[seat], moved_y = y - g_cam.player_y[seat];
++		bool others = true;
++
++		if (!in_play(seat))
++			continue;
++		walking_push(seat, &moved_x, &moved_y);
++		if (moved_x > 0 && x > right_line)
++		{
++			for (unsigned other = 0; other < SEATS; other++)
++				others = others && (!in_play(other) || (int32_t)OBJECT(SEAT_OBJECT(other))->x > right_others);
++			if (others)
++				*push_x = moved_x;
++		}
++		else if (moved_x < 0 && x < left_line)
++		{
++			for (unsigned other = 0; other < SEATS; other++)
++				others = others && (!in_play(other) || (int32_t)OBJECT(SEAT_OBJECT(other))->x < left_others);
++			if (others)
++				*push_x = moved_x;
++		}
++		others = true;
++		if (moved_y < 0 && y < down_line)
++		{
++			for (unsigned other = 0; other < SEATS; other++)
++				others = others && (!in_play(other) || (int32_t)OBJECT(SEAT_OBJECT(other))->y < down_others);
++			if (others)
++				*push_y += moved_y;
++		}
++		else if (moved_y > 0 && y > up_line)
++		{
++			for (unsigned other = 0; other < SEATS; other++)
++				others = others && (!in_play(other) || (int32_t)OBJECT(SEAT_OBJECT(other))->y > up_others);
++			if (others)
++				*push_y += moved_y;
++		}
++	}
++	if (*push_y != 0)               /* (its push up or down is 2 a frame, players_update_second_sprites) */
++		*push_y = *push_y > 0 ? 0x200 : -0x200;
++}
++
++bool mod_simpsons_controls_cut(void);
++
++static void unknown_check(const char *which, unsigned code)
++{
++	if (!g_cam.unknown_logged && getenv("TMNT_STAGE_LOG"))
++		fprintf(stderr, "simpsons stage: the camera's %s check %02X is not one of this stage's: taken as free\n", which, code);
++	g_cam.unknown_logged = true;
++}
++
++/* each frame, after the players move: the camera's move, and the layer's (camera_update) */
++void mod_simpsons_camera(void)
++{
++	const uint8_t *data;
++	int32_t push_x, push_y, vx, vy;
++	unsigned code, place;
++
++	if (!g_cam.on || !mod_springfield() || !(data = entry_of(g_cam.entry)))
++		return;
++	players_push(&push_x, &push_y);
++	if (g_cam.held_x)
++		push_x = 0;
++	if (g_cam.held_y)
++		push_y = 0;
++	if (push_x > 0)
++		g_cam.wait_frames = 0;
++	vx = push_x;
++	vy = -push_y;                   /* (down the screen: the camera's y grows) */
++	if (vx >= 0)
++	{
++		code = data[2];
++		place = read16(data + 3);
++		switch (data[2])
++		{
++		case 0:                 /* (it stops at the place) */
++			if ((g_cam.x + vx) >> 8 >= (int32_t)place)
++				vx = ((int32_t)place << 8) - g_cam.x;
++			break;
++		case 1:                 /* (it does not move) */
++			vx -= push_x;
++			break;
++		case 2:                 /* (on to the next entry once past this one's x) */
++			if (!g_cam.held_x)
++				g_cam.wait_frames++;
++			if ((unsigned)((g_cam.x + vx) >> 8) >= read16(data) && entry_of(g_cam.entry + 1u))
++			{
++				g_cam.entry++;
++				data = entry_of(g_cam.entry);
++				if (data[2 + 0] != 0u && getenv("TMNT_STAGE_LOG"))
++					fprintf(stderr, "simpsons stage: entry %u's start %02X\n", g_cam.entry, data[2]);
++				if (getenv("TMNT_STAGE_LOG"))
++					fprintf(stderr, "simpsons stage: frame %llu the camera at %d goes on to its record's entry %u\n",
++						(unsigned long long)tmnt_board.frame, (int)((g_cam.x + vx) >> 8), g_cam.entry);
++			}
++			break;
++		default:
++			unknown_check("right", code);
++			break;
++		}
++	}
++	else
++	{
++		code = data[2 + 3];
++		place = read16(data + 2 + 4);
++		switch (code)
++		{
++		case 0:
++			if ((g_cam.x + vx) >> 8 <= (int32_t)place)
++				vx = ((int32_t)place << 8) - g_cam.x;
++			break;
++		case 1:
++			vx -= push_x;
++			break;
++		case 2:
++			break;
++		default:
++			unknown_check("left", code);
++			break;
++		}
++	}
++	if (vy >= 0)
++	{
++		code = data[2 + 6];
++		place = read16(data + 2 + 7);
++	}
++	else
++	{
++		code = data[2 + 9];
++		place = read16(data + 2 + 10);
++	}
++	switch (code)
++	{
++	case 0:
++	case 3:
++		break;
++	case 1:
++		if (vy >= 0 ? (g_cam.y + vy) >> 8 >= (int32_t)place : (g_cam.y + vy) >> 8 <= (int32_t)place)
++			vy = ((int32_t)place << 8) - g_cam.y;
++		break;
++	case 2:
++		vy += push_y;
++		break;
++	default:
++		unknown_check(vy >= 0 ? "down" : "up", code);
++		break;
++	}
++	g_cam.x += vx;
++	g_cam.y += vy;
++	g_cam.moved_x = vx;
++	g_cam.moved_y = vy;
++	g_cam.held_x = g_cam.held_y = false;
++	/* (the layer with it, and so the players and what is seen of the objects: turtle_run_all then moves the players
++	   by the layer's speed, spawn_x follows it) */
++	LAYER(WORKING_LAYER)->x += (uint32_t)vx;
++	LAYER(WORKING_LAYER)->x_speed = (uint16_t)(vx >= 0 ? vx : -vx);
++	LAYER(WORKING_LAYER)->x_direction = vx > 0 ? -0x80 : vx < 0 ? 0x7F : 0;
++	LAYER(WORKING_LAYER)->y -= (uint32_t)vy;
++	LAYER(WORKING_LAYER)->y_speed = (uint16_t)(vy >= 0 ? vy : -vy);
++	LAYER(WORKING_LAYER)->y_direction = vy > 0 ? -0x80 : vy < 0 ? 0x7F : 0;
++	if (getenv("TMNT_STAGE_LOG") && tmnt_board.frame % 120u == 0u)
++		fprintf(stderr, "simpsons stage: frame %llu the camera at %d, %d (entry %u%s)\n", (unsigned long long)tmnt_board.frame,
++			mod_simpsons_camera_x(), mod_simpsons_camera_y(), g_cam.entry, push_x && !vx ? ", stopped" : "");
++}
++
++/* ---- the list, its holds and its events ----
++
++   spawn_stage_objects (objects/spawning.c), each frame of play, first of all check_enemy_limit: with more enemies
++   about than the level allows (the stage's limits by level, 'CAM1') the camera's x is held and nothing comes this
++   frame. Else the list is walked in its order while its next record is due (its x no further than the camera's and
++   150: here its 'due', the scroll it comes at): one that needs a higher level, or a list (that game's object lists:
++   8 enemies, 10 objects, 6 child objects, 1 stage event) that has no free place, is passed over for good; the others
++   come in. The level is the players less one, plus the difficulty setting (rank.c, set_spawn_level; it counts four
++   players at most). Those a door, a car or the gates let out (the list's child objects) come when due, as their
++   parent lets them out there, whatever the enemies about, after their wait.
++   The stage events (stages/stage_events.c): a lock (scroll_lock) holds the camera while more enemies are about than
++   its number, and is gone once there are not; the waves (enemy_waves) hold it while they run: each wave's enemies
++   come in (those for whom enough players are in the game), and the next comes once the enemies are down to its
++   count (by the players); after the last, once they are down to its last count, the event is gone. */
++enum { LIST_SLOTS_0 = 8, LIST_SLOTS_1 = 10, LIST_SLOTS_2 = 6, PENDING = 12 };
++
++static struct
++{
++	unsigned next;                  /* the list's next record */
++	uint8_t list_of[64];            /* the list each object the stage put in is of, and 1 (0: none) */
++	bool full;                      /* too many enemies about this frame */
++	bool held;                      /* the camera held this frame */
++	struct { uint16_t record, frames; } pending[PENDING];
++	unsigned waiting;
++	/* the stage event (that game's list 3 has the one place) */
++	enum { NO_EVENT, LOCK, WAVES } event;
++	unsigned lock_left;
++	const uint8_t *wave_list;       /* its spawns, how many, the one it is at */
++	unsigned wave_spawns, wave_at, wave, wave_step, wave_next_enemies, wave_end_enemies;
++} g_list;
++
++static void list_reset(void)
++{
++	memset(&g_list, 0, sizeof(g_list));
++}
++
++static unsigned players_counted(void)
++{
++	unsigned count = 0;
++
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		count += in_play(seat);
++	return count;
++}
++
++static unsigned spawn_level(void)
++{
++	const unsigned players = players_counted();
++
++	return (((players < 4u ? players : 4u) - 1u) & 3u) + difficulty_setting;
++}
++
++static unsigned list_count(unsigned list)
++{
++	unsigned count = 0;
++
++	for (unsigned number = 0; number < 64u; number++)
++	{
++		if (g_list.list_of[number] == 0u)
++			continue;
++		if (OBJECT(OBJECT_ADDRESS(0) + 0x50u * number)->flags == 0u)
++			g_list.list_of[number] = 0u;
++		else if (g_list.list_of[number] == list + 1u)
++			count++;
++	}
++	return count + (list == 3u && g_list.event != NO_EVENT);
++}
++
++static bool list_has_room(unsigned list)
++{
++	static const uint8_t k_slots[4] = { LIST_SLOTS_0, LIST_SLOTS_1, LIST_SLOTS_2, 1 };
++
++	return list_count(list & 3u) < k_slots[list & 3u];
++}
++
++static void note_made(uint32_t object, unsigned list)
++{
++	if (object >= OBJECT_ADDRESS(0) && object < OBJECT_ADDRESS(64))
++		g_list.list_of[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = (uint8_t)(list + 1u);
++}
++
++static bool log_on(void)
++{
++	return getenv("TMNT_STAGE_LOG") != NULL;
++}
++
++/* (the stage's waves list 'number', from its 'WAV1') */
++static void waves_start(unsigned number)
++{
++	const mod_stage_view *view = mod_stage();
++	const uint8_t *at, *end;
++	unsigned players = players_counted();
++
++	g_list.event = NO_EVENT;
++	if (!view || !view->waves || view->waves_length < 1)
++		return;
++	at = view->waves + 1;
++	end = view->waves + view->waves_length;
++	for (unsigned list = 0; list < view->waves[0] && at + 6 <= end; list++)
++	{
++		const unsigned count = at[5];
++
++		if (list == number)
++		{
++			g_list.event = WAVES;
++			g_list.wave_end_enemies = at[0];
++			g_list.wave_next_enemies = at[1 + (((players < 4u ? players : 4u) - 1u) & 3u)];
++			g_list.wave_list = at + 6;
++			g_list.wave_spawns = count;
++			g_list.wave_at = 0;
++			g_list.wave = 0;
++			g_list.wave_step = 0;
++			return;
++		}
++		at += 6 + 8 * count;
++	}
++}
++
++static void run_event(void)
++{
++	const unsigned enemies = mod_springfield_enemies();
++
++	switch (g_list.event)
++	{
++	case LOCK:
++		if (enemies > g_list.lock_left)
++			mod_simpsons_camera_hold(true, false);
++		else
++		{
++			g_list.event = NO_EVENT;
++			if (log_on())
++				fprintf(stderr, "simpsons stage: frame %llu its lock is gone\n", (unsigned long long)tmnt_board.frame);
++		}
++		break;
++	case WAVES:
++		mod_simpsons_camera_hold(true, false);
++		if (g_list.wave_step == 0u)             /* (its wave's spawns) */
++		{
++			const unsigned players = players_counted();
++
++			if (g_list.wave_at >= g_list.wave_spawns)
++			{
++				g_list.wave_step = 2u;
++				break;
++			}
++			while (g_list.wave_at < g_list.wave_spawns && g_list.wave_list[8 * g_list.wave_at] == g_list.wave)
++			{
++				const uint8_t *spawn = g_list.wave_list + 8 * g_list.wave_at;
++				/* (its x on the screen, that game's object x; its map line as a list record's) */
++				const int screen_x = (spawn[1] << 8 | spawn[2]) + 0x20;
++				const int depth = 256 - spawn[3] + (mod_simpsons_camera_y() - 16);
++
++				if (players > spawn[5] && list_has_room(0u))
++				{
++					const uint32_t made = mod_springfield_put(spawn[6], screen_x, depth < 0x10 ? 0x10 : depth, spawn[4], spawn[7]);
++
++					note_made(made, 0u);
++					if (log_on())
++						fprintf(stderr, "simpsons stage: frame %llu its wave %u puts in type %u\n", (unsigned long long)tmnt_board.frame,
++							g_list.wave, spawn[6]);
++				}
++				g_list.wave_at++;
++			}
++			g_list.wave_step = 1u;
++		}
++		else if (g_list.wave_step == 1u)        /* (the next wave once few enough are about) */
++		{
++			if (enemies <= g_list.wave_next_enemies)
++			{
++				g_list.wave++;
++				g_list.wave_step = 0u;
++			}
++		}
++		else if (enemies <= g_list.wave_end_enemies)    /* (its end) */
++		{
++			g_list.event = NO_EVENT;
++			if (log_on())
++				fprintf(stderr, "simpsons stage: frame %llu its waves are over\n", (unsigned long long)tmnt_board.frame);
++		}
++		break;
++	default:
++		break;
++	}
++}
++
++/* whether too many enemies are about (this frame's check_enemy_limit) */
++bool mod_simpsons_full(void)
++{
++	return g_list.full;
++}
++
++/* whether the camera is held this frame, for the turtle game's own question (stage/scroll.c) */
++uint32_t mod_simpsons_held(void)
++{
++	return g_list.held ? 1u : 0u;
++}
++
++static void take(unsigned number, const uint8_t *record)
++{
++	const unsigned list = record[13] & 3u;
++
++	if (record[6] == 0xFFu)                 /* (a lock: that game's stage event) */
++	{
++		g_list.event = LOCK;
++		g_list.lock_left = record[8];
++		if (log_on())
++			fprintf(stderr, "simpsons stage: frame %llu a lock while more than %u enemies are about\n",
++				(unsigned long long)tmnt_board.frame, record[8]);
++		return;
++	}
++	if (record[6] == 0xFDu)                 /* (the waves) */
++	{
++		waves_start(record[8]);
++		if (log_on())
++			fprintf(stderr, "simpsons stage: frame %llu its waves begin\n", (unsigned long long)tmnt_board.frame);
++		return;
++	}
++	note_made(mod_springfield_take(number), list);
++}
++
++void mod_simpsons_spawns(void)
++{
++	const mod_stage_view *view = mod_stage();
++	const uint8_t *camera = camera_block();
++	const unsigned players = players_counted();
++	unsigned level, limit;
++	const int scroll = mod_simpsons_camera_x();
++
++	if (!g_cam.on || !view || !camera || getenv("TMNT_STAGE_EMPTY"))       /* (for tests: none of its list) */
++		return;
++	level = spawn_level();
++	/* (with more than four players, one more about for each: that game's limits stop at four) */
++	limit = camera[CAM_LIMITS + (level < 7u ? level : 7u)] + (players > 4u ? players - 4u : 0u);
++	g_list.full = mod_springfield_enemies() > limit;
++	g_list.held = g_list.full;
++	if (g_list.full)
++		mod_simpsons_camera_hold(true, false);
++	/* (those let out by a door, a car or the gates, after their wait) */
++	for (unsigned at = 0; at < g_list.waiting; at++)
++		if (--g_list.pending[at].frames == 0u)
++		{
++			const unsigned number = g_list.pending[at].record;
++
++			if (list_has_room(view->spawns[MOD_STAGE_RECORD * number + 13] & 3u))
++				take(number, view->spawns + MOD_STAGE_RECORD * number);
++			g_list.pending[at] = g_list.pending[--g_list.waiting];
++			at--;
++		}
++	while (g_list.next < (unsigned)view->spawn_count)
++	{
++		const unsigned number = g_list.next;
++		const uint8_t *record = view->spawns + MOD_STAGE_RECORD * number;
++		const unsigned list = record[13] & 3u;
++
++		if ((record[0] << 8 | record[1]) > scroll)
++			break;
++		if (g_list.full && list != 2u)          /* (too many about: nothing comes, the camera held; a door's own come) */
++			break;
++		g_list.next++;
++		if (record[6] != 0xFEu && record[6] != 0xFFu && record[6] != 0xFDu && (level < record[9] || players < record[10]))
++			continue;
++		if (!list_has_room(list))
++		{
++			if (log_on())
++				fprintf(stderr, "simpsons stage: frame %llu record %u passed over: its list %u is full\n",
++					(unsigned long long)tmnt_board.frame, number, list);
++			continue;
++		}
++		if (record[12] != 0u && g_list.waiting < PENDING)
++		{
++			g_list.pending[g_list.waiting].record = (uint16_t)number;
++			g_list.pending[g_list.waiting++].frames = (uint16_t)(4u * record[12]);
++		}
++		else
++			take(number, record);
++	}
++	run_event();
++	g_list.held = g_list.held || g_list.event != NO_EVENT;
++	if (getenv("TMNT_STAGE_TRACE") && tmnt_board.frame % 40u == 0u)  /* (for comparing with that game's: frame, camera,
++	                                                                     the list's next record, the entry, held, level) */
++		fprintf(stderr, "trace %llu %d %d %u %u %d %u %u\n", (unsigned long long)tmnt_board.frame, mod_simpsons_camera_x(),
++			mod_simpsons_camera_y(), g_list.next, g_cam.entry, g_list.held, level, players);
++}
++
++/* ---- its end ----
++
++   As there (stages/stage.c): once the stage is won (Springfield's boss gone; a stage with no boss, once its camera
++   is at its record's last entry with its list through, its event over and no enemy about), stage_over: the enemies
++   are cleared and the players' controls cut (players_stop_request: they stop where they are); once every player in
++   play stands still (players_all_idle), the stage's closing scene (Springfield's: objects/mod_goon.c); after it the
++   stage is over and the next follows at once (no exit of the turtle game's: scenes/game.c). */
++enum { STAGE_PLAY, STAGE_OVER, STAGE_CLOSING, STAGE_DONE, IDLE_AT_MOST = 600 };
++static struct
++{
++	unsigned state, frames;
++} g_end;
++
++static void end_reset(void)
++{
++	memset(&g_end, 0, sizeof(g_end));
++}
++
++static bool all_idle(void)
++{
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const uint32_t object = SEAT_OBJECT(seat);
++
++		if (in_play(seat) && (OBJECT(object)->routine != 0u || OBJECT(object)->height_whole != OBJECT(object)->floor_height))
++			return false;
++	}
++	return true;
++}
++
++/* the stage won: its boss gone (or, with none, at its end with nobody about) */
++void mod_simpsons_stage_won(void)
++{
++	if (!g_cam.on || g_end.state != STAGE_PLAY)
++		return;
++	g_end.state = STAGE_OVER;
++	g_end.frames = 0;
++	mod_springfield_clear_enemies();
++	if (log_on())
++		fprintf(stderr, "simpsons stage: frame %llu the stage is over: its enemies cleared, the players stopped\n",
++			(unsigned long long)tmnt_board.frame);
++}
++
++/* its closing scene is over */
++void mod_simpsons_stage_closed(void)
++{
++	g_end.state = STAGE_DONE;
++	if (log_on())
++		fprintf(stderr, "simpsons stage: frame %llu its closing scene is over: the stage ends\n", (unsigned long long)tmnt_board.frame);
++}
++
++bool mod_simpsons_stage_done(void)
++{
++	return g_end.state == STAGE_DONE;
++}
++
++/* the players' controls are cut from the stage's end on */
++bool mod_simpsons_controls_cut(void)
++{
++	return g_cam.on && mod_springfield() && g_end.state != STAGE_PLAY;
++}
++
++/* each frame of the stage, after its list: whether it is won (with no boss), and its end's steps */
++void mod_simpsons_stage_end(bool has_boss)
++{
++	const mod_stage_view *view = mod_stage();
++	const uint8_t *camera = camera_block();
++
++	if (!g_cam.on || !view || !camera)
++		return;
++	if (g_end.state == STAGE_PLAY && !has_boss && g_cam.entry + 1u >= camera[CAM_ENTRIES]
++		&& g_list.next >= (unsigned)view->spawn_count && g_list.waiting == 0u && g_list.event == NO_EVENT
++		&& mod_springfield_enemies() == 0u)
++		mod_simpsons_stage_won();
++	g_end.frames++;
++	if (g_end.state == STAGE_OVER && (all_idle() || g_end.frames >= IDLE_AT_MOST))
++	{
++		g_end.state = STAGE_CLOSING;
++		if (log_on())
++			fprintf(stderr, "simpsons stage: frame %llu the players stand still: its closing scene\n", (unsigned long long)tmnt_board.frame);
++		if (!mod_springfield_closing_start())
++			mod_simpsons_stage_closed();
++	}
++}
++
++/* ---- its raised floors ----
++
++   That game's floor has heights (players/motion.c, player_floor_against_height): a player moves onto a cell of the
++   floor only if it is no higher than the player is (from below, only by jumping onto it), and there its floor is
++   that cell's: it stands on it, or falls to it from higher up. Here, after the turtle game has moved and collided a
++   player (objects/turtles.c, turtle_run_all), the cell it is now over is checked against how high it was before
++   this frame: a wall, or a floor higher than that, and its move is undone (with any climb the turtle game made);
++   else its floor is that cell's (the jump comes down onto it; one that walks off a raised floor falls). The floor
++   map has the raised floors where they are seen (objects/mod_goon.c, mod_springfield_floor), so that standing on
++   one the turtle game finds its floor under it. */
++
++/* that game's cell under a place on the screen (a player's x and y): FF a wall, else the floor's height in eights */
++static int cell_at(int32_t x, int32_t y)
++{
++	const int layer = (int)(LAYER(LAYER_B)->x >> 8);
++	const int place = ((int)(x >> 8) - 0x60 + layer) & ~7;
++	const unsigned feet = (unsigned)(y >> 8) & 0xFFu;
++	const int row = (int)((((0u - feet - LAYER(LAYER_B)->y_pixel) & 0xFFu) & 0xF8u) >> 3) - 16;
++	const int floor = row < 0 ? 0xFF : mod_stage_floor((place - 26) / 8, row);
++
++	return floor < 0 ? 0 : floor;
++}
++
++/* Before the turtle game collides a player with the floor map (which, as that game's does not, finds its walls in
++   the cells beside its floor's, whether it is up in the air or not): the bases of the raised floors it is as high as
++   are open to it, so that a jump carries it over them; after, walls again (mod_simpsons_floor_rule). */
++void mod_simpsons_floor_before(uint32_t object)
++{
++	if (g_cam.on && mod_springfield() && OBJECT(object)->height_whole != 0u)
++		mod_springfield_bases(OBJECT(object)->height_whole);
++}
++
++void mod_simpsons_floor_rule(uint32_t object)
++{
++	const unsigned seat = seat_of(object) & 7u;
++	int32_t before_x, before_y;
++	int now, was, below;
++
++	if (!g_cam.on || !mod_springfield())
++		return;
++	if (OBJECT(object)->height_whole != 0u || g_cam.player_height[seat] != 0u)
++		mod_springfield_bases(0u);
++	if (!in_play(seat))
++		return;
++	/* (its place before this frame, as the camera's move has moved it since) */
++	before_x = g_cam.player_x[seat] - g_cam.moved_x;
++	before_y = g_cam.player_y[seat] + g_cam.moved_y;
++	now = cell_at((int32_t)OBJECT(object)->x, (int32_t)OBJECT(object)->y);
++	was = cell_at(before_x, before_y);
++	below = g_cam.player_height[seat] >> 8;         /* (how high it was) */
++	if (now == 0xFF || 8 * now > below)
++	{
++		if (was == 0xFF || 8 * was > below)     /* (where it was is no better: as it is) */
++			return;
++		/* (the wall it walked into, as the turtle game's contacts have one: 8 to the right, 10 to the left, 2 behind,
++		   4 in front; one standing still stands on its floor, not off a ledge, which the turtle game takes a cell
++		   of no floor beside it for, so it can jump) */
++		const uint8_t wall = (uint8_t)(((int32_t)OBJECT(object)->x > before_x ? 8u : (int32_t)OBJECT(object)->x < before_x ? 0x10u : 0u)
++			| ((int32_t)OBJECT(object)->y > before_y ? 2u : (int32_t)OBJECT(object)->y < before_y ? 4u : 0u));
++
++		OBJECT(object)->x = (uint32_t)before_x;
++		OBJECT(object)->y = (uint32_t)before_y;
++		if (OBJECT(object)->floor_height != g_cam.player_floor[seat])   /* (the turtle game's climb or drop undone) */
++		{
++			OBJECT(object)->floor_height = g_cam.player_floor[seat];
++			if (OBJECT(object)->height_whole > below)
++				OBJECT(object)->height = g_cam.player_height[seat];
++		}
++		OBJECT(object)->contacts |= wall;
++		if (OBJECT(object)->height_whole == OBJECT(object)->floor_height)
++			OBJECT(object)->contacts = (uint8_t)((OBJECT(object)->contacts & ~0x80u) | 1u);
++		now = was;
++	}
++	OBJECT(object)->floor_height = (uint8_t)(8 * now);
++	if (OBJECT(object)->height_whole < OBJECT(object)->floor_height)      /* (come down onto it) */
++	{
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->floor_height << 8);
++		OBJECT(object)->contacts |= 1u;
++	}
++	if (OBJECT(object)->floor_height != g_cam.player_floor[seat] && getenv("TMNT_STAGE_LOG"))
++		fprintf(stderr, "simpsons stage: frame %llu player %u's floor %u -> %u (it is %u high)\n", (unsigned long long)tmnt_board.frame,
++			seat, g_cam.player_floor[seat], OBJECT(object)->floor_height, OBJECT(object)->height_whole);
 +}

@@ -1,0 +1,18 @@
+# MOD test: one player on Krustyland with none of its list (TMNT_STAGE=2 TMNT_STAGE_EMPTY=1): walks right to the ticket
+# booths' raised counters (32 up), up to its foot, jumps onto it holding up, walks right along it and off its end,
+# walks on, and comes down to the front. mod/tests/check_ledge.sh runs it.
+700 press coin1
+760 press jump1
+800 poke 060120 00
+800 poke 060121 00
+1000 hold right1
+1222 release right1
+1222 hold up1
+1450 press jump1 2
+1560 release up1
+1600 hold right1
+1700 release right1
+1800 hold right1
+1900 release right1
+2000 hold down1
+2060 release down1

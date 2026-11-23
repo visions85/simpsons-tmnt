@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
-"""The other game's first two stages for the turtle game's runtime to play on its first area's machinery
-(TMNT_STAGE=1, 2). Writes stage.bin (Springfield) and stage2.bin (Krustyland, the same layout up to its list, then
-its floor in place of the first's boss's colours: write_stage2) beside the other converted data, from the player's
-own ROM set:
+"""The other game's first two stages, for the turtle game's runtime to play on that game's own stage engine (the mod's
+src/system/mod_simpsons_stage.c) (TMNT_STAGE=1, 2). Writes stage.bin (Springfield) and stage2.bin (Krustyland)
+beside the other converted data, from the player's own ROM set:
 
     build_stage.py SIMPSONS_ROM_FOLDER OUTPUT_FOLDER
 
-stage.bin (big endian): 'STG1'; the layers' width and height in cells of 8 by 8; how many tiles; how many palette
-rows; the rows' colours, 16 a row, 3 bytes each (red, green, blue); the tiles, 64 bytes each, a pen a pixel; then the
-back layer's cells and the front layer's, a row after another, 16 bits each: the palette row in the top 4 bits, the
-tile in the other 12; then the enemies of the stage (spawns) and the boss's colours by his life (shade_block). The
-decoding of that game's map is simpstage.py's."""
+A stage's file (big endian): 'STG1'; the layers' width and height in cells of 8 by 8; how many tiles; how many
+palette rows; the rows' colours, 16 a row, 3 bytes each (red, green, blue); the tiles, 64 bytes each, a pen a pixel;
+then the back layer's cells and the front layer's, a row after another, 16 bits each: the palette row in the top 4
+bits, the tile in the other 12; then the stage's list (spawns: how many, 14 bytes each); then blocks, each its tag,
+its length (32 bits) and what it holds: 'SHD2' the boss's colours (Springfield's: shade_block), 'FLR1' the floor
+with its heights (floor_block), 'CAM1' the camera and its settings (camera_block), 'WAV1' the waves (Krustyland's:
+waves_block). The decoding of that game's map is simpstage.py's."""
 import os, struct, sys
 import numpy as np
 import simpstage
 
 
 # That game's enemies of the stage, from its own list (simpspawns.py decodes it), as the turtle game's enemies of the
-# mod's: 13 bytes a record, in the order they are due: the scroll it is due at (16 bits), where it is across the
+# mod's: 14 bytes a record, in the order they are due: the scroll it is due at (16 bits), where it is across the
 # stage and how deep (the map's pixel of its feet, 16 bits and 8), how high, the mod's type, its way in (the E_
 # numbers of src/objects/mod_goon.c), a number for that way (frames), the least level it needs (the players less one,
-# plus one), the least players, flags (1 from the left, 2 with one life, 4 from behind the floor's back) and frames to
-# wait after it is due, in fours. A type of FF is a lock: the scroll holds there while more enemies than its number
-# are about. The count comes first, 16 bits.
+# plus the difficulty setting), the least players, flags (1 from the left, 2 with one life, 4 from behind the floor's
+# back), frames to wait after it is due, in fours, and the list that game puts it in (0 enemies, 1 objects, 2 child
+# objects, 3 the stage event: its lists' slots are 8, 10, 6 and 1). A type of FF is a lock: the scroll holds there
+# while more enemies than its number are about; FD the waves (its number is which of the stage's WAV1 lists). The
+# count comes first, 16 bits.
 PLAIN, RUN, SLANT, FOOT, STEEP = 0, 2, 10, 14, 15
 LEFT, WEAK, BEHIND, PLACED = 1, 2, 4, 8         # (... 8: at its place on the map, not at the screen's side)
 # A type of FE is a thing that is only seen (mapping.py, STAGE1_PROPS): its 'way in' is which, and its number, times 8,
@@ -69,14 +72,16 @@ def spawns(rom_dir):
     import simpspawns
     from mapping import STAGE1_PROPS
     made = []
+    current = {'list': 0}
 
-    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0):
-        made.append((due, struct.pack('>HHBBBBBBBBB', due, max(0, min(0xFFFF, x)), max(0, min(255, map_y)), min(255, z), kind, way,
-                                      min(255, number), level, players, flags, min(255, (wait + 3) // 4))))
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=None):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait,
+                                       current['list'] if lst is None else lst)))
 
     import simpprog as Sp
     prog = Sp.load_prog(rom_dir)
     for record in simpspawns.decode_stage1_spawns(rom_dir):
+        current['list'] = record['list']
         left = LEFT if record.get('side') == 'left' else 0
         due, x, map_y, z = record['trigger_value'], record['x'], record.get('map_y') or 0, record.get('z') or 0
         level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
@@ -129,15 +134,16 @@ def spawns(rom_dir):
         if record['list'] == 1 and record['type'] == 0x12:      # the doors that let enemies out: a fat goon, two goons
             for child in record.get('children', []):
                 add(max(due, timing['wait_scroll_x']), x + child['dx'], 136, 0, 5 if child['type'] == 0x2C else 0, STEEP, 0, 0,
-                    child.get('min_players') or 1, BEHIND, 108)
+                    child.get('min_players') or 1, BEHIND, 108, lst=child['list'])
         if record['list'] == 1 and record['type'] == 0x0C:      # a door: goons that strike their pose and step out, let out
             for number, child in enumerate(record.get('children', [])):  # together as its opening's animation ends (8 frames
                 opens = 8 * ((timing['opens_at_scroll_x'] + 7) // 8)    # after the scroll the door opens at, as it has it)
-                add(max(due, opens), x + 16 * number, 136, 0, 0, FOOT, 0, 0, child.get('min_players') or 1, BEHIND, SHOP_DOOR_OPENING)
+                add(max(due, opens), x + 16 * number, 136, 0, 0, FOOT, 0, 0, child.get('min_players') or 1, BEHIND, SHOP_DOOR_OPENING,
+                    lst=child['list'])
         if record['list'] == 1 and record['type'] == 0x1A:      # the fence's gates, after the men in hats have come (80 frames)
             for number, child in enumerate(record.get('children', [])):
                 add(max(due, 672), x + 16 * number, 136, 0, 0, FOOT, 0, 0, child.get('min_players') or 1, BEHIND,
-                    80 + timing['wait_after_car_stops'] + 24 * number)
+                    80 + timing['wait_after_car_stops'] + 24 * number, lst=child['list'])
     made.sort(key=lambda entry: entry[0])
     return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
 
@@ -227,6 +233,8 @@ def shade_block(rom_dir, rows):
 # 35 the fat goon down from afar under a balloon, 3B the one with bombs, 3F the goon from the side, EB the goon that
 # keeps away. (05 is its boss, the Krusty balloon: not yet.)
 BALLOON, CHARGE, FAT_BALLOON, CARRY = 1, 6, 7, 11
+WAVES = 0xFD
+KRUSTYLAND_WAVES = [5]          # (its waves' lists in that game's object_15_spawn_lists, as WAV1 has them)
 KRUSTYLAND_ENEMIES = {0x00: (0, PLAIN), 0x01: (1, PLAIN), 0x03: (32, PLAIN), 0x09: (27, PLAIN), 0x0C: (33, PLAIN),
                       0x0D: (3, PLAIN), 0x0E: (5, PLAIN), 0x0F: (29, PLAIN), 0x12: (5, CARRY), 0x25: (0, RUN),
                       0x26: (0, RUN), 0x29: (3, CHARGE), 0x2A: (2, RUN), 0x2B: (0, BALLOON), 0x2D: (5, PLAIN),
@@ -235,7 +243,41 @@ KRUSTYLAND_SCENE = 1
 # its stage event of type 01 (enemy_waves: stages/stage_events.c) holds the scroll and puts in waves from a list of
 # its own (object_15_spawn_lists, bank 15): 8 bytes each, read here as time (the wave), x, y, z (in eights), players
 # (more than that must be in the game), flags, param and type; FF ends it
-WAVE_LISTS = 0x2B9FE
+WAVE_LISTS, WAVE_END_ENEMIES, WAVE_NEXT_ENEMIES = 0x2B9FE, 0x2B9F1, 0x2BA18
+
+
+def record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst):
+    return struct.pack('>HHBBBBBBBBBB', due, max(0, min(0xFFFF, x)), max(0, min(255, map_y)), min(255, z), kind, way,
+                       min(255, number), level, players, flags, min(255, (wait + 3) // 4), lst)
+
+
+def block(tag, payload):
+    """a block after the list: its tag, its length (32 bits) and what it holds"""
+    return tag + struct.pack('>I', len(payload)) + bytes(payload)
+
+
+def waves_block(rom_dir, lists, enemies):
+    """'WAV1': the stage's waves (that game's enemy_waves event, stages/stage_events.c): how many lists, then each:
+    its enemies left for its end, those left for its next wave by the players (1 to 4), how many spawns, and each
+    spawn: its wave, its x on the screen (that game's object x, in pixels), its map line, its height, the players
+    there must be more than, the mod's type and its way in."""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    out = bytearray([len(lists)])
+    for number in lists:
+        at = Sp.place(0x15, Sp.r16(prog, WAVE_LISTS + 2 * number))
+        spawns = []
+        while prog[at] != 0xFF:
+            time, wave_x, wave_y, wave_z, need, _, param, kind = prog[at:at + 8]
+            if kind in enemies:
+                mod_kind, way = enemies[kind]
+                # (its object's y is 8 * its y and the camera's, as a list record's is 0x190 - 8 * that record's
+                #  y and the camera's: the same map line as a record of y 50 - its y)
+                spawns.append(struct.pack('>BHBBBBB', time, 8 * wave_x, 8 * (50 - wave_y) - 24, wave_z, need, mod_kind, way))
+            at += 8
+        out += bytes([prog[WAVE_END_ENEMIES + number]]) + prog[WAVE_NEXT_ENEMIES + 4 * number:WAVE_NEXT_ENEMIES + 4 * number + 4]
+        out += bytes([len(spawns)]) + b''.join(spawns)
+    return block(b'WAV1', out)
 
 
 def krustyland_spawns(rom_dir):
@@ -243,27 +285,21 @@ def krustyland_spawns(rom_dir):
     import simpprog as Sp
     prog = Sp.load_prog(rom_dir)
     made = []
+    current = {'list': 0}
 
-    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0):
-        made.append((due, struct.pack('>HHBBBBBBBBB', due, max(0, min(0xFFFF, x)), max(0, min(255, map_y)), min(255, z), kind, way,
-                                      min(255, number), level, players, flags, min(255, (wait + 3) // 4))))
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=None):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait,
+                                       current['list'] if lst is None else lst)))
 
     for record in simpspawns.decode_spawns(rom_dir, KRUSTYLAND_SCENE):
+        current['list'] = record['list']
         left = LEFT if record.get('side') == 'left' else 0
         due, x, map_y, z = record['trigger_value'], record['x'], record.get('map_y') or 0, record.get('z') or 0
         level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
         if record['list'] == 3 and record['type'] == 0x00:          # a lock
             add(due, x, 0, 0, 0xFF, 0, record['param'])
-        elif record['list'] == 3 and record['type'] == 0x01:        # its waves, at their scroll (the stage's last)
-            at = Sp.place(0x15, Sp.r16(prog, WAVE_LISTS + 2 * record['param']))
-            while prog[at] != 0xFF:
-                time, wave_x, wave_y, wave_z, need, _, param, kind = prog[at:at + 8]
-                if prog[at + 7] in KRUSTYLAND_ENEMIES:
-                    mod_kind, way = KRUSTYLAND_ENEMIES[prog[at + 7]]
-                    # (its object's y is 8 * its y and the camera's, as a list record's is 0x190 - 8 * that record's
-                    #  y and the camera's: the same map line as a record of y 50 - its y)
-                    add(due, x, 8 * (50 - wave_y) - 24, wave_z, mod_kind, way, 0, 0, need + 1, 0)
-                at += 8
+        elif record['list'] == 3 and record['type'] == 0x01:        # its waves, at their scroll (the stage's last): its
+            add(due, x, 0, 0, WAVES, 0, KRUSTYLAND_WAVES.index(record['param']))   # number which of WAV1's lists
         elif record['list'] == 0 and record['type'] in KRUSTYLAND_ENEMIES:
             kind, way = KRUSTYLAND_ENEMIES[record['type']]
             add(due, x, map_y, z if way in (BALLOON, FAT_BALLOON) else 0, kind, way, timing.get('run_in_frames', 0),
@@ -272,10 +308,12 @@ def krustyland_spawns(rom_dir):
     return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
 
 
-# Its floor (that game's floor map, from its map's blocks: each block's floor pattern is 4 by 4 cells of 8 pixels,
-# block_tile_flags 07F67C; a cell of 10 is floor, FF a wall, 14 1A and 1B raised, walls here as Springfield's raised
-# strips are), as 'FLR1', how many columns of 8 pixels across the map and how many rows from the map's line FLOOR_TOP
-# down, then a byte a cell, column after column: 1 floor, FF a wall.
+# A stage's floor (that game's floor map, from its map's blocks: each block's floor pattern is 4 by 4 cells of 8
+# pixels, block_tile_flags 07F67C; a cell's bit 7 is a wall, bits 4 and 5 its drawing's priority, its low 4 bits the
+# floor's height in eights: players/motion.c, player_floor_against_height), as 'FLR1': how many columns of 8 pixels
+# across the map and how many rows from the map's line FLOOR_TOP down, then a byte a cell, column after column: FF a
+# wall, else the floor's height in eights (0 the ground; Springfield's raised strips 10 and 11, Krustyland's train's
+# base 4).
 BLOCK_TILE_FLAGS, FLOOR_TOP, FLOOR_ROWS = 0x7F67C, 128, 16
 
 
@@ -284,14 +322,45 @@ def floor_block(rom_dir, layer):
     prog = Sp.load_prog(rom_dir)
     patterns = layer['floor_pattern']
     columns = patterns.shape[1] * 4
-    out = bytearray(b'FLR1' + struct.pack('>HB', columns, FLOOR_ROWS))
+    out = bytearray(struct.pack('>HB', columns, FLOOR_ROWS))
     for column in range(columns):
         for row in range(FLOOR_ROWS):
             y = FLOOR_TOP // 8 + row
             pattern = int(patterns[y // 4][column // 4])
             cell = prog[BLOCK_TILE_FLAGS + 16 * pattern + 4 * (y % 4) + column % 4]
-            out.append(1 if cell == 0x10 else 0xFF)
-    return bytes(out)
+            out.append(0xFF if cell & 0x80 else cell & 0x0F)
+    return block(b'FLR1', out)
+
+
+# A stage's camera and its settings, as 'CAM1': where its camera starts (x, y), the players' scroll lines (that game's
+# story_scene_settings by scene, copied to 1840: the line a player going down the screen pushes it past, the one
+# going up, and the lines the others must be past), its enemy limits by level 0 to 7 (enemy_limits_by_difficulty and
+# extra_enemies_by_scene), its tune and its boss's tune (stage_music_lists by scene), and its camera's record
+# (stage_slots: entries of an x and 19 bytes of checks, the last's x FFFF; stages/scroll.c, camera_update).
+STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)}}
+STORY_SCENE_SETTINGS = 0x3FEDC
+
+
+def camera_block(rom_dir, stage):
+    import simpspawns as Ss
+    p = Ss.load_prog(rom_dir)
+    settings = STAGE_SETTINGS[stage]
+    scene = settings['scene']
+    out = bytearray(struct.pack('>HH', *settings['start']))
+    out += p[STORY_SCENE_SETTINGS + 8 * scene:STORY_SCENE_SETTINGS + 8 * scene + 8]
+    out += bytes((p[Ss.ENEMY_LIMITS + n] + p[Ss.EXTRA_ENEMIES_BY_SCENE + scene]) & 0xFF for n in range(8))
+    music = Ss.place(0, Ss.r16(p, Ss.STAGE_MUSIC_LISTS + 2 * scene))
+    out += struct.pack('>HH', Ss.r16(p, music), Ss.r16(p, music + 2))
+    record = Ss.place(Ss.STAGE_SLOTS >> 13, Ss.r16(p, Ss.STAGE_SLOTS + 3 * settings['slot']))
+    entries = []
+    while True:
+        x, data = Ss.r16(p, record), Ss.place(Ss.STAGE_SLOTS >> 13, Ss.r16(p, record + 2))
+        entries.append(struct.pack('>H', x) + p[data:data + 19])
+        record += 4
+        if x == 0xFFFF or len(entries) >= 16:
+            break
+    out += bytes([len(entries)]) + b''.join(entries)
+    return block(b'CAM1', out)
 
 
 def main():
@@ -330,6 +399,8 @@ def write_stage2(rom_dir, out_dir):
     out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 2))
     out += krustyland_spawns(rom_dir)
     out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 2)
+    out += waves_block(rom_dir, KRUSTYLAND_WAVES, KRUSTYLAND_ENEMIES)
     with open(os.path.join(out_dir, 'stage2.bin'), 'wb') as file:
         file.write(out)
     print(f"stage2.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
@@ -340,7 +411,9 @@ def write_stage1(rom_dir, out_dir):
     layers = simpstage.decode_stage1(rom_dir)
     out, rows, used = layers_block(layers, simpstage.stage1_graphics(rom_dir))
     out += spawns(rom_dir)
-    out += shade_block(rom_dir, rows)
+    out += block(b'SHD2', shade_block(rom_dir, rows)[4:])
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 1)
     with open(os.path.join(out_dir, 'stage.bin'), 'wb') as file:
         file.write(out)
     print(f"stage.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")

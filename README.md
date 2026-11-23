@@ -105,15 +105,13 @@ second. Nothing of the turtle game's is taken away: Springfield is played first,
 turtle game's stages follow from their first (chosen, Krustyland starts there and the turtle game's follow).
 `TMNT_STAGE=1` or `TMNT_STAGE=2` chooses one from the start, for tests.
 
-What is that game's in it: its backdrop, both layers, laid out as its program lays them and drawn with its own
-colours (`mod/tools/build_stage.py`, which the
-converter runs with the rest, writes it into `stage.bin`); its enemies of that
-stage, from its program's own list: each is due when the screen's scroll reaches its place, and comes in on its
-side of the screen, at its depth, its own way (walking in, running in for its frames, or out of a doorway: the
-arcade's, the pet shop's, the fire station's, behind the shop's front until it is on the pavement); how many come
-goes by the players, as there; the scroll holds where that list locks it and while more enemies are about than
-its level allows; none of the turtle game's Foot soldiers or of its burning building's things; its tune, on its
-sound board; its floor, the same band as the building's corridor with two raised strips at its back.
+Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
+layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
+converter runs with the rest, writes it into `stage.bin`); its enemies of that stage, from its program's own list,
+each coming in on its side of the screen, at its depth, its own way (walking in, running in for its frames, or out
+of a doorway: the arcade's, the pet shop's, the fire station's, behind the shop's front until it is on the
+pavement); none of the turtle game's Foot soldiers or of its burning building's things; its tune, on its sound
+board; its floor, from that game's floor map, with two raised strips at its back.
 
 Its things that are only seen are there too, where its list has them: the shops' doors and the fence's gates
 (gone when they open), the fire station's shutter (gone when it goes up), the lamp posts, the tree, the clouds, the
@@ -122,9 +120,9 @@ with a burger, two men in hats, a pig in a window). Two of its things to throw l
 bluebird comes. Its
 title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
 
-It is played on the turtle game's first area's machinery, but starts and ends as that game's stage: the family
-jumps in from the left, and after its boss its closing scene plays (Smithers gets away with Maggie in the Krusty
-balloon, which rises up the screen to its tune) before the turtle game's stages follow. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
+It starts and ends as that game's stage: the family jumps in from the left, and after its boss the players stop
+and its closing scene plays (Smithers gets away with Maggie in the Krusty balloon, which rises up the screen to
+its tune) before the next stage follows. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
 his suit under a lighting rig, which stays hanging; his suit torn off, he drops, gets up and taunts. He walks at a
 player and in reach punches, guards (out of reach of the blows, striking back), or jumps at the player and lands
 with a blow all round him; he flinches when hit, and every fifth hit or a blow that sends flying knocks him down.
@@ -154,25 +152,69 @@ there. The wrestler's body is that game's size (32 a side, 96 high: the turtle g
 
 ### Krustyland, the other game's second stage (a first step)
 
-It is played the same way as Springfield, on the turtle game's first area's machinery, from its own file
-(`stage2.bin`, which `mod/tools/build_stage.py` writes with Springfield's):
+It is played the same way as Springfield, on that game's stage engine, from its own file (`stage2.bin`, which
+`mod/tools/build_stage.py` writes with Springfield's):
 
 - **Its backdrop:** that game's two layers of the amusement park, laid out as its program lays them, with its own
   colours: the gate and the train, the ticket booths, the pond, the cages, the show hall and the Krusty head, and
   the boardwalk past it.
 - **Its floor:** that game's floor map, from its blocks' floor patterns. Its band is 128 pixels deep, two rows
-  deeper than Springfield's, and the gate's corner, the train's raised base and the Krusty head's jaws are walls.
-- **Its enemies:** that stage's, from its program's own list, each due at its place on the screen's scroll and
-  as many as the players allow, with its locks of the scroll. Each comes as one of the mod's goons with its way in:
-  the plain goon, the ones with a hat, an umbrella, a shovel and bombs, the fat goons, the clown on a ball and the
-  man with a mallet; walking or running in, down under a balloon, the umbrella's float, the shovel's charge, or a
-  fat goon carrying in a thing to throw. Its last event, waves of goons before the boss, comes as its three goons
-  under balloons (the third with three players or more).
+  deeper than Springfield's; the gate's corner and the Krusty head's jaws are walls, and so is the train's raised
+  base (see the engine below).
+- **Its enemies:** that stage's, from its program's own list, with its locks of the scroll. Each comes as one of
+  the mod's goons with its way in: the plain goon, the ones with a hat, an umbrella, a shovel and bombs, the fat
+  goons, the clown on a ball and the man with a mallet; walking or running in, down under a balloon, the umbrella's
+  float, the shovel's charge, or a fat goon carrying in a thing to throw. Its last event, before the boss, holds
+  the screen and sends in its waves: three goons under balloons (the third with three players or more), and the
+  screen moves on once they are down.
 - **Its tune and its title:** that game's tune for the stage, and STAGE 2, KRUSTYLAND.
 
 Not yet: its things (its rides, its doors, the girl with the burger, its food and things to throw), its boss (the
 Krusty balloon) and its closing scene. For now the stage is over once the screen reaches its end, at the
-boardwalk.
+boardwalk, with nobody left about.
+
+### The other game's stage engine
+
+Springfield and Krustyland run on that game's own stage machinery, ported from its decompilation
+(`src/system/mod_simpsons_stage.c`), from each stage's own data (its file's camera, floor and waves). The players,
+the goons, the blows and the boxes are this game's; the stage around them is that game's:
+
+- **The camera** follows the stage's record as there: it moves right only, until the record's next entry (the
+  stage's end: 1359 across in Springfield, 1871 in Krustyland), and there keeps between the boss's part's two
+  stops; up and down it keeps between 0 and 31.
+- **The players push it** as there: a player walking right past the screen's line moves it by its walk, unless a
+  player is still on the left, and goes on walking (one walking into the screen's side pushes by its walking
+  speed); walking to the front or the back past the stage's lines moves it down or up, 2 pixels a frame. The
+  turtle game's own push at the screen's edges is off on these stages: a player there just walks.
+- **The list** comes as there: each record when the camera reaches it, in order. With more enemies about than the
+  level allows (the players less one, counting four at most, plus the difficulty setting; one more allowed for
+  each player past four) the camera holds and nothing comes. A record that needs a higher level, or whose list in
+  that game is full, is passed over. Those a door or a car lets out come after their wait.
+- **Its events:** a lock holds the camera while more enemies than its number are about; Krustyland's waves hold it
+  while they run, each wave coming once the last is down.
+- **Its end:** once the stage is won (Springfield's boss gone; with no boss, the camera at its end and nobody
+  about), the enemies are cleared and the players' controls cut; once they all stand still, the closing scene, and
+  then the next stage at once.
+- **Its floor:** that game's floor map, where a cell is a wall or floor at a height, with its rule for raised
+  floors: a player gets onto one only from as high as it is (jumping onto it), stands on it, and falls off its
+  edge back to the floor below. In Springfield the restaurant's awning is 80 up and the arcade's canopy 88; in
+  Krustyland the ticket booths' counters 32. Jump onto one, walk along it, and walk off its end to come down. The turtle game's floor map has no such floors (its raised floors are steps walked up),
+  so the mod writes each raised floor where it is seen, as many rows up as it is high, with its foot a wall; opens
+  that foot to a player only while the player is as high as it (so the turtle game's collision lets a jump carry
+  it over); and after the turtle game has moved a player, undoes a move onto a floor higher than the player was and
+  sets its floor to the one it is over (and, where it undoes a step into a raised floor's side, gives the player
+  back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). The goons stay on
+  the floor below (the feet stay walls to them).
+- **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand: up at 7.5 a
+  frame, however long the button is held, under a gravity of 0.25; 116 high and 59 frames in the air, where the
+  turtle game's is 57 high), so the awnings are in reach. The jump kick and the attacks in the air keep their own.
+
+Checked against the original running headless (its own four-player scripts, with RAM dumps): the camera changes
+its record's entry at the same places, ranges over the same heights, and the spawn level and the list's timing
+match. `TMNT_STAGE_LOG=1` writes the camera, the locks, the waves and the end to the terminal, and
+`TMNT_STAGE_TRACE=1` a line every 40 frames (frame, camera x and y, the list's next record, the entry, held, the
+level, the players) to compare with the original's. `TMNT_STAGE_EMPTY=1` leaves the stage's list out (no enemies,
+no things), for tests of the floor and the camera.
 
 ### The goons (a trial)
 
@@ -408,7 +450,10 @@ mod/tools/sheets.py           review sheets of both games' animations (needs Pil
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
-mod/tests/check_stages.sh     plays Krustyland to its end, and checks Springfield, Krustyland and the turtle stages follow in order
+mod/tests/check_stages.sh     plays both of the other game's stages through on its engine (mod/tests/stages.txt), and checks
+                              the camera, the locks, the waves, the ends, and that the stages follow in order
+mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
+                              (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -435,7 +480,8 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 - The attract mode's demo shows the characters last chosen.
 - Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
   ice, a defeated player's greyed icon) are stand-ins.
-- The jump's arc is the turtles'; the team attacks and the objects to carry and throw have not come over.
+- The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the team
+  attacks and the objects to carry and throw have not come over.
 - The other game's sounds that are here: the characters' voices, the weapons' (the mop's swing, the hammer's
   blow, the slingshot's shot, a weapon thrown away), and its enemies' where that game's code plays one: every
   enemy hit; the bomb's burst and its goon's slide; the fat goon's bump and its squeeze; the zombies coming up,

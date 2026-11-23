@@ -1,0 +1,16 @@
+# MOD test: one player on Springfield with none of its list (TMNT_STAGE=1 TMNT_STAGE_EMPTY=1): walks right to the
+# restaurant, whose awning is 80 up, up to its foot, and jumps onto the awning holding up; walks right along
+# it and off its end, down to the street behind; walks on to the arcade, whose canopy is 88 up, and jumps
+# onto it walking right. mod/tests/check_ledge.sh runs it.
+700 press coin1
+760 press jump1
+800 poke 060120 00
+800 poke 060121 00
+1000 hold right1
+1123 release right1
+1123 hold up1
+1250 press jump1 2
+1350 release up1
+1360 hold right1
+1520 press jump1 2
+1700 release right1
