@@ -50,7 +50,9 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           2: {'map_scene': 0x84, 'map_area': 0, 'palette_request': 0x0F83, 'colour_bases': 0x2C},
           # stage 3's first part, the forest (src/stages/stage_3.c, stage_3_forest_begin: map scene 86, whose maps and
           # blocks are scene 85's, palette set 85; it plays with the bases 2C, 36 only while its map is drawn)
-          3: {'map_scene': 0x86, 'map_area': 0, 'palette_request': 0x0F85, 'colour_bases': 0x2C}}
+          3: {'map_scene': 0x86, 'map_area': 0, 'palette_request': 0x0F85, 'colour_bases': 0x2C},
+          # its second part, the cemetery (stage_3_cemetery_begin: map scene 87, palette set 86 and request 0880)
+          4: {'map_scene': 0x87, 'map_area': 0, 'palette_request': 0x0F86, 'colour_bases': 0x2C}}
 # src/system/boot.c: the K053251's priorities of the fixed layer, A and B (nothing in stage 1 changes them)
 PRIORITY_FIXED, PRIORITY_A, PRIORITY_B = 0x04, 0x28, 0x18
 

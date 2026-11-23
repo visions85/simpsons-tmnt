@@ -88,7 +88,7 @@ awk '
 	/its waves are over/ { waves++ }
 	/Foot soldier of kind/ { foot++ }
 	/the forest.s lightning is over/ { lightning = 1 }
-	lightning && (/the camera starts at 0, / || (/^stage: wanted 0/ && $10 + 0 == 256)) { after = 1 }
+	lightning && (/the camera starts at / || (/^stage: wanted 0/ && $10 + 0 == 256)) { after = 1 }
 	END {
 		bad = came < 60 || locks < 8 || waves < 4 || !lightning || !after || foot < 5
 		printf "the forest, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %d waves over, %d Foot soldiers, %s, %s\n",

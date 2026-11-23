@@ -376,7 +376,7 @@ def floor_block(rom_dir, layer):
 # extra_enemies_by_scene), its tune and its boss's tune (stage_music_lists by scene), and its camera's record
 # (stage_slots: entries of an x and 19 bytes of checks, the last's x FFFF; stages/scroll.c, camera_update).
 STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)},
-                  3: {'scene': 3, 'slot': 3, 'start': (0, 0)}}
+                  3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -424,9 +424,15 @@ def layers_block(layers, graphics, more=(), extra_rows=()):
         out += graphics['tiles'][code].astype(np.uint8).tobytes()
     for name in ('a', 'b'):
         layer = layers[name]
-        assert (layer['width'], layer['height']) == (layers['a']['width'], layers['a']['height'])
-        for y in range(layer['height']):
+        assert layer['width'] == layers['a']['width'] and layer['height'] <= layers['a']['height']
+        # (a layer less high than A, the cemetery's B, its elevator: its cells below its own rows are empty, a cell of
+        #  its own with nothing drawn)
+        empty = next((int(code) for code in layer['code'].flatten() if not graphics['tiles'][int(code)].any()), None)
+        for y in range(layers['a']['height']):
             for x in range(layer['width']):
+                if y >= layer['height']:
+                    out += struct.pack('>H', index[empty])
+                    continue
                 out += struct.pack('>H', rows.index(int(layer['palette_row'][y][x])) << 12 | index[int(layer['code'][y][x])])
     return out, rows, used
 
@@ -435,6 +441,7 @@ def write(rom_dir, out_dir):
     write_stage1(rom_dir, out_dir)
     write_stage2(rom_dir, out_dir)
     write_stage3(rom_dir, out_dir)
+    write_stage4(rom_dir, out_dir)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -544,6 +551,60 @@ def write_stage3(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage3.bin'), 'wb') as file:
         file.write(out)
     print(f"stage3.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# Stage 3's second part, the cemetery (that game's step 7: its scene 4, its camera's slot 4): an elevator (layer B,
+# 256 pixels high) going down a shaft (layer A, 2048 high: scroll.c, cemetery_scroll_update) to a corridor at its
+# foot, where its boss comes out of a door. Its colours: palette set 86 and request 0880's rows (A's 64 to 67, B's 80
+# to 83)
+# Its list is due by the ride (how far down the elevator is: that game's cemetery_scroll, spawning.c), not the camera.
+# Its enemies come onto the elevator, by their type in its list 0: F3 the goon and EE the striker that run in from a
+# side of the shaft's ground going up and leap onto it (their place goon_jump_in_xs by the record's param, bit 7 one
+# life), F1 the goon that comes up from under its floor (goon_from_below_xs), EF and F0 the fat goon the same two ways
+# (fat_goon_jump_in_xs, fat_goon_from_below_xs), and ED the one with an umbrella floating down. The mod's way in for
+# the first five: RISE (src/objects/mod_goon.c, E_RISE), its number 1 for those that run in, 0 for those from under
+CEMETERY_SCENE = 4
+RISE = 17
+JUMP_IN_XS, FROM_BELOW_XS, FAT_JUMP_IN_XS, FAT_FROM_BELOW_XS = 0x29F9B, 0x29FAF, 0x2B9A5, 0x2B9B9
+CEMETERY_ENEMIES = {0xF3: (0, RISE, 1, JUMP_IN_XS), 0xEE: (33, RISE, 1, JUMP_IN_XS), 0xF1: (0, RISE, 0, FROM_BELOW_XS),
+                    0xEF: (5, RISE, 1, FAT_JUMP_IN_XS), 0xF0: (5, RISE, 0, FAT_FROM_BELOW_XS), 0xED: (2, 5, 0, None)}
+
+
+def cemetery_spawns(rom_dir):
+    import simpspawns
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    made = []
+    for record in simpspawns.decode_spawns(rom_dir, CEMETERY_SCENE):
+        if record['list'] != 0 or record['type'] not in CEMETERY_ENEMIES:
+            continue
+        kind, way, number, places = CEMETERY_ENEMIES[record['type']]
+        param = record.get('param') or 0
+        due = record['x']               # (the ride's: the list's x field, which the decoder took for the screen's)
+        x = Sp.r16(prog, places + 2 * (param & 1)) if places else 0x100
+        weak = WEAK if param & 0x80 else 0
+        made.append((due, record_bytes(due, x, record.get('map_y') or 0, record.get('z') or 0, kind, way, number,
+                                       record.get('min_level') or 0, record.get('min_players') or 1,
+                                       weak | (PLACED if places else 0), 0, 0)))
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+def write_stage4(rom_dir, out_dir):
+    """stage4.bin: the cemetery's backdrop (its shaft, its elevator), its floor and its camera"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    layers = {'a': simpstage.decode_layer(prog, 0, 4), 'b': simpstage.decode_layer(prog, 1, 4)}
+    graphics = simpstage.stage_graphics(rom_dir, 4)
+    for row, colours in simpstage.stage_palette(rom_dir, 4, 0x0880).items():
+        graphics['rows'][row] = colours
+    out, rows, used = layers_block(layers, graphics)
+    out += cemetery_spawns(rom_dir)
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 4)
+    with open(os.path.join(out_dir, 'stage4.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage4.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):

@@ -1461,10 +1461,10 @@ index a549029..c5f3f0f 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..6f3c55f 100644
+index a0895c2..e95fa93 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,234 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,237 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1615,6 +1615,7 @@ index a0895c2..6f3c55f 100644
 +	int picture_width[2], picture_height[2];
 +	int picture_on, picture_y, fade;
 +	int flash;                      /* (frames left of a white flash: the forest's lightning, mod_stage_flash) */
++	int layer_dx[2], layer_dy[2];   /* (each layer's own offset from the camera: the cemetery's shaft going by) */
 +} mod_stage_view;
 +int mod_stage_scroll_x(const mod_stage_view *stage);
 +/* a record of a stage's list, and the camera block's head and its entries (mod/tools/build_stage.py) */
@@ -1652,7 +1653,9 @@ index a0895c2..6f3c55f 100644
 +void mod_stage_pit(int on);
 +void mod_stage_picture(int which, int scroll_y);        /* (Krustyland's: a picture of its cliff scene's, 1 or 2, or none) */
 +void mod_stage_fade(int steps);
-+void mod_stage_flash(int frames);                       /* (the screen lit white so many frames: the forest's lightning) */                         /* (... everything that much darker, 0 to 31) */         /* (Krustyland's stage broken open after its boss, or as it was: mod_stage.c) */
++void mod_stage_flash(int frames);
++void mod_stage_layer_offset(int which, int dx, int dy);
++void mod_stage_cemetery_floor(int on);                   /* (the cemetery's elevator stopped: its floor joined to the corridor's) */    /* (a layer drawn so far from the camera's place) */                       /* (the screen lit white so many frames: the forest's lightning) */                         /* (... everything that much darker, 0 to 31) */         /* (Krustyland's stage broken open after its boss, or as it was: mod_stage.c) */
 +void mod_boss_effect(unsigned which);
 +/* (the other palette effects the boss's program asks for: mod/tools/build_stage.py, BOSS_EFFECTS) */
 +enum { MOD_BOSS_HIT, MOD_BOSS_POSE, MOD_BOSS_LIGHTS_DOWN_A, MOD_BOSS_LIGHTS_DOWN_B, MOD_BOSS_LIGHTS_UP_B, MOD_BOSS_RIG,
@@ -2960,10 +2963,10 @@ index 0000000..550a0a5
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..ff5ba9a
+index 0000000..eb1c28d
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,558 @@
+@@ -0,0 +1,605 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -3422,6 +3425,19 @@ index 0000000..ff5ba9a
 +	g_views[file_of_stage()].flash = frames > 0 ? frames : 0;
 +}
 +
++/* a layer (0 the back, A; 1 the front, B) drawn so far across and down from where the camera has the stage (the
++   cemetery's: its shaft going up past its elevator, then both put over for its corridor; 0, 0 the others) */
++void mod_stage_layer_offset(int which, int dx, int dy)
++{
++	mod_stage_view *const view = &g_views[file_of_stage()];
++
++	if (which >= 0 && which < 2)
++	{
++		view->layer_dx[which] = dx;
++		view->layer_dy[which] = dy;
++	}
++}
++
 +void mod_stage_fade(int steps)
 +{
 +	g_views[file_of_stage()].fade = steps < 0 ? 0 : steps > 31 ? 31 : steps;
@@ -3513,6 +3529,40 @@ index 0000000..ff5ba9a
 +/* the floor of the stage being played: the cell 'row' rows below its floor's top line (the map's line 128) of the
 +   column of 8 pixels 'column' across its map: 0xFF a wall, else the floor's height in eights; -1 where the stage
 +   gives none */
++/* The cemetery's elevator stopped at the shaft's foot (that game's cemetery_scroll_slow_down): 6 rows of 9 cells of
++   floor laid in its floor map (4460: from column 32 and the map's line 136, here row 1), the elevator's floor joined
++   to the corridor's; 'on' 0 puts the walls back (the stage again from its start) */
++#define CEMETERY_FLOOR_COLUMN   32
++#define CEMETERY_FLOOR_ROW      1
++#define CEMETERY_FLOOR_COLUMNS  9
++#define CEMETERY_FLOOR_ROWS     6
++static uint8_t g_cemetery_kept[CEMETERY_FLOOR_COLUMNS][CEMETERY_FLOOR_ROWS];
++static bool g_cemetery_laid;
++
++void mod_stage_cemetery_floor(int on)
++{
++	mod_stage_view *const view = &g_views[3];
++	uint8_t *floor = (uint8_t *)view->floor;
++
++	if (!floor || (on != 0) == g_cemetery_laid || view->floor_columns < CEMETERY_FLOOR_COLUMN + CEMETERY_FLOOR_COLUMNS
++		|| view->floor_rows < CEMETERY_FLOOR_ROW + CEMETERY_FLOOR_ROWS)
++		return;
++	for (int column = 0; column < CEMETERY_FLOOR_COLUMNS; column++)
++		for (int row = 0; row < CEMETERY_FLOOR_ROWS; row++)
++		{
++			uint8_t *cell = &floor[(CEMETERY_FLOOR_COLUMN + column) * view->floor_rows + CEMETERY_FLOOR_ROW + row];
++
++			if (on)
++			{
++				g_cemetery_kept[column][row] = *cell;
++				*cell = 0u;             /* (that game's floor code 10: the ground) */
++			}
++			else
++				*cell = g_cemetery_kept[column][row];
++		}
++	g_cemetery_laid = on != 0;
++}
++
 +int mod_stage_floor(int column, int row)
 +{
 +	const mod_stage_view *view = mod_stage();
@@ -3621,7 +3671,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..adea548 100644
+index 990b23e..11a55c5 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -4166,10 +4216,10 @@ index 990b23e..adea548 100644
 +static void draw_stage_layer(const mod_stage_view *stage, int which, bool opaque)
 +{
 +	const int wide = 8 * stage->width, high = 8 * stage->height;
-+	const int scroll_x = mod_stage_scroll_x(stage);
++	const int scroll_x = mod_stage_scroll_x(stage) + stage->layer_dx[which];
 +	/* (the camera's y, as the layer's is 272 less it: src/system/mod_simpsons_stage.c) */
 +	const int camera_y = 272 - stage->y < 0 ? 0 : 272 - stage->y > high - 224 ? high - 224 : 272 - stage->y;
-+	const int scroll_y = camera_y + stage->shake;
++	const int scroll_y = camera_y + stage->shake + stage->layer_dy[which];
 +
 +	for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
 +	{
@@ -4972,10 +5022,10 @@ index e60bb44..0db523f 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 83e666c..3ff3081 100644
+index 83e666c..fa7757e 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,108 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,111 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -4984,6 +5034,9 @@ index 83e666c..3ff3081 100644
 +   in the console version (runtime/src/mod_stage.c, mod_wide_left/right: 0 in TMNT Arcade) */
 +#define MOD_SCREEN_LEFT     (0x60 - mod_wide_left())
 +#define MOD_SCREEN_RIGHT    (0x1A0 + mod_wide_right())
++int mod_simpsons_ride(void);    /* MOD: system/mod_simpsons_stage.c, the cemetery's ride */
++bool mod_simpsons_riding(void);
++int mod_simpsons_ride_speed(void);
 +void mod_springfield_continued(int continued);    /* MOD: objects/mod_goon.c */
 +void mod_music_frame(void);    /* MOD: objects/mod_goon.c */
 +void mod_hud_frame(void);    /* MOD: system/mod_select.c */
@@ -5086,10 +5139,10 @@ index 83e666c..3ff3081 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..8eca353
+index 0000000..9c67100
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10885 @@
+@@ -0,0 +1,10936 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -5271,9 +5324,15 @@ index 0000000..8eca353
 +	E_FOLLOW,               /* (no more: the way in of a Foot soldier it came in beside, after it) */
 +	E_FOOT,                 /* ... the goon's and the one with a hat's pose at the screen's foot */
 +	E_STEEP,                /* ... the goon's and the fat goon's walk in up the screen, a little across */
-+	E_DOOR };               /* ... (no way in of the list's: Krustyland's, from a doorway or from behind a thing there:
++	E_DOOR,                 /* ... (no way in of the list's: Krustyland's, from a doorway or from behind a thing there:
 +	                           it stands there out of the blows' reach for the frames its number gives, the goon crouched
 +	                           and rising, another waiting, then steps forward onto the floor) */
++	E_RISE };               /* ... the cemetery's, onto its elevator (that game's goons.c, goon_jump_in and goon_from_below,
++	                           and the fat goon's the same): 128 under its floor, behind the elevator, it rides the shaft's
++	                           ground up at the ride's speed (running toward the middle, 2 a frame, when its number is 1:
++	                           in from a side), and once up to the floor it leaps onto it, 4 a frame, and fights */
++#define RISE_UNDER      128
++#define RISE_LEAP       0x400
 +#define WAYS_IN_STEPS 0x5Au     /* in its block's tables: after the sixteen ways in, how each goes (a step, a slowdown) */
 +
 +/* a man in a suit, with its helmet or without */
@@ -10987,6 +11046,10 @@ index 0000000..8eca353
 +			break;
 +		case E_POSE:
 +			break;
++		case E_RISE:            /* (its place across the list's; under the floor it stands on) */
++			to_x = (int16_t)OBJECT(object)->screen_x;
++			to_y = g->kept - RISE_UNDER;
++			break;
 +		default:
 +			to_x = right ? MOD_SCREEN_RIGHT + 32 : MOD_SCREEN_LEFT - 32;
 +			break;
@@ -11078,6 +11141,14 @@ index 0000000..8eca353
 +				g->timer = 0x40u;
 +				g->step = 22u;
 +			}
++			break;
++		case E_RISE:
++			OBJECT(object)->flags &= (uint8_t)~2u;    /* (out of the blows' reach until it is up) */
++			g->front = 2u;                            /* (behind the elevator) */
++			replay(object, g, A_RUN);
++			if (g->put_number)
++				face(object, (int16_t)OBJECT(object)->screen_x < 0x100 ? 1 : -1);
++			g->step = 26u;
 +			break;
 +		case E_STEEP:
 +			OBJECT(object)->y_speed = 354;
@@ -11261,6 +11332,39 @@ index 0000000..8eca353
 +			replay(object, g, A_WALK_UP);
 +			OBJECT(object)->y_speed = g->from_back ? -0x100 : 0x100;
 +			g->step = 12u;
++		}
++		break;
++	case 26:        /* (riding the shaft's ground up, running toward the middle from a side, until up to the floor) */
++	{
++		const int speed = mod_simpsons_ride_speed() > 0 ? mod_simpsons_ride_speed() : 0x90;
++
++		OBJECT(object)->y += (uint32_t)speed;
++		if (g->put_number && (int16_t)OBJECT(object)->screen_x < 0xE0)
++			OBJECT(object)->x += 0x200u;
++		else if (g->put_number && (int16_t)OBJECT(object)->screen_x > 0x120)
++			OBJECT(object)->x -= 0x200u;
++		if ((int16_t)OBJECT(object)->screen_y >= (int)g->kept - 16)
++		{
++			replay(object, g, A_UP);
++			OBJECT(object)->height_speed = RISE_LEAP;
++			g->step = 27u;
++		}
++		break;
++	}
++	case 27:        /* (its leap onto the floor, and down onto it) */
++		if ((int16_t)OBJECT(object)->screen_y < (int)g->kept)
++			OBJECT(object)->y += 0x100u;
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + (uint16_t)OBJECT(object)->height_speed);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x40);
++		if (OBJECT(object)->height_speed < 0 && (int16_t)OBJECT(object)->height <= (int16_t)((uint16_t)OBJECT(object)->floor_height << 8))
++		{
++			enemy_set_floor(object);
++			OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++			OBJECT(object)->height_speed = 0;
++			OBJECT(object)->flags |= 2u;
++			g->front = 0u;
++			replay(object, g, A_LAND);
++			OBJECT(object)->routine = THINK;
 +		}
 +		break;
 +	case 25:        /* (in the doorway, or crouched behind a thing; then forward onto the floor) */
@@ -15665,8 +15769,8 @@ index 0000000..8eca353
 +		mod_stage_picture(0, 0);
 +		memset(&g_ride, 0, sizeof(g_ride));
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
-+			mod_music(mod_forest() ? 0x8400u : mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its
-+			                                                                              stage_music_lists) */
++			mod_music(mod_cemetery() ? 0x9600u : mod_forest() ? 0x8400u : mod_krustyland() ? 0x8200u : 0x8100u);    /* (each
++			                                   stage's tune: its stage_music_lists; the cemetery's first, then its ride's) */
 +	}
 +	last_frame = tmnt_board.frame;
 +	g_spring_continued = false;
@@ -15679,8 +15783,8 @@ index 0000000..8eca353
 +	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
-+	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest());        /* (its end: when its boss is gone; the
-+	                                                                          forest has none) */
++	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest() && !mod_cemetery());    /* (its end: when its boss
++	                                                         is gone; the forest has none, the cemetery's is to come) */
 +	if (mod_krustyland())
 +		krusty_balloon_put();
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
@@ -20166,10 +20270,10 @@ index 0000000..a49f8f0
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..4206231
+index 0000000..7c3e632
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,879 @@
+@@ -0,0 +1,981 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -20285,12 +20389,110 @@ index 0000000..4206231
 +	g_cam.held_y = g_cam.held_y || y;
 +}
 +
++/* ---- the cemetery's ride (that game's src/stages/scroll.c, cemetery_scroll_update) ----
++
++   The cemetery is an elevator going down a shaft: its front layer (B) the elevator, which the camera keeps where it
++   is, its back layer (A) the shaft, which goes up past it, the players on the elevator unable to push the camera.
++   As there: at the play's start its sounds (5A00) and its tune's next part (A7); the speed grows a step every other
++   frame to 90 (in 256ths of a pixel a frame), holds until the shaft is past 4E0, then falls a step a frame and stops
++   at 500, with its sound (5B00). The shaft is drawn so far further down than the ride by its steps (that game's
++   stage_3_part_2_layer_offsets): E0 until 320, then FDE0 (its middle seen again) until 420, then FFE0. */
++static bool log_on(void);
++enum { RIDE_START, RIDE_SPEED_UP, RIDE_CRUISE, RIDE_SLOW_DOWN, RIDE_STOPPED };
++#define RIDE_TOP_SPEED  0x90
++#define RIDE_CRUISE_END 0x4E0
++#define RIDE_END        0x500
++static struct
++{
++	unsigned step;
++	int32_t y;                      /* how far down, in 256ths of a pixel */
++	int speed;
++} g_ride;
++
++static int ride_offset(int y)
++{
++	static const int k_offsets[3][2] = { { 0x320, 0xE0 }, { 0x420, -0x220 }, { 0x1000, -0x20 } };
++
++	for (unsigned step = 0; step < 3u; step++)
++		if (y < k_offsets[step][0])
++			return k_offsets[step][1];
++	return k_offsets[2][1];
++}
++
++/* how far down the ride is, in pixels (the cemetery's list is due by it: mod_simpsons_spawns) */
++int mod_simpsons_ride(void)
++{
++	return (int)(g_ride.y >> 8);
++}
++
++/* the ride's speed, in 256ths of a pixel a frame (the goons riding the shaft's ground up: objects/mod_goon.c, E_RISE) */
++int mod_simpsons_ride_speed(void)
++{
++	return mod_simpsons_riding() ? g_ride.speed : 0;
++}
++
++bool mod_simpsons_riding(void)
++{
++	return mod_cemetery() && g_ride.step < RIDE_STOPPED;
++}
++
++static void ride_frame(void)
++{
++	if (!mod_cemetery())
++		return;
++	switch (g_ride.step)
++	{
++	case RIDE_START:
++		mod_sound_command(0x5A00u);
++		mod_music(0xA700u);             /* (the cemetery's tune's next part: stage_part++, play_scene_music) */
++		g_ride.step = RIDE_SPEED_UP;
++		break;
++	case RIDE_SPEED_UP:
++		if ((tmnt_board.frame & 1u) == 0u && ++g_ride.speed >= RIDE_TOP_SPEED)
++		{
++			g_ride.speed = RIDE_TOP_SPEED;
++			g_ride.step = RIDE_CRUISE;
++		}
++		g_ride.y += g_ride.speed;
++		break;
++	case RIDE_CRUISE:
++		g_ride.y += g_ride.speed;
++		if ((g_ride.y >> 8) > RIDE_CRUISE_END)
++			g_ride.step = RIDE_SLOW_DOWN;
++		break;
++	case RIDE_SLOW_DOWN:
++		if (g_ride.speed > 1)
++			g_ride.speed--;
++		g_ride.y += g_ride.speed;
++		if ((g_ride.y >> 8) >= RIDE_END)
++		{
++			g_ride.y = (int32_t)RIDE_END << 8;
++			g_ride.speed = 0;
++			mod_sound_command(0x5B00u);
++			mod_stage_cemetery_floor(1);
++			g_ride.step = RIDE_STOPPED;
++			if (log_on())
++				fprintf(stderr, "simpsons stage: frame %llu the cemetery's elevator stops\n", (unsigned long long)tmnt_board.frame);
++		}
++		break;
++	default:
++		break;
++	}
++	mod_stage_layer_offset(0, 0, mod_simpsons_ride() + ride_offset(mod_simpsons_ride()) - 0x100);    /* (and its second
++	                                                  offset, FF00: cemetery_follow_camera's, the shaft's foot there) */
++	mod_stage_layer_offset(1, 0, 0);
++}
++
 +/* the stage starts (stage/layers.c, as the first area's layers are put): the camera at its start, the layer there */
 +void mod_simpsons_stage_start(void)
 +{
 +	const uint8_t *camera = camera_block();
 +
 +	memset(&g_cam, 0, sizeof(g_cam));
++	memset(&g_ride, 0, sizeof(g_ride));
++	mod_stage_cemetery_floor(0);
++	mod_stage_layer_offset(0, 0, 0);
++	mod_stage_layer_offset(1, 0, 0);
 +	list_reset();
 +	end_reset();
 +	mod_stage_pit(0);       /* (Krustyland's stage whole again, its pit after its boss gone) */
@@ -20428,6 +20630,9 @@ index 0000000..4206231
 +	if (!g_cam.on || !mod_springfield() || !(data = entry_of(g_cam.entry)))
 +		return;
 +	players_push(&push_x, &push_y);
++	ride_frame();
++	if (mod_simpsons_riding())
++		push_x = push_y = 0;    /* (on the elevator the players push nothing: scroll.c, cemetery_scroll_up) */
 +	if (g_cam.held_x)
 +		push_x = 0;
 +	if (g_cam.held_y)
@@ -20805,7 +21010,7 @@ index 0000000..4206231
 +	const uint8_t *camera = camera_block();
 +	const unsigned players = players_counted();
 +	unsigned level, limit;
-+	const int scroll = mod_simpsons_camera_x();
++	const int scroll = mod_cemetery() ? mod_simpsons_ride() : mod_simpsons_camera_x();     /* (the cemetery's: due by its ride) */
 +
 +	if (!g_cam.on || !view || !camera || getenv("TMNT_STAGE_EMPTY"))       /* (for tests: none of its list) */
 +		return;
@@ -20951,7 +21156,8 @@ index 0000000..4206231
 +
 +	if (!g_cam.on || !view || !camera)
 +		return;
-+	if (g_end.state == STAGE_PLAY && !has_boss && g_cam.entry + 1u >= camera[CAM_ENTRIES]
++	if (g_end.state == STAGE_PLAY && !has_boss && (g_cam.entry + 1u >= camera[CAM_ENTRIES]
++			|| (mod_cemetery() && !mod_simpsons_riding() && mod_simpsons_camera_x() >= mod_simpsons_camera_most() - 8))
 +		&& g_list.next >= (unsigned)view->spawn_count && g_list.waiting == 0u && g_list.event == NO_EVENT
 +		&& mod_springfield_enemies() == 0u)
 +		mod_simpsons_stage_won();

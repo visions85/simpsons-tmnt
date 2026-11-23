@@ -325,9 +325,17 @@ throwing one as they run in, the striker, the one that keeps away), the zombies,
 where its list has them, the one that takes hold of a player, and the ghost on a rope; its seven locks while more
 than two enemies are about, its four waves of zombies, its last lock until none are; the turtle game's Foot soldiers
 beside them; its tune (that game's song 84) and its title, STAGE 3, DISCOUNT CEMETERY. It has no boss: at its end the
-lightning lights the screen white with that game's thunder (its story actor's stage cue), and the stage is over. The
-cemetery itself (its long ride down and its two gangsters) is to come; until then the turtle game's stages follow the
-forest.
+lightning lights the screen white with that game's thunder (its story actor's stage cue), and the stage is over. Then **the cemetery itself** (`stage4.bin`; its step 7, map scene 87): an elevator going down a crypt's
+shaft, as there. Its front layer is the elevator, which stays where it is, its back layer the shaft, 2048 pixels high,
+going up past it: the speed growing a step every other frame, holding, then slowing to a stop 1280 down, with that
+game's sounds and its tune's next part, the shaft drawn by that game's offsets (a stretch of it seen twice on the way).
+On the elevator the players push nothing. Its enemies come by the ride, from its list: goons, strikers and fat goons
+riding the shaft's ledges up from under the elevator, behind it, some running in from its sides, and leaping up onto
+it (the mod's way in E_RISE), and goons with umbrellas floating down. When the elevator stops, its floor is joined
+to the corridor's (that game's six rows of nine cells), and the players walk off it to the corridor's end, the Moe's
+Tavern door on its red carpet. To come: the crypt slabs going by in the shaft, the barrels in the corridor and the
+boss, two gangsters; until then the stage ends at the corridor's end once its enemies are beaten, and the turtle
+game's stages follow.
 
 ### The other game's stage engine
 
