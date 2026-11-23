@@ -72,7 +72,9 @@ with a burger, two men in hats, a pig in a window). Two of its things to throw l
 bluebird comes. Its
 title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
 
-What is still the turtle game's first area's underneath: the way the area starts and ends. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
+It is played on the turtle game's first area's machinery, but starts and ends as that game's stage: the family
+jumps in from the left, and after its boss its closing scene plays (Smithers gets away with Maggie in the Krusty
+balloon, which rises up the screen to its tune) before the turtle game's stages follow. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
 his suit under a lighting rig, which stays hanging; his suit torn off, he drops, gets up and taunts. He walks at a
 player and in reach punches, guards (out of reach of the blows, striking back), or jumps at the player and lands
 with a blow all round him; he flinches when hit, and every fifth hit or a blow that sends flying knocks him down.
@@ -94,9 +96,11 @@ off when hit or once the tree has scrolled by. The girl with the burger walks in
 it is hit (five) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
 street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
 solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's
-HURRY arrow does not show there. The doors that swing out strike as there: the shop's knocks down whoever is in
-front of it as it opens, and the restaurant's hits on every swing and knocks down on every other. Not in: the bit
-that falls off the tree when a bird lands on it.
+HURRY arrow does not show there. The doors that swing out strike as there, with their boxes' reach: the shop's
+knocks down whoever is in front of it as it opens, and the restaurant's hits on every swing and knocks down on
+every other (it can be hit, and strikes, from right in front of it, between the raised strips). A leaf drifts off
+the tree as a bird lands on it or leaves it. The boy walks off the pavement until he is off its raised strip, as
+there. The wrestler's body is that game's size (32 a side, 96 high: the turtle game's box 192).
 
 ### The goons (a trial)
 

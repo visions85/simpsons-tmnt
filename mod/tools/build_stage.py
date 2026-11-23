@@ -46,6 +46,7 @@ CAR_LIFT = 14                                   # (its body's foot off the stree
 # comes it swings open ('level') and shuts again (the next).
 DOOR, GATE, WALKER, RUNNER, TREE, GIRL, CAR_DOORS, SHOP_DOOR, BYSTANDER, WOMAN, HER_DOOR = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 BYSTANDERS, BYSTANDERS_FLEE = 0x2FBCB, 672      # (that game's table of them: kind, place, animations; the scroll the car stops at)
+TREE_LEAF = (0x09, 0x0E)                        # (the tree's: shaking_scenery_drop_bit, its bit_1 for kind 0F; its record's players)
 RANDOM_POSE_FIGURES = 0x2FFAD                   # (kind, attributes, poses: the posing figure's, all four the same here)
 SHOP_DOOR_OPENING = 8                           # (its opening's animation, in frames)
 DOINGS = {0x12: (CAR_DOORS, 0x0A), 0x0C: (SHOP_DOOR, 0x0F), 0x1A: (GATE, 0x15), 0x08: (WOMAN, 0x00), 0x2A: (RUNNER, 0x02),
@@ -100,6 +101,8 @@ def spawns(rom_dir):
                 shown = (prog[at], prog[0x2E000 - 0x6000 + Sp_r16(prog, at + 2)] & 0x7F)
             if shown in STAGE1_PROPS:
                 let_out = flee
+                if doing == TREE:               # (the leaf that falls off it as a bird lands on it or leaves it)
+                    let_out = STAGE1_PROPS.index(TREE_LEAF)
                 if doing in (CAR_DOORS, SHOP_DOOR):
                     let_out = sum(min(3, sum(1 for child in record.get('children', []) if (child.get('min_players') or 1) <= players))
                                   << 2 * (players - 1) for players in range(1, 5))

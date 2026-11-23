@@ -255,22 +255,25 @@ WEAPON_USES = 20                        # (the program's own number, a constant 
 STAGE1_PROPS = ((0x0F, 0x00), (0x0F, 0x04), (0x0F, 0x06), (0x0F, 0x09), (0x0F, 0x0E), (0x0F, 0x14), (0x0F, 0x16), (0x0F, 0x17),
                 (0x0F, 0x1A), (0x0F, 0x1B), (0x0F, 0x1C), (0x0F, 0x1D), (0x87, 0x01), (0x93, 0x01), (0xA8, 0x03), (0xB5, 0x00),
                 (0xA5, 0x00), (0xC4, 0x01), (0xC3, 0x01),
-                (0x0F, 0x11),   # (... and the lighting rig the stage's boss comes down under; and what the doors show as they
+                (0x0F, 0x11),   # (... and the lighting rig the stage's boss comes down under, 19; the Krusty balloon of
+                (0x0F, 0x13), (0x0F, 0x12), (0x0F, 0x21),   # the stage's closing scene, 20 to 22: balloon, basket, flame
+                #                 (src/objects/mod_goon.c has these four numbers); and what the doors show as they
                 (0x0F, 0x0A), (0x0F, 0x0B), (0x0F, 0x0C), (0x0F, 0x0D),     # open and close: the arcade's (opening, open,
                 (0x0F, 0x0F), (0x0F, 0x10), (0x0F, 0x15),   # closing, closed), the shop's (opening, closing); the gates' as
                 (0x93, 0x02), (0x93, 0x03), (0x93, 0x04),   # they break; the boy running, stopped, dashing; the bystanders:
                 (0xA8, 0x05), (0xA8, 0x04), (0xA8, 0x06), (0xB5, 0x01),  # the man waiting, startled, fleeing, the boy
                 (0x0F, 0x26),   # fleeing (his waiting is his startled); the figure's pose; the woman in the apron standing,
-                (0x87, 0x00), (0x0F, 0x07), (0x0F, 0x08))   # her restaurant's door swinging open and shut)
+                (0x87, 0x00), (0x0F, 0x07), (0x0F, 0x08),   # her restaurant's door swinging open and shut; a leaf
+                (0x09, 0x0E))   # falling off the tree)
 # The two of those doors that strike as they swing open, as there: the shop's (door_kind_0f_open: strength 08, which
 # knocks a player down) and the restaurant's (woman_in_apron_device_strike: every swing, and every other one knocks
 # down). Their boxes there (hit_box 036410 and 02DF8B) are 24 across, 8 deep and 32 high; here 24 a side of the
-# door's middle, from the ground to 56 up (a player's height), and 20 deep, so that a door at the floor's back
-# reaches a player at the raised strip's front, as a blow at it does (src/objects/mod_goon.c)
-STAGE1_PROP_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 20), (0x0F, 0x07): (0, 24, 0, 56, 20)}
-# The wrestler's body is wider than a turtle's (his record's 32 a side there): the turtle game's body box 120 (a
-# record of its table, 56 high and 32 a side), which its own big ones have
-WRESTLER_BODY_BOX = 120
+# door's middle, from the ground to 56 up (a player's height), and 8 deep
+STAGE1_PROP_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x07): (0, 24, 0, 56, 8)}
+# The wrestler's body there (wrestler_hit_boxes, 021E99, its first: 32 a side, 8 deep, 48 each way of 48 up: from
+# the ground to 96) is twice the plain goon's (16 a side, to 64 up: the turtle game's box 4, 50 high and 12 a side,
+# GOON_BODY_BOX): the turtle game's box 192 (a record of its table, 106 high and 32 a side), which its own big ones have
+WRESTLER_BODY_BOX = 192
 # What a fat goon carries in on its head and throws, on one of its ways in: the set 05's folded sign (its animation
 # 04 carried, 05 flying, with the box of the program's hit box record 7AA8, and 00 the burst it ends in), all in
 # the palette every scene has. Its throw (27) strikes nobody: its box marks the frame of the program's event, where

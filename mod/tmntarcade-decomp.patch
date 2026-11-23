@@ -38,10 +38,10 @@ index 29895b3..47f0d4d 100644
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
  target_link_libraries(tmnt_rom_set PUBLIC tmnt_runtime)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..bb70981 100644
+index a0895c2..4fe886a 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,165 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,167 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -155,6 +155,8 @@ index a0895c2..bb70981 100644
 +void mod_stage_choose(unsigned which);
 +unsigned mod_stage_count(void);
 +int mod_springfield(void);              /* (the first area is being played as Springfield: objects/mod_goon.c) */
++void mod_springfield_jump_in_start(uint32_t object);
++void mod_springfield_jump_in(void);
 +void mod_springfield_floor(void);
 +void mod_springfield_spawns(void);
 +uint32_t mod_springfield_hold(void);
@@ -2159,10 +2161,10 @@ index 886f6e7..483b004 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..47e1478
+index 0000000..9aaaaf9
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7632 @@
+@@ -0,0 +1,7774 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -6740,6 +6742,8 @@ index 0000000..47e1478
 +	WS_BLINK };
 +static bool g_wrestler_beaten;
 +static uint32_t g_wrestler_rig;
++static unsigned g_spring_closing, g_spring_close_wait;  /* (Springfield's closing scene: its step and wait) */
++static uint32_t g_spring_car[3];        /* (the closing scene's balloon, in its three parts) */
 +static unsigned g_wrestler_shade;       /* (the lowest of his colours' levels so far: 5 as he is) */
 +static uint32_t springfield_prop(unsigned which, int screen_x, int depth, unsigned height, unsigned gone);
 +static uint32_t springfield_prop_doing(unsigned which, int screen_x, int depth, unsigned height, unsigned gone, unsigned doing,
@@ -7212,7 +7216,8 @@ index 0000000..47e1478
 +				remove_object(rig);
 +			}
 +			g_wrestler_rig = 0u;
-+			g_wrestler_beaten = true;
++			g_spring_closing = 1u;          /* (the stage's closing scene, and then its end) */
++			g_spring_close_wait = 0x80u;
 +			mod_music(0u);
 +			mod_boss_reset();
 +			remove_object(object);
@@ -8899,11 +8904,16 @@ index 0000000..47e1478
 +	return (p->kept >> (2u * (seats - 1u))) & 3u;
 +}
 +
-+/* the tree shaken (hit, or a bird landing on it or leaving it) for 12 frames */
++/* the tree shaken from above (a bird landing on it or leaving it) for 12 frames; as there, a leaf falls off it
++   (shaking_scenery_drop_bit: from 80 up, its look its record's players) */
 +static void shake_tree(uint32_t tree)
 +{
-+	if (tree != 0u && goon_of(tree)->shown == 0u)
++	if (tree == 0u)
++		return;
++	if (goon_of(tree)->shown == 0u)
 +		goon_of(tree)->shown = 12u;
++	springfield_prop_doing(goon_of(tree)->kept, (int16_t)OBJECT(tree)->screen_x, (int16_t)OBJECT(tree)->screen_y - 2,
++		OBJECT(tree)->height_whole + 80u, 0u, 12u, 0u);
 +}
 +
 +/* A door striking as it swings open (its look's box: mod/tools/mapping.py, STAGE1_PROP_STRIKES), as that game's do:
@@ -8960,9 +8970,6 @@ index 0000000..47e1478
 +			}
 +			if (p->variant == 5u || p->variant == 6u || p->variant == 11u)  /* (one that can be hit) */
 +			{
-+				if (p->variant == 11u)  /* (the door is at the floor's back, behind the raised strip: a blow from the
-+				                           strip's front reaches it) */
-+					OBJECT(object)->depth = 24u;
 +				OBJECT(object)->flags |= 2u;
 +				OBJECT(object)->health_bars = 0x40u;
 +				OBJECT(object)->health = 0x10u;
@@ -9050,13 +9057,13 @@ index 0000000..47e1478
 +		}
 +		break;
 +	/* The boy in sunglasses (that game's kid_in_sunglasses, type 2A): at the scroll 288 he runs right (2 a frame, his
-+	   look running) for 44 frames; turns away (his own look) off the pavement, 1.25 across and 0.83 to the front a
-+	   frame (heading E8 at 30 there), 24 frames; walks right and back 12 (1.25 and 0.5); stops facing left (his look
++	   look running) for 44 frames; turns away (his own look), 1.25 across and 0.83 to the front a frame (heading E8 at
++	   30 there), until he is off the pavement's raised strip; walks right and back 12 (1.25 and 0.5); stops facing left (his look
 +	   stopped) 64; walks left 16 (2), dashes left 24 (5, his look dashing), stops 64, and walks off to the left. */
 +	case 4:
 +		{
 +			static const struct { int16_t x, y; uint8_t look, frames, left; } k_boy[] = {
-+				{ 0x200, 0, 0, 44, 0 }, { 0x13F, -0xD5, 0xFF, 24, 0 }, { 0x140, 0x80, 0, 12, 0 }, { 0, 0, 1, 64, 1 },
++				{ 0x200, 0, 0, 44, 0 }, { 0x13F, -0xD5, 0xFF, 64, 0 }, { 0x140, 0x80, 0, 12, 0 }, { 0, 0, 1, 64, 1 },
 +				{ -0x200, 0, 0, 16, 1 }, { -0x500, 0, 2, 24, 1 }, { 0, 0, 1, 64, 1 }, { -0x200, 0, 0, 0, 1 } };
 +
 +			if (p->step == 0u)
@@ -9065,6 +9072,13 @@ index 0000000..47e1478
 +					break;
 +				p->step = 1u;
 +				p->stay = 1u;
++			}
++			/* (turned away, he goes on until he is off the pavement's raised strip: at most 64 frames) */
++			if (p->step == 3u && p->stay > 1u)
++			{
++				read_floor_cells_on_screen(object);
++				if (floor_cell != 0xFFu)
++					p->stay = 1u;
 +			}
 +			if (p->stay != 0u && --p->stay == 0u && p->step <= sizeof(k_boy) / sizeof(k_boy[0]))
 +			{
@@ -9358,6 +9372,23 @@ index 0000000..47e1478
 +			p->step = 4u;
 +		}
 +		break;
++	/* A leaf off the tree (that game's shaken_bit): it drifts down, 1 a frame and an eighth across, for 32 frames
++	   or until it is 16 above the ground, and is gone. */
++	case 12:
++		if (p->step == 0u)
++		{
++			p->stay = 32u;
++			p->step = 1u;
++		}
++		OBJECT(object)->x += 0x20u;
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height - 0x100u);
++		if (--p->stay == 0u || OBJECT(object)->height_whole < 16u)
++		{
++			p->hat = 0u;
++			remove_object(object);
++			return;
++		}
++		break;
 +	case 5:                 /* (the tree: its three bluebirds, unseen until it is on the screen) */
 +		if (p->step == 0u)
 +		{
@@ -9402,6 +9433,117 @@ index 0000000..47e1478
 +	springfield_line(13u, "STAGE 1");
 +	springfield_line(15u, "DOWNTOWN SPRINGFIELD");
 +	g_title_until = tmnt_board.frame + 0xB4u;
++}
++
++/* The stage's closing scene, as there (its scenes/stage_ends.c, stage 1's, which its notes call a police car):
++   128 frames after the boss is gone, its tune (9600) and, below the screen's foot, the Krusty balloon that Smithers
++   gets away in with Maggie, in three parts (the balloon, its basket 96 above, and its flame; STAGE1_PROPS 20 to
++   22); 224 frames later a sound (9500) and it rises up the screen, a pixel a frame (there by its height, here by
++   its depth: the turtle game draws no height under the ground), its sound (4A00) every 16 frames while it is low;
++   448 frames after, the scene is over and the stage can end (mod_scroll_end). */
++enum { SPRING_CAR_FRONT = 20, SPRING_CAR_START_DEPTH = -208 };
++
++static void springfield_closing(void)
++{
++	static const uint8_t k_height[3] = { 0, 96, 0 };
++
++	if (g_spring_closing == 0u || --g_spring_close_wait != 0u)
++	{
++		if (g_spring_closing == 3u)
++			for (unsigned part = 0; part < 3u; part++)
++				if (g_spring_car[part] != 0u && (OBJECT(g_spring_car[part])->kind & 0x7Fu) == GOON_KIND)
++					OBJECT(g_spring_car[part])->y += 0x100u;
++		if (g_spring_closing == 3u && (tmnt_board.frame & 0xFu) == 0u && g_spring_car[0] != 0u
++			&& (int16_t)OBJECT(g_spring_car[0])->screen_y <= 0xB0 - 240 + 16)
++			effect(0x4A00u, 0u);
++		return;
++	}
++	switch (g_spring_closing)
++	{
++	case 1:
++		mod_music(0x9600u);
++		for (unsigned part = 0; part < 3u; part++)
++			g_spring_car[part] = springfield_prop(SPRING_CAR_FRONT + part, 0x100, SPRING_CAR_START_DEPTH, k_height[part], 0u);
++		g_spring_close_wait = 0xE0u;
++		g_spring_closing = 2u;
++		break;
++	case 2:
++		effect(0x9500u, 0u);
++		g_spring_close_wait = 0x100u + 0xC0u;
++		g_spring_closing = 3u;
++		break;
++	default:
++		g_spring_closing = 0u;
++		g_wrestler_beaten = true;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: Springfield's closing scene is over\n", (unsigned long long)tmnt_board.frame);
++		break;
++	}
++}
++
++/* The players come into the stage as there (player_run: jumping in from the left): each from off the screen's left
++   edge, 32 up, rising and coming down on its own place over 32 frames, with the sound of it (1601); then they are
++   the players' (turtles.c: the area's entry, run_area_entry). */
++enum { SPRING_JUMP_IN = 32 };
++static struct { int32_t x_speed; uint8_t frames; } g_jump_in[4];
++
++void mod_springfield_jump_in_start(uint32_t object)
++{
++	const unsigned seat = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 3u;
++	const int to = (int16_t)OBJECT(object)->screen_x, from = 0x60 - 24 - 16 * (int)seat;
++
++	if (!mod_springfield())
++		return;
++	g_jump_in[seat].x_speed = (to - from) * 256 / SPRING_JUMP_IN;
++	g_jump_in[seat].frames = SPRING_JUMP_IN;
++	OBJECT(object)->x = (uint32_t)(from << 8);
++	OBJECT(object)->screen_x = (uint16_t)from;
++	OBJECT(object)->height = 32u << 8;
++	OBJECT(object)->height_speed = 0x200;
++	OBJECT(object)->flags &= (uint8_t)~0x40u;
++	OBJECT(object)->routine = 2u;
++	OBJECT(object)->state = 3u;
++	turtle_set_animation(0u, object);
++}
++
++void mod_springfield_jump_in(void)
++{
++	bool on_the_way = false;
++
++	if (cutscene_step == 0u)
++	{
++		start_area_layers();
++		effect(0x1601u, 0u);
++		cutscene_step = 1u;
++	}
++	for (unsigned seat = 0; seat < 4u; seat++)
++	{
++		const uint32_t object = OBJECT_ADDRESS(seat);
++
++		if ((OBJECT(object)->flags & 1u) == 0u || g_jump_in[seat].frames == 0u)
++			continue;
++		OBJECT(object)->x += (uint32_t)g_jump_in[seat].x_speed;
++		OBJECT(object)->screen_x = (uint16_t)(OBJECT(object)->x >> 8);
++		{
++			const int height = (int)OBJECT(object)->height + OBJECT(object)->height_speed;
++
++			OBJECT(object)->height = (uint16_t)(height > 0 ? height : 0);
++		}
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x30);
++		if (--g_jump_in[seat].frames == 0u || (OBJECT(object)->height == 0u && OBJECT(object)->height_speed < 0))
++		{
++			g_jump_in[seat].frames = 0u;
++			OBJECT(object)->height = 0u;
++			OBJECT(object)->height_speed = 0;
++			OBJECT(object)->routine = 0u;
++			OBJECT(object)->state = 0u;
++			turtle_set_animation(0u, object);
++		}
++		else
++			on_the_way = true;
++	}
++	if (!on_the_way)
++		area_entry_done = 0xFFu;
 +}
 +
 +/* That game's enemies of the stage come as its own list has them (the stage's file: mod/tools/build_stage.py from
@@ -9491,6 +9633,7 @@ index 0000000..47e1478
 +	{
 +		g_spring_next = 0u;
 +		memset(g_spring_done, 0, sizeof(g_spring_done));
++		g_spring_closing = 0u;
 +		g_spring_boss = false;
 +		g_spring_lock = 0u;
 +		g_spring_waiting = 0u;
@@ -9504,6 +9647,7 @@ index 0000000..47e1478
 +		LAYER(LAYER_B)->x_max = SPRINGFIELD_END;
 +	}
 +	mod_springfield_floor();        /* (the floor's two rows that change along the stage) */
++	springfield_closing();
 +	/* (those let out by a door or a car a while after they are due) */
 +	for (unsigned at = 0; at < g_spring_waiting; at++)
 +		if (--g_spring_pending[at].frames == 0u)
@@ -10504,7 +10648,7 @@ index acaa313..c3e149e 100644
  	OBJECT(object)->flags &= ~6u;
  	animation = enemy_die_animation_ADDRESS;
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 949180d..d41bf08 100644
+index 949180d..df60266 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -10517,7 +10661,30 @@ index 949180d..d41bf08 100644
  /* a player who has just put a coin in comes into the game with full health, blinking, with its marker */
  void turtle_join(uint8_t players)
  {
-@@ -705,7 +708,7 @@ void turtle_run_all(void)
+@@ -177,6 +180,8 @@ uint32_t turtle_init(uint8_t kind, uint8_t by_entry, uint32_t turtle)
+ 		}
+ 	}
+ 	turtle_place_at_start(stage_offset, object);
++	if ((uint8_t)by_entry != 0u && scene == 4u && scene_step == 0u && scene_substep == 3u)
++		mod_springfield_jump_in_start(object);  /* MOD: Springfield's players jump in from the left */
+ 	return object;
+ }
+ 
+@@ -321,6 +326,13 @@ void run_area_entry(void)
+ 	switch (stage)
+ 	{
+ 	case 0:
++		if (mod_springfield())          /* MOD: Springfield's own entry, its players jumping in */
++		{
++			mod_springfield_jump_in();
++			break;
++		}
++		area_entry_standing();
++		break;
+ 	case 1:
+ 	case 5:
+ 	case 6:
+@@ -705,7 +717,7 @@ void turtle_run_all(void)
  		{
  			turtle_control(object, inputs, presses);
  			turtle_move(object, inputs);
@@ -10526,7 +10693,7 @@ index 949180d..d41bf08 100644
  				OBJECT(object)->contacts |= 0x80u;
  			if (stage != 8u || scroll_mode >= 0)
  			{
-@@ -797,7 +800,7 @@ void turtle_run_all(void)
+@@ -797,7 +809,7 @@ void turtle_run_all(void)
  			else
  				turtle_collide(object, inputs);
  		}
@@ -10535,7 +10702,7 @@ index 949180d..d41bf08 100644
  			OBJECT(object)->contacts |= 0x80u;
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFFu) | (((uint8_t)(OBJECT(object)->x >> 16u) & 0xFFu) << 8u);
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFF00u) | ((uint8_t)(OBJECT(object)->x >> 8u) & 0xFFu);
-@@ -817,7 +820,7 @@ void turtle_run_all(void)
+@@ -817,7 +829,7 @@ void turtle_run_all(void)
  	scroll_stage = stage;
  	scroll_stage = (uint8_t)((uint32_t)scroll_stage << 2);
  	scroll_setting = SCROLL_SETTING_LIST(area_scroll_segments[scroll_stage / 4u] + (int16_t)scroll_segment);
@@ -10544,7 +10711,7 @@ index 949180d..d41bf08 100644
  	{
  		object_loop_slot = inputs;
  		return;
-@@ -829,7 +832,7 @@ void turtle_run_all(void)
+@@ -829,7 +841,7 @@ void turtle_run_all(void)
  		end = LAYER(WORKING_LAYER)->y;
  	if ((segment_end_axis & 0x7Fu) != 0u)
  	{
@@ -10553,7 +10720,7 @@ index 949180d..d41bf08 100644
  		{
  			object_loop_slot = inputs;
  			return;
-@@ -839,7 +842,7 @@ void turtle_run_all(void)
+@@ -839,7 +851,7 @@ void turtle_run_all(void)
  		start_scroll_segment();
  		return;
  	}
@@ -10562,7 +10729,7 @@ index 949180d..d41bf08 100644
  	{
  		scroll_segment += 4u;
  		object_loop_slot = inputs;
-@@ -866,7 +869,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
+@@ -866,7 +878,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
  			forced_input = 1u;
  		PLAYER_INPUT(inputs)->bits = forced_input;
  	}
@@ -10571,7 +10738,7 @@ index 949180d..d41bf08 100644
  	{
  		forced_input = 2u;
  		if ((OBJECT(object)->flags & 0x40u) == 0u)
-@@ -1893,8 +1896,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
+@@ -1893,8 +1905,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
  	if ((direction_inputs & 3u) != 0u && (direction_copy & 0xCu) != 0u)
  		diagonal_offset = 2u;
  	*p_walk_speeds = turtle_walk_speeds_ADDRESS;
@@ -10587,7 +10754,7 @@ index 949180d..d41bf08 100644
  }
  
  /* whether another turtle stands at the opposite edge, so the scroll cannot move away from it */
-@@ -2110,13 +2119,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -2110,13 +2128,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
  		OBJECT(object)->turtle.combo_step = 0u;
  		OBJECT(object)->turtle.combo = 6u;
  		move = 7u;
@@ -10604,7 +10771,7 @@ index 949180d..d41bf08 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.move_timer = 0u;
  		turtle_start_attack(move, object);
-@@ -2162,12 +2173,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+@@ -2162,12 +2182,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
  		turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
  		return;
  	}
@@ -10630,7 +10797,7 @@ index 949180d..d41bf08 100644
  	if (OBJECT(object)->turtle.enemy_behind == 0u)
  	{
  		combo_step = COMBO_STEP(combo_table + (int32_t)range);
-@@ -2199,7 +2222,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2199,7 +2231,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  
  	OBJECT(object)->flags &= ~8u;
  	OBJECT(object)->flags |= 4u;
@@ -10639,7 +10806,7 @@ index 949180d..d41bf08 100644
  	if ((OBJECT(object)->flags & 0x40u) != 0u)
  		attack = attack | 0x80u;
  	if (move == 3u)
-@@ -2208,6 +2231,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2208,6 +2240,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
  	attack &= 0x7Fu;
  	sound = turtle_attack_sounds_by_move[attack];
  	queue_sound(sound);
@@ -10647,7 +10814,7 @@ index 949180d..d41bf08 100644
  	OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
  	move = (uint16_t)((move & 0x7Fu) + 0x300u);
  	turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2225,6 +2249,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2225,6 +2258,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  	{
  		sound = 0x26u;
  		queue_sound(sound);
@@ -10655,7 +10822,7 @@ index 949180d..d41bf08 100644
  		player_offset = (player_offset & ~0xFFFFu) | OBJECT(object)->kind;
  		player = (uint16_t)player_offset;
  		player_offset = (player_offset & ~0xFFFFu) | (uint16_t)(player_offset << 3);
-@@ -2242,6 +2267,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2242,6 +2276,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  		}
  	}
  	OBJECT(object)->turtle.idle_time = 0u;
@@ -10665,7 +10832,7 @@ index 949180d..d41bf08 100644
  	OBJECT(object)->routine = (uint8_t)(routine_state >> 8u);
  	OBJECT(object)->state = (uint8_t)routine_state;
  	player_offset = turtle_set_animation(player_offset, object);
-@@ -2255,7 +2283,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
+@@ -2255,7 +2292,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
  	uint16_t table_offset = 0;
  	uint32_t animation_entry = 0, animation_set = 0;
  
@@ -10674,7 +10841,7 @@ index 949180d..d41bf08 100644
  	animation_set = turtle_animation_sets[table_offset / 4u];
  	table_offset = (uint16_t)(IN_PAGE(table_offset, OBJECT(object)->routine) << 2);
  	animation_entry = ANIMATION_ENTRY(ANIMATION_TABLE_ENTRY(animation_set + (table_offset / 4u) * 0x4u) + (IN_PAGE(table_offset, OBJECT(object)->state) & 0x3FFFu) * 0x4u);
-@@ -2273,6 +2301,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
+@@ -2273,6 +2310,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -10683,7 +10850,7 @@ index 949180d..d41bf08 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2321,6 +2351,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
+@@ -2321,6 +2360,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -10692,7 +10859,7 @@ index 949180d..d41bf08 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2377,10 +2409,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
+@@ -2377,10 +2418,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
  	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
  	{
  		attack_height = 0x38u;
@@ -10724,7 +10891,7 @@ index 949180d..d41bf08 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.jump_speed = 0x500u;
  		move = 0xAu;
-@@ -2700,6 +2752,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2700,6 +2761,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  	turtles_busy--;
  	if (OBJECT(object)->state >= 8u)
  	{
@@ -10734,7 +10901,7 @@ index 949180d..d41bf08 100644
  		PLAYER_INPUT(inputs)->bits &= 0x10u;
  		x_step = 0x400u;
  		if (OBJECT(object)->state != 9u)
-@@ -2712,6 +2767,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2712,6 +2776,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  					x_step = 0u;
  			}
  		}
@@ -10743,7 +10910,7 @@ index 949180d..d41bf08 100644
  		wall_bit = 3u;
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  		{
-@@ -2729,7 +2786,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2729,7 +2795,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  				turtle_land(object);
  				return;
  			}
@@ -10752,7 +10919,7 @@ index 949180d..d41bf08 100644
  			if (OBJECT(object)->turtle.jump_speed >= 0x500u)
  				OBJECT(object)->turtle.jump_speed = 0x500u;
  			jump_speed = OBJECT(object)->turtle.jump_speed;
-@@ -2745,8 +2802,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2745,8 +2811,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		if (OBJECT(object)->turtle.move_timer == 0u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -10763,7 +10930,7 @@ index 949180d..d41bf08 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2760,8 +2817,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2760,8 +2826,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		if (move_timer == 1u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -10774,7 +10941,7 @@ index 949180d..d41bf08 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2791,7 +2848,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2791,7 +2857,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
  		PLAYER_INPUT(inputs)->bits &= 0xCu;
  		return;
  	}
@@ -10783,7 +10950,7 @@ index 949180d..d41bf08 100644
  	{
  		x_step = 0x40u;
  		input_bit = 1u;
-@@ -2847,14 +2904,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2847,14 +2913,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  	{
  		OBJECT(object)->flags |= 8u;
  		job = 0x401u;
@@ -10801,7 +10968,7 @@ index 949180d..d41bf08 100644
  					job += 2u;
  			}
  		}
-@@ -2890,6 +2947,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2890,6 +2956,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			}
  			if ((pressed & 0x20u) != 0u)
  			{
@@ -10809,7 +10976,7 @@ index 949180d..d41bf08 100644
  				turtle_start_combo(object, inputs);
  				return;
  			}
-@@ -2916,13 +2974,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2916,13 +2983,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		if (OBJECT(object)->turtle.combo_step == 0u)
  		{
  			OBJECT(object)->turtle.combo_step++;
@@ -10825,7 +10992,7 @@ index 949180d..d41bf08 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2931,6 +2989,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2931,6 +2998,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -10833,7 +11000,7 @@ index 949180d..d41bf08 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2939,7 +2998,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2939,7 +3007,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			target = OBJECT(object)->turtle.hit_target;
  			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
  			{
@@ -10842,7 +11009,7 @@ index 949180d..d41bf08 100644
  				kind_offset += (uint32_t)kind_offset << 1;
  				throw_move = turtle_throw_moves[kind_offset / 2u];
  				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
-@@ -2959,18 +3018,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2959,18 +3027,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  					attack = 5u;
  					OBJECT(object)->routine = 3u;
  					OBJECT(object)->state = 5u;
@@ -10865,7 +11032,7 @@ index 949180d..d41bf08 100644
  					set_animation(attack, object, animation_entry);
  					return;
  				}
-@@ -2981,7 +3041,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2981,7 +3050,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			{
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -10874,7 +11041,7 @@ index 949180d..d41bf08 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2990,6 +3050,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2990,6 +3059,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -10882,7 +11049,7 @@ index 949180d..d41bf08 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3000,7 +3061,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3000,7 +3070,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				OBJECT(object)->flags |= 0x40u;
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -10891,7 +11058,7 @@ index 949180d..d41bf08 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -3009,6 +3070,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3009,6 +3079,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -10899,7 +11066,7 @@ index 949180d..d41bf08 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3017,7 +3079,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3017,7 +3088,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			OBJECT(object)->flags &= 0xBFu;
  			PLAYER_INPUT(inputs)->bits = 0u;
  			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -10908,7 +11075,7 @@ index 949180d..d41bf08 100644
  			if ((OBJECT(object)->flags & 0x40u) != 0u)
  				attack_2 = attack_2 | 0x80u;
  			if (move == 3u)
-@@ -3026,6 +3088,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3026,6 +3097,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  			attack_2 &= 0x7Fu;
  			sound = turtle_attack_sounds_by_move[attack_2];
  			queue_sound(sound);
@@ -10916,7 +11083,7 @@ index 949180d..d41bf08 100644
  			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  			move = (uint16_t)((move & 7u) + 0x300u);
  			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3050,8 +3113,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3050,8 +3122,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		}
  		PLAYER_INPUT(inputs)->bits = 0u;
  		OBJECT(object)->turtle.combo_step++;
@@ -10927,7 +11094,7 @@ index 949180d..d41bf08 100644
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  			attack_2 = attack_2 | 0x80u;
  		if (move == 3u)
-@@ -3060,6 +3123,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3060,6 +3132,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
  		attack_2 &= 0x7Fu;
  		sound = turtle_attack_sounds_by_move[attack_2];
  		queue_sound(sound);
@@ -10935,7 +11102,7 @@ index 949180d..d41bf08 100644
  		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  		move = (uint16_t)((move & 7u) + 0x300u);
  		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3108,7 +3172,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3108,7 +3181,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  		hit_by = OBJECT(object)->turtle.hit_by;
  		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
  		if (x != 0xFFu)
@@ -10946,7 +11113,7 @@ index 949180d..d41bf08 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.hit_reaction = 0u;
  		OBJECT(object)->turtle.reaction_step = 0u;
-@@ -3153,7 +3220,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3153,7 +3229,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
  				{
  					OBJECT(target)->routine = 5u;
  					OBJECT(target)->state = 0u;
@@ -10955,7 +11122,7 @@ index 949180d..d41bf08 100644
  				}
  			}
  			hit_reaction = OBJECT(object)->hit & 0x7Fu;
-@@ -3751,6 +3818,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+@@ -3751,6 +3827,7 @@ void turtle_knocked_flying_fly(uint32_t object)
  	{
  		sound = 0x89u;
  		queue_sound(sound);
