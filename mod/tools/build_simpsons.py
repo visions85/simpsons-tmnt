@@ -729,6 +729,66 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
     return bytes(out + body)
 
 
+# Players 5 to 8's markers: the 1UP marker (its sprite, 32 x 32, in the turtle game's sprite ROM) with its number
+# made 5 to 8, in the pens its own number is drawn with: B the number, A its shadow; the marker's green under it
+MARKER_TABLE = 0x19F24          # the turtle game's table of the four players' markers' animations
+MARKER_PAGE = 0xFE              # (its cells' page: the runtime's rows for players 5 to 8's markers, each its own colours)
+MARKER_BLANK = 0x2E9A0          # the sprite list of the animation's second frame: nothing shown (it blinks)
+MARKER_DIGITS = {
+    5: ("bbbbbba.", "bbbbbbba", "bbaaaaaa", "bba.....", "bbbbbba.", "bbbbbbba", "aaaaabba", ".....bba", "bba..bba",
+        "bba..bba", "bbbbbbba", "abbbbbaa", ".aaaaaa."),
+    6: (".bbbbba.", "bbbbbbba", "bbaaabba", "bba..aaa", "bba.....", "bbbbbba.", "bbbbbbba", "bbaaabba", "bba..bba",
+        "bba..bba", "bbbbbbba", "abbbbbaa", ".aaaaaa."),
+    7: ("bbbbbba.", "bbbbbbba", "aaaaabba", "....bbba", "....bbaa", "...bbba.", "...bbaa.", "..bbba..", "..bba...",
+        "..bba...", "..bba...", "..bba...", "..aaa..."),
+    8: (".bbbbba.", "bbbbbbba", "bbaaabba", "bba..bba", "abbbbbaa", "bbbbbbba", "bbaaabba", "bba..bba", "bba..bba",
+        "bba..bba", "bbbbbbba", "abbbbbaa", ".aaaaaa."),
+}
+MARKER_DIGIT_LEFT, MARKER_DIGIT_TOP, MARKER_DIGIT_BOTTOM = 4, 3, 15
+
+
+def player_markers(p, tmnt_rom, bank, base):
+    """Players 5 to 8's markers' animations (at base): the addresses of the four, then each, as the turtle game's
+    markers (a frame of the marker, a frame of nothing, and again), the marker drawn with the runtime's rows for
+    them (its cells' page MARKER_PAGE: the four's markers' colours, the number in a colour of its own)"""
+    import tmntgfx
+    region = tmntgfx.load_sprite_region(tmnt_rom)
+    longs, _ = tmntgfx.unscramble(region, open(os.path.join(tmnt_rom, '963a30.g7'), 'rb').read())
+    tiles = tmntgfx.tiles16(longs)
+    r32 = lambda at: struct.unpack_from('>I', p, at)[0]
+    first = r32(MARKER_TABLE)
+    marker = r32(first + 2)
+    code = (p[marker] & 0x1F) << 8 | p[marker + 1]
+    image = np.zeros((32, 32), dtype=np.uint8)
+    for y in range(2):
+        for x in range(2):
+            image[16 * y:16 * y + 16, 16 * x:16 * x + 16] = tiles[code + XO[x] + YO[y]]
+    # (the number out: its pens the green's under it, as at the top of the number's place)
+    for y in range(MARKER_DIGIT_TOP, MARKER_DIGIT_BOTTOM + 1):
+        for x in range(MARKER_DIGIT_LEFT, MARKER_DIGIT_LEFT + 8):
+            if image[y, x] in (0xA, 0xB):
+                image[y, x] = 2 if y == MARKER_DIGIT_TOP else 1
+    # (each: its two frames, 10 bytes each, its end (back to its start), then its sprite list's one sprite)
+    out = bytearray(16 + 4 * 34)
+    for seat in range(4):
+        made = image.copy()
+        for y, row in enumerate(MARKER_DIGITS[5 + seat]):
+            for x, pen in enumerate(row):
+                if pen != '.':
+                    made[MARKER_DIGIT_TOP + y, MARKER_DIGIT_LEFT + x] = 0xB if pen == 'b' else 0xA
+        cell = CELL_BASE + bank.place(made, page=MARKER_PAGE)
+        own = r32(r32(MARKER_TABLE + 4 * seat) + 2)     # (its place over the player: that of the marker of its column)
+        sx, sy = struct.unpack_from('>hh', p, own + 4)
+        at = 16 + 34 * seat
+        struct.pack_into('>I', out, 4 * seat, base + at)
+        struct.pack_into('>BBIhh', out, at, 8, 0, base + at + 26, 0, -1)
+        struct.pack_into('>BBIhh', out, at + 10, 8, 0, MARKER_BLANK, 0, -1)
+        struct.pack_into('>HI', out, at + 20, 0x0080, base + at)
+        struct.pack_into('>BBBBhh', out, at + 26, SIZE_CODE[(2, 2)] << 5 | (cell >> 8) & 0x1F, cell & 0xFF,
+                         seat | ((cell >> 13) & 7) << 4, 0, sx, sy)
+    return bytes(out)
+
+
 def main():
     tmnt_rom, simp_rom, simp_assets, out = sys.argv[1:5]
     p = T.load_prog(tmnt_rom)
@@ -842,6 +902,9 @@ def main():
     # (from 10 to FF: 240 numbers of 16 bits, 256 at its own size)
     steps = Sp.place(ZOOM_STEPS_BANK, Sp.r16(sp, ZOOM_STEPS_POINTER))
     blob += sp[steps:steps + 2 * 240]
+    # ... and, after them, players 5 to 8's markers (the 5UP to 8UP over a player when it comes in): four
+    # animations' addresses, then the animations
+    blob += player_markers(p, tmnt_rom, bank, DATA_BASE + len(blob))
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:

@@ -23,7 +23,8 @@ The macOS build has not been tried yet.
 ## Playing
 
 Insert a coin (keys 5 to 8, one a player). While a player has a credit and is not in play, left and right go
-through the eight characters; the name shows under the player's box, with the character's picture and icon.
+through the eight characters; the name shows under the player's box, with the character's picture and icon. Each
+character is had by one player at a time: a choice steps past the ones the others have.
 Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way.
 
 The extra characters' attacks are their own game's, from its data: each attack's frames and how long they
@@ -36,6 +37,27 @@ their own voices when they attack, are hurt, are defeated, are knocked flying an
 
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
+
+### Eight players
+
+Up to eight play at once, each a character of its own. Players 1 to 4 are the cabinet's; players 5 to 8 have
+coins and controls of their own (the eight game controllers in the order they are plugged, Back the coin; in a
+control script `coin5` to `coin8` and `left5` ... `jump8`). The turtle game has places for four players only: players
+5 to 8 have theirs in a second bank of work RAM the mod adds above the board's, 4000 higher (their objects, their
+records, their controls and the bits of them), and the game's own routines run for them there where they go
+through a player's (`src/system/mod_seats.c`; the turtles' frame, the blows both ways, the enemies' choice of whom
+to go after, joining, lives, the area's start). Their boxes are a second row under the four's: a turtle's is the
+game's own box, drawn by its own routines 6 rows lower, its label 5UP to 8UP (the number drawn as the label's own
+1 to 4 are, in its colour: `runtime/src/video.c`, `label_digit`); Lisa's, Bart's, Marge's and Homer's the other
+game's panel. When players 5 to 8 come in, a 5UP to 8UP marker blinks over each as the four's 1UP to 4UP do: the
+converter makes them from the 1UP marker in your ROM set with its number redrawn (`build_simpsons.py`,
+`player_markers`), each with a colour of its own for its number (red, white, mint and pink), so that none of
+the eight markers repeats another's (`runtime/src/video.c`, `update_marker_colours`). They start the area beside the four. With more than four players, more of the other game's
+enemies are about at once (one more a player in Springfield; on the turtle stages one a player) and the wrestler
+has 16 more life a player; the tables both games go by stop at four players, and past four they are as for four.
+The turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players). Not in:
+players 5 to 8's part in the area-exit and story scenes, which are the four's: they come back with them at the
+next area's start.
 
 ### The players' boxes
 

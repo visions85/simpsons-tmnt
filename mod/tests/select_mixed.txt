@@ -1,10 +1,9 @@
-# MOD test: four coins; seat 1 picks an extra character then goes back to a turtle, seat 3 picks an extra one
+# MOD test: four coins; seat 1 picks an extra character (Homer) then goes back to its turtle, seat 3 picks an extra
+# one (past the fourth's turtle, which it has: Lisa)
 700 press coin1
 702 press coin2
 704 press coin3
 706 press coin4
 720 press left1 2
 740 press right1 2
-744 press right1 2
 720 press right3 2
-724 press right3 2

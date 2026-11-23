@@ -1,18 +1,14 @@
-# MOD test: four players, each picking one of the four extra characters before joining
+# MOD test: four players, each picking one of the four extra characters before joining: each character is had once, so
+# each steps left once, the fourth first, past the turtles the others have to the first one free (Homer, Marge,
+# Bart, Lisa)
 700 press coin1
 702 press coin2
 704 press coin3
 706 press coin4
-720 press left1 2
-720 press right2 2
-724 press right2 2
-728 press right2 2
-732 press right2 2
-736 press right2 2
-720 press right3 2
-724 press right3 2
-728 press right3 2
-720 press right4 2
+720 press left4 2
+724 press left3 2
+728 press left2 2
+732 press left1 2
 760 press jump1
 764 press jump2
 768 press jump3

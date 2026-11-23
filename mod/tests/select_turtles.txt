@@ -1,11 +1,8 @@
-# MOD test: four coins; each seat picks a turtle that is not its own (1: Michael, 2: Donatello, 3: Raphael, 4: Leonardo... by wrapping)
+# MOD test: four coins; each character is had once: seat 1 steps right, past the turtles the others have, to the
+# first one free (Lisa), and seat 4 then steps left onto the turtle seat 1 has left (Leonardo)
 700 press coin1
 702 press coin2
 704 press coin3
 706 press coin4
 720 press right1 2
-720 press right2 2
-720 press right3 2
-720 press left4 2
-724 press left4 2
-728 press left4 2
+730 press left4 2
