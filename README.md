@@ -44,9 +44,9 @@ box, and one of the other game's characters that game's own panel, side by side 
 The panel is that game's, converted from your ROM set (`hud.bin`, `mod/tools/simphud.py`), and shows what the
 turtle game knows of that player as that game shows it: the character's portrait, the score, the life gauge (4 cells of 8 steps; a turtle game's bar is 4 of that game's 40 life),
 which goes down or up toward the life a step every 3 frames as there, the lives in big digits; out of play, PRESS START
-when the seat has bought lives, else INSERT COIN. The words in a panel
-(INSERT COIN, PRESS START) flash white and pink as there, a round of 40 frames. Not shown: that game's CONTINUE
-count and GAME OVER (the turtle game's continue is a screen of its own).
+when the seat has bought lives, else INSERT COIN; GAME OVER for a while once its lives run out, and, while the
+turtle game's continue counts down (when nobody plays), CONTINUE and the count in big digits, then GAME OVER. The
+words in a panel flash white and pink as there, a round of 40 frames.
 
 ### Springfield, a stage of the other game's (a first step)
 
@@ -105,7 +105,12 @@ there. The wrestler's body is that game's size (32 a side, 96 high: the turtle g
 ### The goons (a trial)
 
 `TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
-every second plain (purple) one that comes in brings a goon in beside it, in turn the plain goon, the goons
+the goons come in beside them on their own timing, from the screen's sides: one each 192 pixels the screen moves
+on, or after 8 seconds without one while it is held, three in four from the side it moves toward and the rest
+from behind, at the depth of a player in play (those that come up out of the ground come up on the screen near
+that player); none while as many are about as the players allow (2 for one or two players, 3, 4), none once the
+area's own list of enemies is through (its end and its boss), and none on the highway, where the screen moves on
+by itself faster than a walker keeps up. Every third is an animal or a thing to throw. In turn the plain goon, the goons
 with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, the zombie, the lumberjack, the
 gorilla, the one-eared rabbit, the three ninjas, the zombie that takes hold, the donut, the zombie that goes
 under the ground, the devil on a cloud, the saxophone, the three men in yellow suits, the clown on a ball, the
@@ -123,8 +128,8 @@ behaviours and the one with a hat with another, and the robot.
 - The **ninjas** slash, strike low after a crouch, jump and dive, throw stars, vanish in smoke, and rush: the
   rush ends in a leap, which comes back off the screen's side once, as there. They come in one of that game's
   seven ways, by chance.
-- These four **goons come in** one of their own ways of that game's, by chance, or simply beside the Foot
-  soldier: the plain goon down under a balloon (it can be hit on its way; the balloon rises away when it lets
+- These four **goons come in** one of their own ways of that game's, by chance, or simply walking in from the
+  screen's side: the plain goon down under a balloon (it can be hit on its way; the balloon rises away when it lets
   go), running in from the screen's side, or running in with a bomb that it throws before it fights; the one
   with an umbrella running in, or floating down under it; the one with a shovel charging in swinging it; the
   one with a hat striking a pose at the screen's foot and leaping in. The speeds and times are that program's;
@@ -150,12 +155,14 @@ behaviours and the one with a hat with another, and the robot.
   in that game's first stage; the **clown on a ball** pauses where it comes in, out of play, until a player is near
   (there, until the scroll has brought it to the screen's middle). Not in: the ways in from the back of a stage,
   behind its scenery, which the turtle game's stages have no place for.
-- **Animals:** that game's three animals that harm nobody come through now and then (with one new Foot
-  soldier in five): a cat, a squirrel and a dog. One runs in from the screen's side, stops and stands a while,
+- **Animals:** that game's three animals that harm nobody come through now and then (every third that comes in
+  is an animal or a thing to throw, in turn): a cat, a squirrel and a dog. One runs in from the screen's side, stops and stands a while,
   runs on, stands again and runs off. A blow reaches it while it stands and knocks it away as there: it flies toward the viewer growing, comes down and runs off. It scores nothing. An extra character with nothing in hand that presses attack beside one standing
   picks it up, as there, and carries it over its head (the character's own carrying animations, and as high as
-  that game holds it for each); its next attack throws it, the way it faces, with a yelp: the enemies it
-  touches take a blow twice as hard as a bare-handed one, and where it lands it is knocked away and runs off.
+  that game holds it for each); its next attack throws it, the way it faces, with a yelp: an enemy of that
+  game's it touches takes that game's blow (8 of its life, one that sends flying), a Foot soldier one twice as
+  hard as a bare-handed one, and where it lands it is knocked away and runs off. Hit, a player lets go of what
+  it carries, as there: an animal runs off and a thing lies again.
   Jump and attack together put it down. Two more come the same way: the **bluebird** flies in, sits looking
   round, and flies off when its time is up or a blow reaches it; the white **rabbit** runs in and stands about
   until a blow sends it off crying, or 8 seconds pass. `TMNT_GOONS_NO_ANIMALS=1` keeps them all out. Not in:
@@ -163,11 +170,14 @@ behaviours and the one with a hat with another, and the robot.
 - **Things to throw:** three of that game's things of a scene come the same way, down from above: a newspaper
   box, a folded sign and a barrel. One lies 20 seconds. An extra character picks it up and carries it as it does
   an animal (its own animations for that), and throws it with its next attack: it flies 4 a frame, strikes the
-  enemies it touches twice as hard as a bare-handed blow, lands with its sound, bounces once and bursts. Put
-  down, it lies again. The sign a fat goon carries in is one of these once the goon is hit and drops it.
+  enemies it touches (that game's blow, 8 of its life, of an ordinary one's kind; a Foot soldier twice a
+  bare-handed one), lands with its sound, bounces once and bursts. Put down, it lies again. A blow does nothing
+  to it lying, as there. The sign a fat goon carries in is one of these once the goon is hit and drops it; thrown
+  by the goon it takes three of a turtle's bars, four with three players or more (12 and 16 of a life of 40
+  there).
 - **Turtles** take some of this too. A turtle carries and throws an animal or a thing as an extra character
-  does, but has no pictures of carrying: it walks as it always does with the thing over its head, and its own
-  attack is the throw. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
+  does, but has no pictures of carrying (its own throw is a grab and a flip, not a lift): it walks as it always
+  does with the thing over its head, and its own attack is the throw. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
   is its own, and a pellet leaves it besides, 20 times. It has no pictures with the mop or the hammer, and
   leaves those lying. With turtles alone in the game the slingshot is the one weapon enemies leave.
 - **Sizes:** the other game's board draws a sprite bigger or smaller by a zoom (40 is its own size, 20 twice,
@@ -177,14 +187,6 @@ behaviours and the one with a hat with another, and the robot.
   read from your ROM set. The turtle game's own sprites are untouched. A sprite of that game's that is not one
   of the turtle game's sizes (four cells in a row, or in a column) is two sprites here; each knows which half
   it is, so zoomed they are placed and drawn about the whole sprite's middle and meet as its cells do there.
-- **The turtle game's own ways in:** its stages have doors, lifts, ledges and sewer water, which its Foot
-  soldiers come in by. An enemy that comes in beside such a soldier, and has no way in of its own that time,
-  takes the soldier's after it: it goes through the same places 48 frames behind (out of the lift, along the
-  ledge and down), walking (the goons and the fat goons in their jump's animation where the path goes up or
-  down), out of reach until it is through. The same for a soldier that starts as a thing of the stage's (one that
-  kicks a door down, jumps through a window, comes up out of a manhole): where that thing has been is kept, and
-  the enemy that comes in with the soldier appears in the broken doorway, or comes out of the window the same
-  way. (`TMNT_GOONS_NO_FOLLOW=1` turns this off.)
 - The **fat** goon has half as much life again. It walks up and swings, strikes after a wind-up, jumps to come
   down on a player, and backs into one belly out. Three more look the same and fight their own way: one
   grabs a player and holds it (breaking free knocks it down), one only strikes, one grabs and jumps.
@@ -214,7 +216,7 @@ behaviours and the one with a hat with another, and the robot.
   as it rises. The one with a rod stands just past the screen's side until the scroll brings it on; when the
   screen does not scroll (the turtle game's stays put while its enemies are not beaten) it walks on by itself
   after two seconds. Where the floor is not as deep as that game's, they land where the players are; and they
-  come in when a Foot soldier does, the turtle game's stages having no places for them.
+  come in on the goons' own timing (above), the turtle game's stages having no places for them.
 - The **clown on a ball** mostly hops away from a player, four hops at a time; near one it rocks on its ball,
   striking on both sides, or jumps to come down on one; from afar it stops a while. The **goon with a fireman's
   hose** walks up level with a player and, after a wind-up, lets a puff out in front of it, three times in
@@ -237,7 +239,8 @@ behaviours and the one with a hat with another, and the robot.
   flashes and strikes back at once, then does what that game's table says by turns, one of them sending the
   glow of its antennae off, big, into the back. Beaten, it breaks down flashing and bursts into eight pieces,
   which fly out, bounce and end in sparks. Its tune plays while one is about, on that game's sound board, and the turtle game's own music is quiet
-  meanwhile (`TMNT_GOONS_NO_TUNE=1` leaves it out).
+  meanwhile, its FM chip's music channels only: its sound effects are heard as ever (`TMNT_GOONS_NO_TUNE=1`
+  leaves the tune out).
 
 The other game draws an enemy of one of its scenes with sprite palettes only that scene loads. The extra palette
 here has a page for each such scene (the zombies', the lumberjack's and the gorilla's, the rabbit's, the
@@ -271,10 +274,11 @@ more comes down to its floor. For tests: `TMNT_GOONS_LOG=1` writes what the goon
 forward, right, left),
 `TMNT_GOONS_ZOOM=20` draws every one at the zoom named (in hex: 40 its own size, 20 twice, 80 half),
 `TMNT_GOONS_WAY=1` gives every one the way in named (a ninja's seven are 0 to 6; a goon's, a fat goon's, the
-gorilla's, the donut's, the clown's and the goon with a hose's are 0 to 7, 0 beside the soldier: 4 is the goons'
+gorilla's, the donut's, the clown's and the goon with a hose's are 0 to 7, 0 walking in: 4 is the goons'
 poses and the fat goon's sign, 5 and 6 the goon's walk at a slant and from the side, 5 the pose at the screen's
 foot of the one with a hat, 7 the goon's and the fat goon's walk up the screen),
-`TMNT_GOONS_TYPE=2` makes every one the type named (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel, 4 bombs,
+`TMNT_GOONS_TYPE=2` makes every one the type named, or `TMNT_GOONS_TYPE=0,42` the types listed in turn
+(`TMNT_GOONS_ANIMALS=1` brings the animals and things to throw as well) (0 the goon, 1 a hat, 2 an umbrella, 3 a shovel, 4 bombs,
 5 the fat one, 6 to 8 the fat ones that grab, that strike, that grab and jump, 9 the zombie, 10 the lumberjack,
 11 the gorilla, 12 the one-eared rabbit, 13 to 15 the ninjas, 16 the zombie that takes hold, 17 the donut,
 18 the zombie that goes under the ground, 19 the devil on a cloud, 20 the saxophone, 21, 23 and 25 the men in

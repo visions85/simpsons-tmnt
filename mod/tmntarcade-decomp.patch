@@ -38,10 +38,10 @@ index 29895b3..47f0d4d 100644
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
  target_link_libraries(tmnt_rom_set PUBLIC tmnt_runtime)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..4fe886a 100644
+index a0895c2..65d8dab 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,167 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,168 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -157,6 +157,7 @@ index a0895c2..4fe886a 100644
 +int mod_springfield(void);              /* (the first area is being played as Springfield: objects/mod_goon.c) */
 +void mod_springfield_jump_in_start(uint32_t object);
 +void mod_springfield_jump_in(void);
++void mod_turtle_arrivals(int list_through);
 +void mod_springfield_floor(void);
 +void mod_springfield_spawns(void);
 +uint32_t mod_springfield_hold(void);
@@ -221,6 +222,20 @@ index 3d37b09..52bab80 100644
  #include "m68000/ops.h"
  #include "tmnt/machine.h"
  
+diff --git a/runtime/include/tmnt/ym2151.h b/runtime/include/tmnt/ym2151.h
+index db3c4fe..1c339f3 100644
+--- a/runtime/include/tmnt/ym2151.h
++++ b/runtime/include/tmnt/ym2151.h
+@@ -92,6 +92,9 @@ void ym2151_timer_expired(ym2151 *chip, int timer);
+ 
+ /* The next sample: left and right, 16 bits each, as the chip's DAC gives them */
+ void ym2151_generate(ym2151 *chip, int32_t out[2]);
++/* MOD: a sample in two parts, the channels of 'apart' (bit n channel n) on their own, so that they can be made
++   quieter than the others (the turtle game's music while the other game's board plays a tune of its own) */
++void ym2151_generate_split(ym2151 *chip, uint32_t apart, int32_t rest[2], int32_t those[2]);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/runtime/src/assets.c b/runtime/src/assets.c
 index ec2045b..1ac8a52 100644
 --- a/runtime/src/assets.c
@@ -984,10 +999,10 @@ index 0000000..f7fb366
 +}
 diff --git a/runtime/src/mod_sound.c b/runtime/src/mod_sound.c
 new file mode 100644
-index 0000000..e09554e
+index 0000000..52e1bf2
 --- /dev/null
 +++ b/runtime/src/mod_sound.c
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,222 @@
 +/**
 + *    Name:        mod_sound.c
 + *    Description: MOD: the extra characters' voices, samples of their own mixed into the board's sound
@@ -1078,8 +1093,8 @@ index 0000000..e09554e
 +}
 +
 +/* A tune of the other game's (its sound command for one, as 9B00; 0 stops it): while it plays, the turtle game's own
-+   music is quiet (its FM chip's part of the mix: mod_music_gain, which the mix asks for each sample and which
-+   goes down or comes back over a fraction of a second). Nothing changes without that game's sound board. */
++   music is quiet (its FM chip's music channels: mod_music_gain, which the sound board asks for each sample and
++   which goes down or comes back over a fraction of a second; its sound effects stay as they are). Nothing changes without that game's sound board. */
 +static int g_tune;
 +
 +void mod_music(unsigned word)
@@ -1098,6 +1113,8 @@ index 0000000..e09554e
 +	static float gain = 1.0f;
 +
 +	gain += ((g_tune ? 0.0f : 1.0f) - gain) * 0.0005f;
++	if (!g_tune && gain > 0.9999f)
++		gain = 1.0f;            /* (all the way back: the chip's own one sum again) */
 +	return gain;
 +}
 +
@@ -1525,16 +1542,41 @@ index 0000000..9717f09
 +	return g_file ? &g_view : NULL;
 +}
 diff --git a/runtime/src/sound_board.c b/runtime/src/sound_board.c
-index 45098b8..877e9ef 100644
+index 45098b8..c5bb1e1 100644
 --- a/runtime/src/sound_board.c
 +++ b/runtime/src/sound_board.c
-@@ -460,10 +460,12 @@ void tmnt_sound_end_frame(uint64_t time)
+@@ -119,10 +119,26 @@ static void fm_catch_up(uint64_t cycle)
  	{
- 		const uint64_t at = (fm_first + index) * FM_RATE.den;    /* the Z80 cycle this sample starts at */
- 		const uint64_t pcm = sample_at(at, PCM_RATE);
--		const float mixed = 0.40f * (g_fm_samples.taken[index * 2] + g_fm_samples.taken[index * 2 + 1])
-+		/* (MOD: the FM chip, which plays the music, quiet while the other game's board plays a tune of its own) */
-+		const float mixed = 0.40f * mod_music_gain() * (g_fm_samples.taken[index * 2] + g_fm_samples.taken[index * 2 + 1])
+ 		int32_t output[2];
+ 		float values[2];
++		/* MOD: while the other game's board plays a tune of its own, the turtle game's music is quieter: its FM
++		   channels 1 to 7 (the sound program's records 8040 to 81C0), but for 6 or 7 while an effect has taken it
++		   (its music record's +3F bit 0, which check_fm_effect_override keeps); its effects are as they are */
++		const float gain = mod_music_gain();
+ 
+-		ym2151_generate(&tmnt_sound.fm, output);
+-		values[0] = (float)output[0] * (1.0f / 32768.0f);
+-		values[1] = (float)output[1] * (1.0f / 32768.0f);
++		if (gain >= 1.0f)
++		{
++			ym2151_generate(&tmnt_sound.fm, output);
++			values[0] = (float)output[0] * (1.0f / 32768.0f);
++			values[1] = (float)output[1] * (1.0f / 32768.0f);
++		}
++		else
++		{
++			const uint32_t music = 0x3Eu | ((tmnt_sound.ram[0x1BFu] & 1u) == 0u ? 0x40u : 0u) | ((tmnt_sound.ram[0x1FFu] & 1u) == 0u ? 0x80u : 0u);
++			int32_t music_part[2];
++
++			ym2151_generate_split(&tmnt_sound.fm, music, output, music_part);
++			values[0] = ((float)output[0] + gain * (float)music_part[0]) * (1.0f / 32768.0f);
++			values[1] = ((float)output[1] + gain * (float)music_part[1]) * (1.0f / 32768.0f);
++		}
+ 		push(&g_fm_samples, values);
+ 	}
+ }
+@@ -463,7 +479,8 @@ void tmnt_sound_end_frame(uint64_t time)
+ 		const float mixed = 0.40f * (g_fm_samples.taken[index * 2] + g_fm_samples.taken[index * 2 + 1])
  			+ 0.15f * (value_at(&g_pcm_samples, pcm_first, pcm, 0) + value_at(&g_pcm_samples, pcm_first, pcm, 1))
  			+ 0.30f * value_at(&g_speech_samples, speech_first, sample_at(at, SPEECH_RATE), 0)
 -			+ 0.25f * value_at(&g_title_samples, title_first, sample_at(at, TITLE_RATE), 0);
@@ -2003,6 +2045,30 @@ index 7f83bcc..f9c8c23 100644
  		/* the pens into colours, a line at a time */
  		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
  		{
+diff --git a/runtime/src/ym2151.c b/runtime/src/ym2151.c
+index c4bde8c..dd34d2d 100644
+--- a/runtime/src/ym2151.c
++++ b/runtime/src/ym2151.c
+@@ -883,3 +883,19 @@ void ym2151_generate(ym2151 *chip, int32_t out[2])
+ 	out[0] = roundtrip_fp(out[0]);
+ 	out[1] = roundtrip_fp(out[1]);
+ }
++
++void ym2151_generate_split(ym2151 *chip, uint32_t apart, int32_t rest[2], int32_t those[2])
++{
++	clock_chip(chip);
++
++	const uint32_t channels = ALL_CHANNELS & chip->active_channels;
++
++	rest[0] = rest[1] = those[0] = those[1] = 0;
++	for (uint32_t index = 0; index < YM2151_CHANNELS; index++)
++		if (channels & (1u << index))
++			channel_output(chip, index, &chip->channels[index], (apart & (1u << index)) ? those : rest);
++	rest[0] = roundtrip_fp(rest[0]);
++	rest[1] = roundtrip_fp(rest[1]);
++	those[0] = roundtrip_fp(those[0]);
++	those[1] = roundtrip_fp(those[1]);
++}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
 index ae4773a..e2f251c 100644
 --- a/src/engine/sprites.c
@@ -2161,10 +2227,10 @@ index 886f6e7..483b004 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..9aaaaf9
+index 0000000..4b99029
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7774 @@
+@@ -0,0 +1,7711 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -2184,7 +2250,7 @@ index 0000000..9aaaaf9
 + *    dash and strike (17), the stand off (18); its reactions to a hit (flinching, knocked down, sent flying, lying
 + *    and getting up, dying). Stopped on its way, it goes round as there (its move 0D). That game's climb of a step
 + *    is not here: on the turtle game's floors it hops over a ledge's edge as a Foot soldier does (edge). Its ways
-+ *    in are some of that game's (goon_in), from where a Foot soldier comes in (come_beside).
++ *    in are some of that game's (goon_in), from the screen's sides on their own timing (mod_turtle_arrivals).
 + */
 +#include "game.h"
 +
@@ -2308,6 +2374,7 @@ index 0000000..9aaaaf9
 +	uint8_t block;          /* the block its data is in when that is not its type's (0: its type's) */
 +	int8_t depth_to_target; /* where its target is in depth, for its walk's animation */
 +	uint32_t its_hat;       /* the hat it threw */
++	uint16_t thrown_blow;   /* a thrown thing's blow it was hit by, as that game's (damage, kind), for its next hit */
 +} goon;
 +
 +static goon g_goons[64];
@@ -2323,33 +2390,14 @@ index 0000000..9aaaaf9
 +   own (32 to 34 the goon's, 35 the one with a hat's), which have a block each */
 +static unsigned g_block;
 +
-+/* where a Foot soldier is each frame of its way in, for the enemy that takes it after it (follow_in) */
-+typedef struct
-+{
-+	uint32_t x, y;
-+	uint16_t height;
-+	uint8_t shown;
-+} step_in;
-+
-+static step_in g_path[64][256];
-+static uint32_t g_follow[64];           /* the soldier whose way in an object follows (0: none) */
-+static uint16_t g_recorded[64], g_played[64];
-+/* ... and what a stage's own list said of an object it put in, for its start (enter): its way in plus one, that
++/* What a stage's own list said of an object it put in, for its start (enter): its way in plus one, that
 +   way's number, and its flags (2 with one life, 4 from behind the floor's back) */
 +static uint8_t g_put_way[64], g_put_number[64], g_put_flags[64];
-+/* ... and where a thing of the stage's that a Foot soldier comes out of (a door it kicks down, a window it jumps
-+   through, a manhole) has been for its last frames: when it becomes that soldier, the enemy that comes in with it
-+   takes those places as its way in */
-+#define TRAIL 128u
-+static step_in g_trail[64][TRAIL];
-+static uint8_t g_trail_head[64], g_trail_len[64], g_trailed[64];
-+static uint64_t g_trail_frame[64];
-+
 +enum { J_JUMP, J_STRAIGHT, J_LEAP, J_WALK };    /* a man in a suit's ways in */
 +/* a ninja's ways in: in a puff of smoke, as two, running in, rising in front and hopping in, leaping in from the
 +   front, dashing in, falling in from above */
 +enum { W_SMOKE, W_SPLIT, W_RUN, W_RISE, W_LEAP, W_DASH, W_FALL, W_WAYS };
-+/* a goon's ways in: beside a Foot soldier, as all the others; down under a balloon; running in; running in with a
++/* a goon's ways in: plain, walking in, as all the others; down under a balloon; running in; running in with a
 +   bomb to throw; the one with a hat's leap in from the front; the one with an umbrella's float down; the one with
 +   a shovel's charge in */
 +enum { E_PLAIN, E_BALLOON, E_RUN, E_BOMB, E_LEAP, E_FLOAT, E_CHARGE,
@@ -2357,7 +2405,7 @@ index 0000000..9aaaaf9
 +	   with a hose's walk in at a slant */
 +	E_FAT_BALLOON, E_WALK, E_DROP, E_SLANT,
 +	E_CARRY, E_POSE,        /* ... the fat goon's with a thing to throw; the goon's and the one with a hat's poses */
-+	E_FOLLOW,               /* ... and the way in of the Foot soldier it comes in beside, after it */
++	E_FOLLOW,               /* (no more: the way in of a Foot soldier it came in beside, after it) */
 +	E_FOOT,                 /* ... the goon's and the one with a hat's pose at the screen's foot */
 +	E_STEEP };              /* ... the goon's and the fat goon's walk in up the screen, a little across */
 +#define WAYS_IN_STEPS 0x5Au     /* in its block's tables: after the sixteen ways in, how each goes (a step, a slowdown) */
@@ -5085,10 +5133,13 @@ index 0000000..9aaaaf9
 +	const bool faces_left = (OBJECT(object)->flags & 0x40u) != 0u;
 +	const bool dead = OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u;
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;      /* (a turtle's blows are 12 kinds, by its move) */
-+	const unsigned kind_there = by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) & 0xFFu : 0u;
++	const unsigned thrown_blow = g->thrown_blow;    /* (a thing thrown at it: its blow there, whoever threw it) */
++	const unsigned kind_there = thrown_blow ? thrown_blow & 0xFFu
++		: by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) & 0xFFu : 0u;
 +	bool pushed_right, behind, knocks, swung, thrown_down, second = move == 1u;
 +	uint8_t sound = 0xA8u;
 +
++	g->thrown_blow = 0u;
 +	OBJECT(object)->flags &= (uint8_t)~0xEu;
 +	effect(MOD_SOUND_HIT, sound);   /* (that game's own sound of an enemy hit, or without its sound board this one's) */
 +	stand_still(object);
@@ -5135,7 +5186,8 @@ index 0000000..9aaaaf9
 +	   frames and get up; any other is a flinch. */
 +	if (as_there(g->type))
 +	{
-+		const unsigned blow = by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) : 0u, kind = blow & 0xFFu;
++		const unsigned blow = thrown_blow ? thrown_blow : by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) : 0u,
++			kind = blow & 0xFFu;
 +		const bool paired = by_player && (move == 2u || move == 4u || move == 5u || move >= 8u);
 +		const bool down = (kind ? kind >= 0x13u : paired) || in_air(object);
 +		const bool first = kind ? kind == 0x11u : move == 1u;
@@ -6643,8 +6695,10 @@ index 0000000..9aaaaf9
 +			(unsigned long long)tmnt_board.frame, player);
 +}
 +
-+/* a thrown animal against the enemies: each it touches takes a blow of its thrower's, as the engine lands one
-+   (check_attacks), twice as hard as its bare-handed first */
++/* a thrown animal or thing against the enemies: each it touches takes a blow, as the engine lands one
++   (check_attacks): an enemy of the other game's the thing's blow there (running_animal_thrown_box: 8 of its life,
++   of the kind that sends flying, 13; timed_throwable_throw_box, a thing to throw: 8, of an ordinary one's kind, 11),
++   a Foot soldier twice its thrower's bare-handed first */
 +static void thrown_hits(uint32_t object, const goon *g)
 +{
 +	const unsigned player = g->flying_at & 3u;
@@ -6668,6 +6722,8 @@ index 0000000..9aaaaf9
 +			|| up < 0 || up > BODY_BOX(box)->height + 8)
 +			continue;
 +		OBJECT(enemy)->attacker = (uint16_t)turtle;
++		if ((OBJECT(enemy)->kind & 0x7Fu) == GOON_KIND && goon_of(enemy)->hat == 0u)
++			goon_of(enemy)->thrown_blow = obstacle(g->type) ? 0x0811u : 0x0813u;
 +		OBJECT(enemy)->hit_routine = (uint16_t)(((uint32_t)OBJECT(enemy)->routine << 8) | OBJECT(enemy)->state);
 +		OBJECT(enemy)->routine = 4u;
 +		OBJECT(enemy)->state = 0u;
@@ -6686,35 +6742,11 @@ index 0000000..9aaaaf9
 +		OBJECT(enemy)->health_bars = (uint8_t)(health >> 8);
 +		OBJECT(enemy)->health = (uint8_t)health;
 +		if (getenv("TMNT_GOONS_LOG"))
-+			fprintf(stderr, "goon %u frame %llu: the thrown animal hits object %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
-+				(unsigned long long)tmnt_board.frame, (unsigned)((enemy - OBJECT_ADDRESS(0)) / 0x50u));
++			fprintf(stderr, "goon %u frame %llu: the thrown animal hits object %u (its blow there %04x)\n",
++				(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame,
++				(unsigned)((enemy - OBJECT_ADDRESS(0)) / 0x50u),
++				(OBJECT(enemy)->kind & 0x7Fu) == GOON_KIND ? goon_of(enemy)->thrown_blow : 0u);
 +	}
-+}
-+
-+/* An animal or a thing to throw comes in now and then, with a Foot soldier that is new: the eight in turn. */
-+static void bring_animal(uint32_t soldier)
-+{
-+	static unsigned animals;
-+	uint32_t beside = 0, free = 0;
-+
-+	for (unsigned group = 0; group < 4u; group++)
-+		if (soldier >= object_groups[group] && soldier < object_groups[group] + ((uint32_t)object_group_counts[group] + 1u) * 0x50u)
-+		{
-+			take_free_object_in_group((uint16_t)group, &beside, &free);
-+			break;
-+		}
-+	if (!free || mod_goon_block_of(37u + animals % 8u) == 0u)
-+		return;
-+	memcpy(OBJECT(beside), OBJECT(soldier), 0x50u);
-+	OBJECT(beside)->kind = GOON_KIND;
-+	OBJECT(beside)->routine = ENTER;
-+	OBJECT(beside)->parameter = (uint8_t)(37u + animals++ % 8u);
-+	goon_of(beside)->hat = 0u;
-+	g_follow[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
-+	g_trailed[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
-+	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu: an animal comes in (type %u)\n", (unsigned)((beside - OBJECT_ADDRESS(0)) / 0x50u),
-+			(unsigned long long)tmnt_board.frame, OBJECT(beside)->parameter);
 +}
 +
 +/* ---- the first stage's boss, the wrestler ---- */
@@ -6906,10 +6938,11 @@ index 0000000..9aaaaf9
 +	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
 +	const bool by_player = attacker >= OBJECT_ADDRESS(0) && attacker < OBJECT_ADDRESS(4);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
-+	const unsigned blow = by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) : 0u;
++	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? (unsigned)mod_blow((attacker - OBJECT_ADDRESS(0)) / 0x50u, move) : 0u;
 +	const unsigned takes = blow ? blow >> 8 : 4u;
 +	const bool heavy = blow ? (blow & 0xFFu) == 0x13u : by_player && (move == 4u || move >= 8u);
 +
++	g->thrown_blow = 0u;
 +	OBJECT(object)->flags &= (uint8_t)~0xEu;
 +	OBJECT(object)->health_bars = 0x40u;    /* (the engine's count of his life is not what he goes by) */
 +	OBJECT(object)->health = 0x10u;
@@ -7441,26 +7474,6 @@ index 0000000..9aaaaf9
 +			return;
 +		}
 +	}
-+	if ((g_follow[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] != 0u || g_trailed[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u])
-+		&& !getenv("TMNT_GOONS_NO_FOLLOW"))
-+	{
-+		/* (beside a Foot soldier that has a way in of its stage's: it takes that way in, after the soldier) */
-+		const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
-+
-+		OBJECT(object)->flags &= (uint8_t)~0x82u;
-+		play(object, g, A_STAND);
-+		if (!g_trailed[n])              /* (a soldier out of a thing of the stage's: its places are there already) */
-+			g_recorded[n] = 0u;
-+		g_trailed[n] = 0u;
-+		g_played[n] = 0u;
-+		g->paces = E_FOLLOW;
-+		g->lying = 0u;
-+		g->step = 0u;
-+		if (getenv("TMNT_GOONS_LOG"))
-+			fprintf(stderr, "goon %u frame %llu follows its soldier's way in\n", n, (unsigned long long)tmnt_board.frame);
-+		OBJECT(object)->routine = GOON_IN;
-+		return;
-+	}
 +	play(object, g, A_STAND);
 +	OBJECT(object)->routine = THINK;
 +}
@@ -7723,68 +7736,6 @@ index 0000000..9aaaaf9
 +	}
 +}
 +
-+/* The turtle game's stages have ways in of their own, which its Foot soldiers take by their parameter (objects/
-+   states.c, enemy_enter: out of a door or a lift, along a ledge and down from it, up out of the sewer's water,
-+   hanging by their hands, running in). An enemy of the mod's that comes in beside a soldier with one, and has no way
-+   in of its own this time, takes the soldier's: where the soldier is each frame of its way in is kept, and the
-+   enemy goes through the same places 48 frames after it (or as soon as the soldier is through), walking (or, going
-+   up or down, in its jump's animation if it has one), out of the blows' reach; at the path's end it fights. */
-+static void follow_in(uint32_t object, goon *g)
-+{
-+	const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
-+	const uint32_t soldier = g_follow[n];
-+
-+	if (soldier != 0u)
-+	{
-+		if ((OBJECT(soldier)->kind & 0x7Fu) == 0u && OBJECT(soldier)->routine <= 1u && (OBJECT(soldier)->flags & 1u) != 0u && g_recorded[n] < 255u)
-+		{
-+			step_in *step = &g_path[n][g_recorded[n]++];
-+
-+			step->x = OBJECT(soldier)->x;
-+			step->y = OBJECT(soldier)->y;
-+			step->height = OBJECT(soldier)->height;
-+			step->shown = OBJECT(soldier)->flags & 0x80u;
-+		}
-+		else
-+			g_follow[n] = 0u;       /* (the soldier is through, or was hit on its way) */
-+	}
-+	if (g->lying < 0xFFFFu)
-+		g->lying++;
-+	if (g_follow[n] != 0u && g->lying < 48u)
-+		return;
-+	if (g_played[n] < g_recorded[n])
-+	{
-+		const step_in *step = &g_path[n][g_played[n]++];
-+		const int32_t dx = (int32_t)(step->x - OBJECT(object)->x), dy = (int32_t)(step->y - OBJECT(object)->y);
-+		const bool up = step->height != OBJECT(object)->height;         /* (going up or down: a leap, a drop) */
-+
-+		OBJECT(object)->x = step->x;
-+		OBJECT(object)->y = step->y;
-+		OBJECT(object)->height = step->height;
-+		OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x80u) | step->shown);
-+		if (g_played[n] > 1u)
-+		{
-+			if (dx != 0)
-+				face(object, dx);
-+			/* (in the air the goons and the fat goons show their jump; the others have none) */
-+			play(object, g, up && g->type <= 4u ? A_LEAP : up && g->type <= 8u ? A_FAT_JUMP : dx != 0 || dy != 0 ? A_WALK : A_STAND);
-+		}
-+		return;
-+	}
-+	if (g_follow[n] != 0u)          /* (it has caught up with a soldier still on its way) */
-+		return;
-+	enemy_set_floor(object);
-+	stand_still(object);
-+	OBJECT(object)->height_speed = 0;
-+	OBJECT(object)->flags |= 0x82u;
-+	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu is through its soldier's way in (%u frames of it)\n", (unsigned)n,
-+			(unsigned long long)tmnt_board.frame, g_recorded[n]);
-+	g->paces = E_PLAIN;
-+	play(object, g, A_STAND);
-+	OBJECT(object)->routine = THINK;
-+}
-+
 +/* What a fat goon carries in on its head (its block's animations of another set, before its last: carried, flying,
 +   its burst): 68 above its carrier and with it; thrown, it flies the way its carrier faces, 3.5 a frame and up at 1,
 +   under a gravity of 40, striking; it lands with a sound, bounces once and ends in a burst. Its carrier hit, it
@@ -7816,8 +7767,9 @@ index 0000000..9aaaaf9
 +	OBJECT(thing)->attack = 0u;
 +	OBJECT(thing)->health = 0u;
 +	OBJECT(thing)->health_bars = 0u;
-+	/* (twice an ordinary blow there, a bar every time; stronger there with three players or more: two bars) */
-+	OBJECT(thing)->damage = players() >= 3u ? 0x203u : 0x102u;
++	/* (its box there, carried_obstacle_fly_box: 12 of a player's life of 40, 16 with three players or more; a turtle's
++	   bars as the wrestler's blows take them, a tenth of that life a bar: three bars, or four) */
++	OBJECT(thing)->damage = players() >= 3u ? 0x403u : 0x303u;
 +	OBJECT(thing)->colour = 0xFFu;
 +	OBJECT(thing)->routine = 0u;
 +	OBJECT(thing)->state = 0u;
@@ -7949,11 +7901,6 @@ index 0000000..9aaaaf9
 +	static const int16_t k_down_x[6] = { 0, 96, -128, 128, -64, 0 }, k_down_speed[6] = { 0x100, 0x100, 0x200, -0x80, 0, 0 };
 +	static const int16_t k_float_x[4] = { 128, 64, 0, -64 };
 +
-+	if (g->paces == E_FOLLOW)
-+	{
-+		follow_in(object, g);
-+		return;
-+	}
 +	if (g->step == 0u && g->put)    /* (put in by its stage's list: its way in starts where it is) */
 +	{
 +		const bool right = (int16_t)OBJECT(object)->screen_x >= 0x100;
@@ -8523,80 +8470,160 @@ index 0000000..9aaaaf9
 +	}
 +}
 +
-+/* Where the goons come from: the game's plain Foot soldiers stay as they are, and with the goons asked for
-+   (mod_goons_wanted) every second one that comes in brings a goon in beside it, in a free object of its group:
-+   the soldier as its spawn made it (its place, its height, its parameter), a little further from the players.
-+   A soldier is new on its first frame: routine 0, state 0, the flags its spawn gave it. */
-+static void come_beside(uint32_t object)
++/* Where the goons come from on the turtle game's stages: the game's own Foot soldiers stay as they are, and with
++   the goons asked for (mod_goons_wanted) the other game's enemies come in beside them, on their own timing, from
++   the screen's sides: one each 192 pixels the screen moves on (the spawns' scroll, which the stage's moves with),
++   or once 8 seconds have gone by without one while it is held; none while as many of them are about as the
++   players allow (2, 2, 3, 4), none once the area's own list of its enemies is through (its end, its boss), and
++   none where the screen moves on by itself faster than a walker keeps up (the highway).
++   Three in four come in from the side the screen moves toward (its right, or by chance where it only rises), the
++   rest from behind, at the depth of a player in play and on its floor, each by a way in of its own (enter); those
++   that come up out of the ground come up on the screen near that player. Every third is an animal or a thing to
++   throw, the eight in turn (animal_enter: they run in from the side, or come down from above). */
++enum { ARRIVE_EVERY = 192, ARRIVE_WAIT = 480 };
++
++static unsigned arrivals_about(void)
 +{
-+	static uint8_t met[64];         /* the object's soldier has been seen new */
-+	/* (the types that come in: a man in a suit comes in with its helmet) */
-+	static const uint8_t k_come_in[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 };
-+	static unsigned soldiers, goons;
-+	const unsigned number = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
-+	uint32_t beside = 0, free = 0;
++	unsigned count = 0;
 +
-+	/* (new as the spawns make one, or a thing of the stage's until the frame before, which has just become one) */
-+	const bool trailed = g_trail_len[number] != 0u && g_trail_frame[number] + 1u == tmnt_board.frame;
-+
-+	if (OBJECT(object)->routine != 0u || OBJECT(object)->state != 0u
-+		|| (OBJECT(object)->flags != 1u && !(trailed && (OBJECT(object)->flags & 1u) != 0u)))
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
 +	{
-+		met[number] = 0u;
-+		return;
++		const goon *g = goon_of(object);
++
++		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type))
++			count++;
 +	}
-+	if (met[number] || !mod_goons_wanted())
-+		return;
-+	met[number] = 1u;
-+	if (soldiers % 5u == 2u && !getenv("TMNT_GOONS_TYPE") && !getenv("TMNT_GOONS_NO_ANIMALS"))     /* (with one in five, an animal) */
-+		bring_animal(object);
-+	if ((soldiers++ & 1u) != 0u)
-+		return;
-+	for (unsigned group = 0; group < 4u; group++)
-+		if (object >= object_groups[group] && object < object_groups[group] + ((uint32_t)object_group_counts[group] + 1u) * 0x50u)
-+		{
-+			take_free_object_in_group((uint16_t)group, &beside, &free);
-+			break;
-+		}
++	return count;
++}
++
++/* the next type: a goon, then one with a hat, an umbrella, a shovel, bombs, the four fat ones, a zombie, a
++   lumberjack, a gorilla, a one-eared rabbit, the three ninjas, the zombie that takes hold, a donut, the zombie that
++   goes under the ground, the devil on a cloud, the saxophone, the three men in suits (with their helmets), the
++   clown, the goon with a hose, the man with a mallet, the ghost, the swarm, the goon's other behaviours, the one
++   with a hat's other and the robot, in turn; or, for tests, the type TMNT_GOONS_TYPE names (or those it lists, in
++   turn) */
++static unsigned next_type(void)
++{
++	static const uint8_t k_come_in[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 27, 28, 29,
++		30, 31, 32, 33, 34, 35, 36 };
++	static unsigned goons, turn;
++	const char *at = getenv("TMNT_GOONS_TYPE");
++	unsigned count = 1;
++
++	if (!at)
++		return k_come_in[goons++ % sizeof(k_come_in)];
++	for (const char *c = at; *c; c++)
++		count += *c == ',';
++	for (unsigned skip = turn++ % count; skip != 0u; skip--)
++		at = strchr(at, ',') + 1;
++	return (unsigned)atoi(at);
++}
++
++/* one put in: in a free object of the first group, where the player it comes to is in depth and on its floor, at
++   a place across the screen */
++static uint32_t arrive(unsigned type, unsigned player, int screen_x)
++{
++	const uint32_t turtle = OBJECT_ADDRESS(player & 3u);
++	uint32_t object = 0, free = 0;
++
++	if (mod_goon_block_of(type) == 0u)
++		return 0u;
++	take_free_object_in_group(0u, &object, &free);
 +	if (!free)
-+		return;
-+	memcpy(OBJECT(beside), OBJECT(object), 0x50u);
-+	OBJECT(beside)->kind = GOON_KIND;
-+	OBJECT(beside)->routine = ENTER;
-+	/* (a goon, then one with a hat, an umbrella, a shovel, bombs, the four fat ones, a zombie, a lumberjack, a
-+	   gorilla, a one-eared rabbit, the three ninjas, the zombie that takes hold, a donut, the zombie that goes
-+	   under the ground, the devil on a cloud, the saxophone and the three men in suits, in turn) */
-+	OBJECT(beside)->parameter = k_come_in[goons++ % sizeof(k_come_in)];
-+	if (getenv("TMNT_GOONS_TYPE"))          /* (for tests: every one of them of the type named) */
-+		OBJECT(beside)->parameter = (uint8_t)atoi(getenv("TMNT_GOONS_TYPE"));
-+	goon_of(beside)->hat = 0u;
-+	/* (the soldier's way in, by its parameter, is one its enemy may take after it: follow_in) */
-+	g_follow[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = OBJECT(object)->parameter != 0u ? object : 0u;
-+	g_trailed[((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
-+	if (trailed)            /* (its way in: where the thing it came out of has been, from 8 frames before it first moved) */
-+	{
-+		const unsigned to = ((beside - OBJECT_ADDRESS(0)) / 0x50u) & 63u, len = g_trail_len[number];
-+		const unsigned start = (g_trail_head[number] + TRAIL - len) % TRAIL;
-+		const step_in *first = &g_trail[number][start];
-+		unsigned moved = 0, count = 0;
++		return 0u;
++	memset(OBJECT(object), 0, 0x50u);
++	OBJECT(object)->flags = 1u;
++	OBJECT(object)->kind = GOON_KIND;
++	OBJECT(object)->routine = ENTER;
++	OBJECT(object)->parameter = (uint8_t)type;
++	OBJECT(object)->x = OBJECT(turtle)->x + (uint32_t)((screen_x - (int16_t)OBJECT(turtle)->screen_x) * 256);
++	OBJECT(object)->y = OBJECT(turtle)->y;
++	OBJECT(object)->height = (uint16_t)(OBJECT(turtle)->floor_height << 8);
++	goon_of(object)->hat = 0u;
++	g_put_way[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	return object;
++}
 +
-+		while (moved < len && g_trail[number][(start + moved) % TRAIL].x == first->x && g_trail[number][(start + moved) % TRAIL].y == first->y
-+			&& g_trail[number][(start + moved) % TRAIL].height == first->height)
-+			moved++;
-+		for (unsigned at = moved > 8u ? moved - 8u : 0u; at < len; at++)
-+			g_path[to][count++] = g_trail[number][(start + at) % TRAIL];
-+		g_recorded[to] = (uint16_t)count;
-+		g_follow[to] = 0u;
-+		g_trailed[to] = 1u;
-+		if (getenv("TMNT_GOONS_LOG"))
-+			fprintf(stderr, "goon %u frame %llu comes in after a soldier out of the stage's scenery (%u frames of its way)\n", to,
-+				(unsigned long long)tmnt_board.frame, count);
++void mod_turtle_arrivals(int list_through)
++{
++	static uint64_t last_frame, last_arrival;
++	static uint32_t moved, x_before, y_before;
++	static int heading;             /* (the way the screen last moved across: 1 right, -1 left, 0 not yet) */
++	static uint64_t rushing;        /* (the last frame it moved on faster than a walker keeps up with) */
++	int x_step, y_step;
++	static unsigned arrivals, animals;
++	unsigned seats[4], playing = 0, limit, type, player;
++	bool right;
++	int screen_x;
++	uint32_t object;
++
++	if (!mod_goons_wanted() || mod_goon_block() == 0u)
++		return;
++	if (tmnt_board.frame > last_frame + 60u)        /* (an area starts) */
++	{
++		moved = 0u;
++		last_arrival = tmnt_board.frame;
++		x_before = spawn_x;
++		y_before = spawn_y;
++		heading = 0;
 +	}
-+	if (nearest_player(object) < 4u)
-+		OBJECT(beside)->x += (uint32_t)((across(object, OBJECT_ADDRESS(nearest_player(object))) < 0 ? 24 : -24) * 256);
-+	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu comes in beside soldier %u (type %u)\n", (unsigned)((beside - OBJECT_ADDRESS(0)) / 0x50u),
-+			(unsigned long long)tmnt_board.frame, number, OBJECT(beside)->parameter);
++	last_frame = tmnt_board.frame;
++	/* (how far the spawns' scroll has moved since the frame before) */
++	x_step = (int)(int32_t)(spawn_x - x_before);
++	y_step = (int)(int32_t)(spawn_y - y_before);
++	x_before = spawn_x;
++	y_before = spawn_y;
++	if (abs(x_step) < 0x2000 && abs(y_step) < 0x2000)       /* (not a jump to another part) */
++	{
++		moved += (uint32_t)(abs(x_step) + abs(y_step));
++		if (x_step != 0)
++			heading = x_step > 0 ? 1 : -1;
++		if (abs(x_step) + abs(y_step) > 0x300)
++			rushing = tmnt_board.frame;
++	}
++	/* (where the screen moves on by itself faster than 3 a frame, the highway's, none: they would be left behind) */
++	if (rushing != 0u && tmnt_board.frame < rushing + 120u)
++	{
++		moved = 0u;
++		last_arrival = tmnt_board.frame;
++		return;
++	}
++	if (list_through)
++		return;
++	for (unsigned seat = 0; seat < 4u; seat++)
++		if (in_play(seat))
++			seats[playing++] = seat;
++	if (playing == 0u)
++		return;
++	if (moved < (uint32_t)ARRIVE_EVERY << 8 && tmnt_board.frame < last_arrival + ARRIVE_WAIT)
++		return;
++	limit = playing <= 2u ? 2u : playing;
++	if (arrivals_about() >= limit)
++	{
++		if (moved > (uint32_t)ARRIVE_EVERY << 8)
++			moved = (uint32_t)ARRIVE_EVERY << 8;    /* (it comes once there is room) */
++		return;
++	}
++	player = seats[(tmnt_board.frame * 7u + arrivals) % playing];
++	/* (three in four from the side it moves toward, the rest from behind; where it has only risen, by turns) */
++	right = heading != 0 ? (arrivals % 4u != 3u) == (heading > 0) : (arrivals & 1u) != 0u;
++	screen_x = right ? 0x1A0 + 24 : 0x60 - 24;
++	if (arrivals++ % 3u == 2u && (!getenv("TMNT_GOONS_TYPE") || getenv("TMNT_GOONS_ANIMALS")) && !getenv("TMNT_GOONS_NO_ANIMALS"))
++		type = 37u + animals++ % 8u;
++	else
++		type = next_type();
++	if (zombie(type) || type == 16u)        /* (one that comes up out of the ground: on the screen, near its player) */
++	{
++		screen_x = (int16_t)OBJECT(OBJECT_ADDRESS(player))->screen_x + (right ? 72 : -72);
++		screen_x = screen_x < 0x70 ? 0x70 : screen_x > 0x190 ? 0x190 : screen_x;
++	}
++	object = arrive(type, player, screen_x);
++	moved = 0u;
++	last_arrival = tmnt_board.frame;
++	if (object && getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu comes in from the %s (type %u, at player %u's depth)\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame,
++			screen_x >= 0x1A0 ? "right" : screen_x < 0x60 ? "left" : "ground", type, player);
 +}
 +
 +/* ---- the stage's ledges ---- */
@@ -8800,8 +8827,6 @@ index 0000000..9aaaaf9
 +	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
 +	OBJECT(object)->height = (uint16_t)(height << 8);
 +	goon_of(object)->hat = 0u;
-+	g_follow[n] = 0u;
-+	g_trailed[n] = 0u;
 +	g_put_way[n] = (uint8_t)(way + 1u);
 +	g_put_number[n] = (uint8_t)number;
 +	g_put_flags[n] = (uint8_t)flags;
@@ -9731,28 +9756,6 @@ index 0000000..9aaaaf9
 +		return 1u;
 +	if (mod_goon_block() == 0u)
 +		return 0u;
-+	if ((OBJECT(object)->kind & 0x7Fu) == 0u)
-+	{
-+		come_beside(object);
-+		g_trail_len[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
-+	}
-+	else if ((OBJECT(object)->kind & 0x7Fu) != GOON_KIND)   /* (a thing of the stage's: where it is, kept) */
-+	{
-+		const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
-+		step_in *step;
-+
-+		if (g_trail_frame[n] + 1u != tmnt_board.frame)  /* (another thing than was here the frame before) */
-+			g_trail_len[n] = 0u;
-+		step = &g_trail[n][g_trail_head[n] % TRAIL];
-+		step->x = OBJECT(object)->x;
-+		step->y = OBJECT(object)->y;
-+		step->height = OBJECT(object)->height;
-+		step->shown = OBJECT(object)->flags & 0x80u;
-+		g_trail_head[n] = (uint8_t)((g_trail_head[n] + 1u) % TRAIL);
-+		if (g_trail_len[n] < TRAIL)
-+			g_trail_len[n]++;
-+		g_trail_frame[n] = tmnt_board.frame;
-+	}
 +	if ((OBJECT(object)->kind & 0x7Fu) != GOON_KIND)
 +		return 0u;
 +	g_type = g->type;
@@ -9941,10 +9944,10 @@ index 0000000..9aaaaf9
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..50ec6cf
+index 0000000..d600dcc
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,663 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -10490,6 +10493,15 @@ index 0000000..50ec6cf
 +		if (mod_player_character[player] < 4u && mod_weapon(player) == 8u && mod_weapon_uses(player) == 0u && g_shot_in[player] == 0u
 +			&& OBJECT(OBJECT_ADDRESS(player))->routine != 3u)
 +			mod_lose_weapon(player);
++		/* (hit, it lets go of what it carries, as there: player_hurt_end, player_drop_held; the thing drops, a thing to
++		   throw lies again and an animal runs off: objects/mod_goon.c) */
++		if (mod_weapon(player) >= MOD_HELD_ANIMAL && g_animal_in[player] == 0u && OBJECT(OBJECT_ADDRESS(player))->routine == 4u)
++		{
++			mod_lose_weapon(player);
++			if (logging())
++				fprintf(stderr, "pickup: frame %llu: player %u is hit and lets go of what it carries\n",
++					(unsigned long long)tmnt_board.frame, player);
++		}
 +		/* (its hands are empty once its throw is over: until then it shows the throw's animation) */
 +		if (g_animal_gone[player] && g_animal_in[player] == 0u && OBJECT(OBJECT_ADDRESS(player))->routine != 3u)
 +		{
@@ -10620,13 +10632,15 @@ index 5336a5e..35223c2 100644
  	}
  }
 diff --git a/src/objects/spawns.c b/src/objects/spawns.c
-index 5a6c9ee..dbbd129 100644
+index 5a6c9ee..97c25a3 100644
 --- a/src/objects/spawns.c
 +++ b/src/objects/spawns.c
-@@ -48,6 +48,11 @@ void spawn_enemies(void)
+@@ -48,6 +48,13 @@ void spawn_enemies(void)
  	if ((int8_t)SPAWN_DIRECTION(directions)->y < 0)
  		y_step = (uint16_t)(0u - y_step);
  	spawn_y += (int16_t)y_step;
++	if (!mod_springfield())         /* MOD: the other game's enemies on this area, on their own timing, from the sides */
++		mod_turtle_arrivals(SPAWN_RECORD(spawn_next)->x == 0xFFFFu);
 +	if (mod_springfield())          /* MOD: the other game's stage has its own enemies, and none of this area's things */
 +	{
 +		mod_springfield_spawns();
@@ -11342,10 +11356,10 @@ index e9ee112..942583b 100644
  	player = PLAYER_ADDRESS(0);
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..8460fcb
+index 0000000..5e44db7
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,471 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -11428,7 +11442,8 @@ index 0000000..8460fcb
 +     in play       the character's portrait; the score's digits at the top right; the life gauge, 4 cells of 8 steps
 +                   of a life of 40 (a turtle's 10 bars are 4 of that life each), going toward the life a step every
 +                   3 frames, its colour pulsing (runtime/src/video.c); the lives in big digits;
-+     not in play   PRESS START when its seat has lives bought, else INSERT COIN, and the score. */
++     not in play   CONTINUE and the count while the continue's countdown runs, GAME OVER after it or for a while once
++                   its lives run out, else PRESS START when its seat has lives bought, else INSERT COIN; and the score. */
 +static uint16_t hud_tile(const uint8_t *pair_list, unsigned number)
 +{
 +	return (uint16_t)(pair_list[2 * number] << 8 | pair_list[2 * number + 1]);
@@ -11506,11 +11521,30 @@ index 0000000..8460fcb
 +		}
 +		else
 +		{
++			/* (out of the game: while the turtle game's countdown to continue runs, when nobody plays, CONTINUE and
++			   its count in big digits, as that game's panel shows its own countdown; at its end, and for a while
++			   when its lives run out while others play on, GAME OVER, as there; else a coin in a seat's slot buys
++			   that seat its lives, and then it can come in) */
++			const bool counting = scene == 7u && scene_step == 1u;
++			const bool over = (scene == 7u && scene_step == 2u) || (players_out_of_lives & (1u << seat)) != 0u;
++
 +			g_gauge[seat] = 0u;     /* (it fills up as the player comes in) */
 +			hud_picture(cells, hud, MOD_HUD_EMPTY_FOOT, seat);
 +			hud_picture(cells, hud, MOD_HUD_TAB, seat);
-+			/* (a coin in a seat's slot buys that seat its lives: then it can come in) */
-+			hud_picture(cells, hud, PLAYER(player)->lives != 0u ? MOD_HUD_PRESS_START : MOD_HUD_INSERT_COIN, seat);
++			if (counting)
++			{
++				const unsigned count = continue_count < 99u ? continue_count : 99u;
++				const unsigned first = count >= 10u ? count / 10u : 10u, second = count % 10u;
++
++				hud_picture(cells, hud, MOD_HUD_CONTINUE, seat);
++				cells[1 * MOD_HUD_COLUMNS + 7] = (uint16_t)(hud_tile(hud->big, 2u * first) | seat << 12);
++				cells[2 * MOD_HUD_COLUMNS + 7] = (uint16_t)(hud_tile(hud->big, 2u * first + 1u) | seat << 12);
++				cells[1 * MOD_HUD_COLUMNS + 8] = (uint16_t)(hud_tile(hud->big, 2u * second) | seat << 12);
++				cells[2 * MOD_HUD_COLUMNS + 8] = (uint16_t)(hud_tile(hud->big, 2u * second + 1u) | seat << 12);
++			}
++			else
++				hud_picture(cells, hud, over ? MOD_HUD_GAME_OVER : PLAYER(player)->lives != 0u ? MOD_HUD_PRESS_START : MOD_HUD_INSERT_COIN,
++					seat);
 +		}
 +		/* (the score, a binary-coded decimal, its digits from the panel's right: colour row 0) */
 +		for (unsigned digit = 0; digit < 4u; digit++, score >>= 4)
