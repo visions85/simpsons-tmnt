@@ -1460,10 +1460,10 @@ index a549029..795ae6b 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..a595cae 100644
+index a0895c2..e23cd3a 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,227 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,229 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1564,6 +1564,8 @@ index a0895c2..a595cae 100644
 +int mod_wide_row(void);
 +void mod_wide_row_place(int *first_x, int *step, int *narrow);
 +void mod_set_compact_place(int first_x, int step);
++void mod_set_ranking_labels(int seats);
++int mod_ranking_labels(void);
 +void mod_compact_place(int *first_x, int *step);
 +const uint32_t *mod_hud_compact_cells(unsigned seat);
 +enum { MOD_HUD_FOOT, MOD_HUD_TAB, MOD_HUD_CONTINUE, MOD_HUD_INSERT_COIN, MOD_HUD_GAME_OVER, MOD_HUD_PRESS_START,
@@ -2391,10 +2393,10 @@ index 0000000..2cd42ae
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
-index 0000000..191c49a
+index 0000000..a6a39f8
 --- /dev/null
 +++ b/runtime/src/mod_hud.c
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,180 @@
 +/**
 + *    Name:        mod_hud.c
 + *    Description: MOD: the other game's players' panels, for the players whose characters are that game's
@@ -2532,6 +2534,20 @@ index 0000000..191c49a
 +int mod_wide_row(void)
 +{
 +	return g_wide_row;
++}
++
++/* The ranking of eight (src/system/mod_ranking.c): the seats whose label (1P to 8P) the video draws over its columns,
++   each in its seat's colours, players 5 to 8's too (runtime/src/video.c, draw_ranking_labels); 0 none */
++static int g_ranking_labels;
++
++void mod_set_ranking_labels(int seats)
++{
++	g_ranking_labels = seats;
++}
++
++int mod_ranking_labels(void)
++{
++	return g_ranking_labels;
 +}
 +
 +/* The compact row's place, where it is not the WIDE row: its first box's left and the next ones' step (TMNT Arcade's:
@@ -3467,7 +3483,7 @@ index 0000000..2807b28
 +	return view->floor[column * view->floor_rows + row];
 +}
 diff --git a/runtime/src/script.c b/runtime/src/script.c
-index c58551c..13b1fb4 100644
+index c58551c..c0dfb4e 100644
 --- a/runtime/src/script.c
 +++ b/runtime/src/script.c
 @@ -30,7 +30,8 @@ enum
@@ -3508,6 +3524,18 @@ index c58551c..13b1fb4 100644
  }
  
  static void set_control(int index, bool pressed)
+@@ -322,6 +333,11 @@ static void run_event(tmnt_script *script, const script_event *event, uint64_t f
+ 			tmnt_board.dsw[event->target] |= event->value;
+ 		break;
+ 	case ACTION_POKE:
++		if (event->address >= TMNT_WORK_RAM + TMNT_BOARD_WORK_RAM_SIZE && event->address < TMNT_WORK_RAM + TMNT_WORK_RAM_SIZE)
++		{
++			*tmnt_work_ram_byte(event->address) = event->value;    /* (MOD: players 5 to 8's bank, which no bus reaches) */
++			break;
++		}
+ 		tmnt_write16(event->address & ~1u, (uint16_t)(event->value << 8 | event->value),
+ 			(event->address & 1u) ? 0x00FFu : 0xFF00u);
+ 		break;
 diff --git a/runtime/src/sound_board.c b/runtime/src/sound_board.c
 index 45098b8..c5bb1e1 100644
 --- a/runtime/src/sound_board.c
@@ -3553,7 +3581,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..e81ba60 100644
+index 990b23e..ba0e6d1 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -4016,7 +4044,7 @@ index 990b23e..e81ba60 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -619,11 +938,251 @@ static void update_colours(void)
+@@ -619,11 +938,284 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -4186,6 +4214,39 @@ index 990b23e..e81ba60 100644
 +		}
 +}
 +
++/* MOD: the ranking of eight's labels (src/system/mod_ranking.c, mod_set_ranking_labels): "1P" to "8P" at the top of
++   each seat's column of 40 pixels, the fixed layer's font in the seat's colours, as the compact row's labels have
++   theirs (players 5 to 8 their markers': update_seat_colours) */
++#define RANKING_LABEL_Y (CLIP_TOP + 8)
++
++static void draw_ranking_labels(int seats)
++{
++	for (int seat = 0; seat < 8; seat++)
++	{
++		const int codes[2] = { 1 + seat, 'P' - 0x30 };
++
++		if (!((seats >> seat) & 1))
++			continue;
++		for (int letter = 0; letter < 2; letter++)
++		{
++			tile into;
++			const int x = 40 * seat + 8 + 8 * letter;
++
++			tile_of(0, -1, ((seat & 3) + 1) << 5, codes[letter], &into);
++			const int base = seat >= 4 ? SEAT_PEN + 16 * (seat & 3) : into.colour * 16;
++
++			for (int dy = 0; dy < 8; dy++)
++			{
++				uint32_t pens = row_pens(into.data + dy * 4);
++
++				for (int dx = 0; dx < 8; dx++, pens >>= 4)
++					if ((pens & 15) && x + dx >= CLIP_LEFT - g_left && x + dx <= CLIP_RIGHT + g_right)
++						g_bitmap[(RANKING_LABEL_Y + dy) * BITMAP_WIDTH + BITMAP_LEFT + x + dx] = (uint16_t)(base + (int)(pens & 15));
++			}
++		}
++	}
++}
++
 +/* MOD: a seat's box in the compact row of eight (runtime/src/mod_hud.c): its cells, each 8 pixels square, from the
 +   screen's top, 40 pixels a seat from its left */
 +static void draw_compact_seat(const mod_hud_data *hud, unsigned seat)
@@ -4269,7 +4330,7 @@ index 990b23e..e81ba60 100644
  void tmnt_video_set_layer_window(int map, int first, int last)
  {
  	if (map >= 1 && map <= 2)
-@@ -674,6 +1233,51 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -674,6 +1266,51 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		const bool wide = width > TMNT_VIDEO_WIDTH;
  
  		update_colours();
@@ -4321,7 +4382,7 @@ index 990b23e..e81ba60 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1285,78 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1318,80 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -4374,6 +4435,8 @@ index 990b23e..e81ba60 100644
 +				draw_hud_seat(mod_hud(), seat);
 +		for (unsigned seat = 0; !scene && g_compact && seat < 8u; seat++)
 +			draw_compact_seat(mod_hud(), seat);
++		if (mod_ranking_labels())
++			draw_ranking_labels(mod_ranking_labels());    /* MOD */
 +		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
 +		   and the row under it), an extra character's icon in its place (take_tile leaves the head's tiles out) */
 +		for (int seat = 0; seat < 4; seat++)
@@ -4401,7 +4464,7 @@ index 990b23e..e81ba60 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1369,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1404,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
@@ -4860,10 +4923,10 @@ index e60bb44..0db523f 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 83e666c..e880595 100644
+index 83e666c..3ff3081 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,103 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,108 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -4877,7 +4940,12 @@ index 83e666c..e880595 100644
 +void mod_hud_frame(void);    /* MOD: system/mod_select.c */
 +void mod_music_game_over(void);
 +void mod_select_fixed(bool fixed);    /* MOD: system/mod_select.c, for console/console.c */
-+void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y);    /* MOD: system/mod_select.c, for console/menu.c */
++void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y);
++void mod_ranking_frame(void);    /* MOD: system/mod_ranking.c */
++void mod_ranking_reset(void);
++bool mod_ranking_eight(void);
++void mod_scene_ranking(void);
++void mod_seat_pictures(uint32_t shown, int first_x, int step, int middle_y);    /* MOD: system/mod_select.c */    /* MOD: system/mod_select.c, for console/menu.c */
 +/* MOD: eight players. The board's four have their places in its work RAM; players 5 to 8 (seats 4 to 7) have
 +   theirs at the same places 4000 higher, in the work RAM the mod adds above the board's (runtime/include/tmnt/
 +   machine.h): their objects at 066000 on, their records at 064100 on, their inputs, presses and histories at
@@ -18267,14 +18335,15 @@ index f44ea99..5750d2f 100644
  	area_cleared = 0u;
  	scene = 2u;
 diff --git a/src/scenes/ranking.c b/src/scenes/ranking.c
-index 51f89c7..81c9a84 100644
+index 51f89c7..f37b5ca 100644
 --- a/src/scenes/ranking.c
 +++ b/src/scenes/ranking.c
-@@ -502,6 +502,7 @@ void leave_ranking(void)
+@@ -502,6 +502,8 @@ void leave_ranking(void)
  /* the game over, back to the attract mode's first step */
  void back_to_attract(void)
  {
 +	mod_music_game_over();    /* MOD */
++	mod_ranking_reset();
  	game_state = 1u;
  	game_step = 0u;
  	scene = 0u;
@@ -18345,7 +18414,7 @@ index cd0295a..a9104a6 100644
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
 diff --git a/src/system/frame.c b/src/system/frame.c
-index 74134d3..41fda41 100644
+index 74134d3..c3610b0 100644
 --- a/src/system/frame.c
 +++ b/src/system/frame.c
 @@ -279,6 +279,7 @@ void vblank_interrupt(void)
@@ -18364,18 +18433,31 @@ index 74134d3..41fda41 100644
  	return kept_bits;
  }
  
-@@ -488,6 +490,10 @@ void CONSOLE_ORIGINAL(run_attract)(void)
+@@ -488,6 +490,11 @@ void CONSOLE_ORIGINAL(run_attract)(void)
  /* the game's frame by its scene */
  void run_game(void)
  {
 +	mod_music_frame();    /* MOD: the other game's continue, GAME OVER and name entry tunes on its stages */
++	mod_ranking_frame();    /* MOD: the seats that play, for the ranking after the game */
 +	if (scene == 8u)
 +		mod_hud_frame();    /* MOD: the ranking's boxes the game's own (the players' boxes kept up otherwise as players
 +		                       join: mod_choose_characters, which the ranking does not ask for) */
  	switch (scene)
  	{
  	case 0:
-@@ -599,17 +605,22 @@ void check_starts(void)
+@@ -515,7 +522,10 @@ void run_game(void)
+ 		scene_continue();
+ 		return;
+ 	case 8:
+-		scene_ranking();
++		if (mod_ranking_eight())
++			mod_scene_ranking();    /* MOD: players 5 to 8 played: all eight ranked (system/mod_ranking.c) */
++		else
++			scene_ranking();
+ 		return;
+ 	}
+ }
+@@ -599,17 +609,22 @@ void check_starts(void)
  	uint32_t inputs = 0, player = 0;
  	uint8_t t1 = 0;
  
@@ -18401,7 +18483,7 @@ index 74134d3..41fda41 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -631,22 +642,27 @@ void check_joins(void)
+@@ -631,22 +646,27 @@ void check_joins(void)
  
  	if (game_on == 0u)
  		return;
@@ -18432,7 +18514,7 @@ index 74134d3..41fda41 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -820,7 +836,10 @@ void join_players(void)
+@@ -820,7 +840,10 @@ void join_players(void)
  		use_life_player_3();
  	if ((players_joining & 8u) != 0u)
  		use_life_player_4();
@@ -18444,7 +18526,7 @@ index 74134d3..41fda41 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_joining = 0u;
-@@ -843,9 +862,12 @@ void respawn_players(void)
+@@ -843,9 +866,12 @@ void respawn_players(void)
  		use_life_player_3();
  	if ((players_knocked_out & 8u) != 0u)
  		use_life_player_4();
@@ -18458,6 +18540,337 @@ index 74134d3..41fda41 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_knocked_out = 0u;
+diff --git a/src/system/mod_ranking.c b/src/system/mod_ranking.c
+new file mode 100644
+index 0000000..6798f85
+--- /dev/null
++++ b/src/system/mod_ranking.c
+@@ -0,0 +1,325 @@
++/**
++ *    Name:        mod_ranking.c
++ *    Description: MOD: the ranking after a game that players 5 to 8 played in (scenes/ranking.c has the cabinet's
++ *                 four): all eight players' scores into the table, their places, and the name entry for each of
++ *                 them in the top ten, eight columns across the screen
++ *
++ *    license:BSD-3-Clause
++ */
++#include "game.h"
++
++#include <string.h>
++
++/* The game's ranking (scenes/ranking.c) is the four seats': their scores into the table of 99 (the top ten with
++   initials), each player's column with his label, place, score and picture, and the top ten's initials entered with
++   each player's stick and buttons. With players 5 to 8 in the game it is this one in its place, its steps the same
++   (frame.c, run_game): the same table and rules (a score goes in above every one no higher, and each place that comes
++   above another player's moves his down one), the same coloured rows behind, the same digits, letters and sounds, in
++   eight columns of 40 pixels (the compact row's), each with the player's label, place, score, his character's
++   picture at half its size (system/mod_select.c, mod_seat_pictures), and his initials; every player of the top ten
++   enters his own at once with his own controls (players 5 to 8's in the second bank, system/mod_seats.c). */
++
++#define FIXED_COLUMN    12u         /* the fixed layer's column at the screen's left edge */
++#define COLUMN_STEP     5u          /* tiles a seat's column */
++#define PLACE_ROW       5u
++#define SCORE_ROW       8u
++#define PICTURE_MIDDLE  120         /* the pictures' middles, pixels down the screen */
++#define INITIALS_ROW    21u
++#define TABLE_ENTRIES   99u         /* the table's scores, ranking_scores(0) the best */
++#define NAMED_ENTRIES   10u         /* the first ten with initials, 4 bytes each */
++#define ENTRY_TIME      0x5DCu      /* the name entry's frames (as ranking_choose_entry's) */
++#define SHOWN_TIME      0x1E0u      /* the ranking's when nobody is in the top ten */
++#define LETTER_FRAMES   8u          /* a letter's step, as enter_initials (frame_count & 7) */
++
++static uint8_t g_played;            /* the seats that played in this game */
++static uint8_t g_place[SEATS];      /* each seat's place, 1 to 99; 0 none */
++static uint8_t g_entered[SEATS];    /* the initials a seat has entered, 0 to 3 */
++static uint8_t g_entering;          /* the seats in the top ten, entering their initials */
++static uint8_t g_held;              /* the seats whose button was held at the last step */
++static uint8_t g_seen[SEATS];       /* each seat's controls since the last step */
++
++/* each frame of a game (frame.c, run_game): the seats in play noted; a new game, none */
++void mod_ranking_frame(void)
++{
++	if (scene == 0u)
++		g_played = 0u;
++	else if (scene != 8u)
++		g_played |= players_in_play;
++}
++
++/* the game over, back to the attract (scenes/ranking.c, back_to_attract) */
++void mod_ranking_reset(void)
++{
++	g_played = 0u;
++	mod_set_ranking_labels(0);
++}
++
++/* whether this ranking is the eight seats' */
++bool mod_ranking_eight(void)
++{
++	return (g_played & 0xF0u) != 0u;
++}
++
++static uint32_t cell(unsigned row, unsigned column)
++{
++	return TILE_RAM + 2u * (row * 64u + column);
++}
++
++static unsigned column_of(unsigned seat)
++{
++	return FIXED_COLUMN + COLUMN_STEP * seat;
++}
++
++static uint8_t controls_of(unsigned seat)
++{
++	return RAM8(player_inputs_ADDRESS + (seat >= 4u ? SEAT_BANK : 0u) + (seat & 3u));
++}
++
++/* ---- the scores into the table ---- */
++
++static void initials_copy(unsigned to, unsigned from)
++{
++	for (unsigned at = 0; at < 4u; at++)
++		ranking_initials(4u * to + at) = ranking_initials(4u * from + at);
++}
++
++static void rank_eight(void)
++{
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		g_place[seat] = 0u;
++	for (unsigned n = SEATS; n-- > 0u;)    /* (as the game, the last seat first) */
++	{
++		const uint16_t score = PLAYER(SEAT_RECORD(n))->score;
++		unsigned at = 0;
++
++		if (!(g_played & (1u << n)))
++			continue;
++		while (at < TABLE_ENTRIES && ranking_scores(at) > score)
++			at++;
++		if (at == TABLE_ENTRIES)
++			continue;    /* (lower than all of them) */
++		for (unsigned k = TABLE_ENTRIES - 1u; k > at; k--)
++			ranking_scores(k) = ranking_scores(k - 1u);
++		ranking_scores(at) = score;
++		if (at < NAMED_ENTRIES)
++		{
++			for (unsigned k = NAMED_ENTRIES - 1u; k > at; k--)
++				initials_copy(k, k - 1u);
++			ranking_initials(4u * at) = 'A';
++			ranking_initials(4u * at + 1u) = 'A';
++			ranking_initials(4u * at + 2u) = 'A';
++			ranking_initials(4u * at + 3u) = 0u;
++		}
++		for (unsigned other = 0; other < SEATS; other++)
++			if (g_place[other] > at)
++				g_place[other] = g_place[other] < TABLE_ENTRIES ? (uint8_t)(g_place[other] + 1u) : 0u;
++		g_place[n] = (uint8_t)(at + 1u);
++	}
++	for (unsigned seat = 0; seat < 4u; seat++)
++		ranking_places(seat) = 0u;    /* (the game's four: none, this ranking's are its own) */
++}
++
++/* ---- the screen ---- */
++
++/* a place in the big digits with its ending (draw_ranking_place's tiles) */
++static void place_at(unsigned row, unsigned column, unsigned place)
++{
++	const unsigned ending = 2u * ((place % 100u >= 11u && place % 100u <= 13u) || place % 10u == 0u || place % 10u > 3u
++		? 3u : place % 10u - 1u);
++	const unsigned tens = place / 10u, units = place % 10u;
++	unsigned at = column;
++
++	if (tens)
++	{
++		io_write8(cell(row, at), 0u);
++		io_write8(cell(row, at) + 1u, big_font_tiles_table[2u * tens]);
++		io_write8(cell(row + 1u, at), 0u);
++		io_write8(cell(row + 1u, at) + 1u, big_font_tiles_table[2u * tens + 1u]);
++		at++;
++	}
++	io_write8(cell(row, at), 0u);
++	io_write8(cell(row, at) + 1u, big_font_tiles_table[2u * units]);
++	io_write8(cell(row + 1u, at), 0u);
++	io_write8(cell(row + 1u, at) + 1u, big_font_tiles_table[2u * units + 1u]);
++	io_write8(cell(row + 1u, at + 1u), 0u);
++	io_write8(cell(row + 1u, at + 1u) + 1u, ranking_place_tiles_1[ending]);
++	io_write8(cell(row + 1u, at + 2u), 0u);
++	io_write8(cell(row + 1u, at + 2u) + 1u, ranking_place_tiles_2[ending]);
++}
++
++/* a seat's three initials, the one being entered in the game's highlight (draw_initials) */
++static void initials_at(unsigned seat)
++{
++	const unsigned entry = g_place[seat] - 1u;
++
++	for (unsigned letter = 0; letter < 3u; letter++)
++		draw_initial((g_entering & (1u << seat)) && g_entered[seat] == letter ? 0xA0u : 0u,
++			ranking_initials(4u * entry + letter), cell(INITIALS_ROW, column_of(seat) + 1u + letter));    /* (side by
++			side in the middle of the column, not a cell apart as in the game's wider ones) */
++}
++
++static void pictures(void)
++{
++	uint32_t shown = 0;
++
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (g_place[seat])
++			shown |= 1u << seat;
++	mod_seat_pictures(shown, 20, 40, PICTURE_MIDDLE);
++}
++
++static void show_eight(void)
++{
++	(void)draw_ranking_background();
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const unsigned column = column_of(seat);
++		if (!(g_played & (1u << seat)))
++			continue;
++		draw_score_digits(cell(SCORE_ROW, column), SEAT_RECORD(seat) + 4u);    /* (the record's score, its +4) */
++		if (!g_place[seat])
++			continue;
++		place_at(PLACE_ROW, column, g_place[seat]);
++		if (g_place[seat] <= NAMED_ENTRIES)
++			initials_at(seat);
++	}
++	pictures();
++	mod_set_ranking_labels(g_played);    /* (their labels, 1P to 8P in their colours: the video's) */
++}
++
++/* ---- the name entry ---- */
++
++static void entry_over(uint16_t time, uint8_t step, bool named)
++{
++	uint8_t sound = 0xFEu;
++
++	queue_sound(sound);
++	if (named)
++		name_entered = 1u;    /* (BEST 10 PLAYERS after it, leave_ranking) */
++	ranking_time = time;
++	scene_step = step;
++}
++
++static void enter_eight(void)
++{
++	const uint16_t time = ranking_time;
++	unsigned done = 0;
++
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		g_seen[seat] |= controls_of(seat);
++	ranking_time = (uint16_t)(time - 1u);
++	if (time == 1u)
++	{
++		entry_over(0x3Cu, 7u, true);
++		return;
++	}
++	pictures();
++	if ((frame_count & (LETTER_FRAMES - 1u)) != 0u)
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const uint8_t controls = g_seen[seat], buttons = controls & 0x30u;
++		const unsigned entry = g_place[seat] - 1u;
++
++		g_seen[seat] = 0u;
++		if (!(g_entering & (1u << seat)) || g_entered[seat] >= 3u)
++		{
++			done++;
++			continue;
++		}
++		if (buttons && !(g_held & (1u << seat)))
++		{
++			g_entered[seat]++;
++			queue_sound_d0(0x1Du);    /* (a letter taken) */
++		}
++		else if (controls & 3u)
++		{
++			const unsigned at = 4u * entry + g_entered[seat];
++			const uint8_t letter = (uint8_t)(ranking_initials(at) - 0x40u);
++
++			ranking_initials(at) = (uint8_t)((((controls & 1u) ? letter - 1u : letter + 1u) & 0x1Fu) + 0x40u);
++			queue_sound_d0(1u);
++		}
++		g_held = (uint8_t)((g_held & ~(1u << seat)) | (buttons ? 1u << seat : 0u));
++		initials_at(seat);
++		if (g_entered[seat] >= 3u)
++			done++;
++	}
++	if (done == SEATS)
++		entry_over(0x78u, 6u, true);
++}
++
++/* ---- the scene ---- */
++
++void mod_scene_ranking(void)
++{
++	switch (scene_step)
++	{
++	case 0:
++		ranking_setup();    /* (the game's: the layers and the screen cleared, its scroll) */
++		return;
++	case 1:
++		rank_eight();
++		scene_step++;
++		return;
++	case 2:
++		show_eight();
++		scene_step++;
++		return;
++	case 3:
++	{
++		uint8_t sound = 0x71u;
++		bool ranked = false;
++
++		g_entering = 0u;
++		for (unsigned seat = 0; seat < SEATS; seat++)
++		{
++			ranked = ranked || g_place[seat] != 0u;
++			g_entered[seat] = 3u;
++			if (g_place[seat] && g_place[seat] <= NAMED_ENTRIES)
++			{
++				g_entering |= (uint8_t)(1u << seat);
++				g_entered[seat] = 0u;
++			}
++			g_seen[seat] = 0u;
++		}
++		if (!ranked)
++		{
++			back_to_attract();
++			return;
++		}
++		queue_sound(sound);
++		g_held = 0xFFu;    /* (a button held from the play is no letter) */
++		show_eight();
++		ranking_time = g_entering ? ENTRY_TIME : SHOWN_TIME;
++		scene_step = g_entering ? 5u : 4u;
++		return;
++	}
++	case 4:    /* (nobody in the top ten: the ranking a while, or a button) */
++	{
++		const uint16_t time = ranking_time;
++		uint8_t buttons = 0;
++
++		pictures();
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			buttons |= controls_of(seat);
++		ranking_time = (uint16_t)(time - 1u);
++		if (time == 1u || (buttons & 0x30u))
++			entry_over(0x3Cu, 7u, false);
++		return;
++	}
++	case 5:
++		enter_eight();
++		return;
++	case 6:
++		pictures();
++		ranking_entry_done();
++		break;
++	case 7:
++		pictures();
++		ranking_end_wait();
++		break;
++	}
++	if (game_state != 2u)
++		mod_set_ranking_labels(0);    /* (left for BEST 10 PLAYERS or the attract: the labels off) */
++}
 diff --git a/src/system/mod_seats.c b/src/system/mod_seats.c
 new file mode 100644
 index 0000000..e238118
@@ -18741,10 +19154,10 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..2beff34
+index 0000000..da3bf67
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,880 @@
+@@ -0,0 +1,903 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -18890,6 +19303,14 @@ index 0000000..2beff34
 +
 +void mod_hud_frame(void)
 +{
++	if (game_state == 2u && scene == 8u && mod_ranking_eight())
++	{
++		/* (the ranking of eight, system/mod_ranking.c: its own columns, no boxes, no panels) */
++		mod_hud_compact(0, 0u, NULL);
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			mod_hud_set(seat, 0, NULL);
++		return;
++	}
 +	mod_seat_boxes();        /* (players 5 to 8's boxes, under the four's: system/mod_seats.c) */
 +	static const uint8_t k_portraits[4] = { MOD_HUD_LISA, MOD_HUD_BART, MOD_HUD_MARGE, MOD_HUD_HOMER };
 +	const mod_hud_data *hud = mod_hud();
@@ -19374,49 +19795,64 @@ index 0000000..2beff34
 +   'shown' those drawn (a bit a character), the others off. A turtle's picture is its own two sprites as the game's
 +   (character 0 in sprites 6 and 7, as seat 0's), an extra character's portrait in the sprites of its own number's
 +   seat */
++/* a character's picture at half its size in the sprites of 'place' (0 to 7: a turtle's picture in sprites 6 and 7 for
++   0, as seat 0's; a portrait in place 0's portrait sprites, PORTRAIT_SLOT on), its middle 'middle_x' across the screen
++   and 'middle_y' down; or those sprites off */
++static void half_picture(unsigned place, unsigned character, bool on, int middle_x, int middle_y)
++{
++	const unsigned slot = picture_slot(place), first = PORTRAIT_SLOT + PORTRAIT_SLOTS * place;
++	const int x = middle_x + 96, y = 240 - middle_y;
++	unsigned count = 0;
++	const uint32_t list = character >= 4u && on ? mod_portrait(character, &count) : 0u;
++
++	write_portrait(first, 0u, 0u, 0u, 0u, -1);      /* (off) */
++	io_write8(SPRITE_RAM + 8u * slot, (uint8_t)(2u * place));
++	io_write8(SPRITE_RAM + 8u * (slot + 1u), (uint8_t)(2u * place + 1u));
++	if (!on)
++		return;
++	if (character < 4u)
++	{
++		const uint32_t sprites = turtle_picture_sprites_ADDRESS + ((uint32_t)character << 4);
++
++		for (unsigned half = 0; half < 2u; half++)
++			zoomed_sprite(slot + half, 2u * place + half, PICTURE_SPRITE_BYTE(sprites + 8u * half + 1u),
++				PICTURE_SPRITE_BYTE(sprites + 8u * half + 2u), PICTURE_SPRITE_BYTE(sprites + 8u * half + 3u), 0u, x, y,
++				8u | (1u + half));
++		return;
++	}
++	if (count > PORTRAIT_SLOTS)
++		count = PORTRAIT_SLOTS;
++	for (unsigned index = 0; index < count; index++)
++	{
++		/* (as eight_pictures: each piece's middle half as far from the picture's middle) */
++		const uint32_t entry = list + 8u * index;
++		const uint8_t size_code = (uint8_t)DATA8(entry), flips = (uint8_t)DATA8(entry + 3u);
++		const int w = 16 * k_cells_wide[size_code >> 5], h = 16 * k_cells_high[size_code >> 5];
++		const unsigned piece = flips & 0x0Fu;
++		const int pieces = !piece ? 1 : (piece & 7u) >= 3u ? 4 : 2, which = !piece ? 0 : (int)(piece & 7u) - (pieces == 4 ? 3 : 1);
++		const bool down = (piece & 8u) != 0u;
++		const int left = x + DATA16S(entry + 4u), top = y - 64 + DATA16S(entry + 6u);
++		const int piece_x = left + (down ? w : (pieces - 2 * which) * w) / 2;
++		const int middle = top - (down ? (pieces - 2 * which) * h : h) / 2;
++
++		zoomed_sprite(first + index, first + index, size_code, (uint8_t)DATA8(entry + 1u), (uint8_t)DATA8(entry + 2u),
++			flips, x + (piece_x - x) / 2, y + (middle - y) / 2, piece);
++	}
++}
++
 +void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y)
 +{
 +	for (unsigned character = 0; character < SEATS; character++)
-+	{
-+		const unsigned slot = picture_slot(character), first = PORTRAIT_SLOT + PORTRAIT_SLOTS * character;
-+		const int x = first_x + step * (int)character + 96, y = 240 - middle_y;
-+		unsigned count = 0;
-+		const uint32_t list = character >= 4u && (shown & (1u << character)) ? mod_portrait(character, &count) : 0u;
++		half_picture(character, character, (shown & (1u << character)) != 0u, first_x + step * (int)character, middle_y);
++}
 +
-+		write_portrait(first, 0u, 0u, 0u, 0u, -1);      /* (off) */
-+		io_write8(SPRITE_RAM + 8u * slot, (uint8_t)(2u * character));
-+		io_write8(SPRITE_RAM + 8u * (slot + 1u), (uint8_t)(2u * character + 1u));
-+		if (!(shown & (1u << character)))
-+			continue;
-+		if (character < 4u)
-+		{
-+			const uint32_t sprites = turtle_picture_sprites_ADDRESS + ((uint32_t)character << 4);
-+
-+			for (unsigned half = 0; half < 2u; half++)
-+				zoomed_sprite(slot + half, 2u * character + half, PICTURE_SPRITE_BYTE(sprites + 8u * half + 1u),
-+					PICTURE_SPRITE_BYTE(sprites + 8u * half + 2u), PICTURE_SPRITE_BYTE(sprites + 8u * half + 3u), 0u, x, y,
-+					8u | (1u + half));
-+			continue;
-+		}
-+		if (count > PORTRAIT_SLOTS)
-+			count = PORTRAIT_SLOTS;
-+		for (unsigned index = 0; index < count; index++)
-+		{
-+			/* (as eight_pictures: each piece's middle half as far from the picture's middle) */
-+			const uint32_t entry = list + 8u * index;
-+			const uint8_t size_code = (uint8_t)DATA8(entry), flips = (uint8_t)DATA8(entry + 3u);
-+			const int w = 16 * k_cells_wide[size_code >> 5], h = 16 * k_cells_high[size_code >> 5];
-+			const unsigned piece = flips & 0x0Fu;
-+			const int pieces = !piece ? 1 : (piece & 7u) >= 3u ? 4 : 2, which = !piece ? 0 : (int)(piece & 7u) - (pieces == 4 ? 3 : 1);
-+			const bool down = (piece & 8u) != 0u;
-+			const int left = x + DATA16S(entry + 4u), top = y - 64 + DATA16S(entry + 6u);
-+			const int middle_x = left + (down ? w : (pieces - 2 * which) * w) / 2;
-+			const int middle = top - (down ? (pieces - 2 * which) * h : h) / 2;
-+
-+			zoomed_sprite(first + index, first + index, size_code, (uint8_t)DATA8(entry + 1u), (uint8_t)DATA8(entry + 2u),
-+				flips, x + (middle_x - x) / 2, y + (middle - y) / 2, piece);
-+		}
-+	}
++/* MOD: the ranking after a game with players 5 to 8 (system/mod_ranking.c): each seat's character's picture, half its
++   size, in the seat's own sprites ('shown' a bit a seat, the others off), the first one's middle 'first_x' across and
++   the next ones' 'step' further, their middles 'middle_y' down */
++void mod_seat_pictures(uint32_t shown, int first_x, int step, int middle_y)
++{
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		half_picture(seat, mod_player_character[seat] & 7u, (shown & (1u << seat)) != 0u, first_x + step * (int)seat, middle_y);
 +}
 +
 +/* the names of those who choose, under their pictures, short: a name in the middle of its seat's 40 pixels, every

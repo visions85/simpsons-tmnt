@@ -183,6 +183,13 @@ words in a panel flash white and pink as there, a round of 40 frames. On the ran
 the turtle game's box, with the score and the place over the picture, as the game draws them there; the other game's
 characters' pictures are their portraits.
 
+When players 5 to 8 played in the game, the ranking is all eight's (`src/system/mod_ranking.c`; the game's own is the
+cabinet's four): every player's score goes into the table with the game's rules (above every score no higher, the
+places of those already in it moving down), and the screen has eight columns of 40 pixels, each with the player's
+label (1P to 8P, players 5 to 8 in their markers' colours), place, score, character's picture at half its size and,
+for the top ten, initials. Every one of the top ten types his own at once with his own controls, as the game's name
+entry has them (left and right a letter, a button the next), then BEST 10 PLAYERS as ever.
+
 ### Springfield, a stage of the other game's (a first step)
 
 In TMNT, OPTIONS > MOD > STAGE chooses the stage; in TMNT Arcade, up and down on the screen where the players choose
@@ -594,6 +601,8 @@ mod/tests/check_stages.sh     plays both of the other game's stages through on i
                               level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
+mod/tests/check_ranking.sh    eight players with set scores to the ranking of eight, two of them typing their initials
+                              (mod/tests/eight_ranking.txt), and checks the table after it
 mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken by
                               the game (console_mod_page.txt), eight players in on its choice playing Krustyland
                               through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in

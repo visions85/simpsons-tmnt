@@ -1,0 +1,47 @@
+# MOD test: eight players (mod/tests/check_ranking.sh) come in, their scores set at frame 2000 (players 1 to 4's records at
+# 060100, players 5 to 8's in the second bank at 064100: the score at +4), then stand still until the game is over; on
+# the ranking of eight (src/system/mod_ranking.c) player 8 and player 5 type their initials with their own controls
+705 press coin1
+710 press coin2
+715 press coin3
+720 press coin4
+725 press coin5
+730 press coin6
+735 press coin7
+740 press coin8
+765 press jump1
+770 press jump2
+775 press jump3
+780 press jump4
+785 press jump5
+790 press jump6
+795 press jump7
+800 press jump8
+2000 poke 060104 01
+2000 poke 060105 50
+2000 poke 06010C 02
+2000 poke 06010D 50
+2000 poke 060114 03
+2000 poke 060115 50
+2000 poke 06011C 04
+2000 poke 06011D 50
+2000 poke 064104 05
+2000 poke 064105 50
+2000 poke 06410C 06
+2000 poke 06410D 50
+2000 poke 064114 07
+2000 poke 064115 50
+2000 poke 06411C 08
+2000 poke 06411D 50
+7900 press right8 2
+7920 press right8 2
+7940 press attack8 2
+7960 press right8 2
+7980 press attack8 2
+8000 press attack8 2
+7900 press right5 2
+7940 press attack5 2
+7960 press left5 2
+7980 press left5 2
+8000 press attack5 2
+8040 press attack5 2
