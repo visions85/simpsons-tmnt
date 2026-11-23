@@ -110,10 +110,10 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..8c43fd0 100644
+index a0895c2..040a247 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,184 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,188 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -237,12 +237,16 @@ index a0895c2..8c43fd0 100644
 +	int shake;                      /* how far it is shaken up or down this frame */
 +	const uint8_t *spawns;          /* that game's enemies of the stage, 13 bytes each (mod/tools/build_stage.py) */
 +	int spawn_count;
++	const uint8_t *floor;           /* its floor where its file gives it: a byte a cell of 8, a column after another */
++	int floor_columns, floor_rows;
 +} mod_stage_view;
 +void mod_stage_load(const char *folder);
-+unsigned mod_stage_chosen(void);        /* (the stage the players chose to play: 0 the turtle game's own, 1 Springfield) */
++unsigned mod_stage_chosen(void);        /* (the stage the players chose to play: 0 the turtle game's own, 1 Springfield, 2 Krustyland) */
++int mod_stage_floor(int column, int row);
 +void mod_stage_choose(unsigned which);
 +unsigned mod_stage_count(void);
-+int mod_springfield(void);              /* (the first area is being played as Springfield: objects/mod_goon.c) */
++int mod_springfield(void);              /* (the first area is being played as one of the other game's stages: objects/mod_goon.c) */
++int mod_krustyland(void);               /* (... as its second, Krustyland) */
 +void mod_springfield_jump_in_start(uint32_t object);
 +void mod_springfield_jump_in(void);
 +void mod_turtle_arrivals(int list_through);
@@ -1453,10 +1457,10 @@ index 0000000..c49ab04
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..9717f09
+index 0000000..2c13992
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,358 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1476,8 +1480,11 @@ index 0000000..9717f09
 +#include <stdbool.h>
 +#include <string.h>
 +
-+static uint8_t *g_file;
-+static mod_stage_view g_view;
++/* the other game's stages: 0 its first, Springfield (stage.bin), 1 its second, Krustyland (stage2.bin) */
++static uint8_t *g_files[2];
++static mod_stage_view g_views[2];
++#define g_file g_files[0]
++#define g_view g_views[0]
 +
 +/* The boss's palette effects (mod/tools/build_stage.py, shade_block): his colours by the fifths of his life left
 +   (0 to 5), and the others his program asks for (MOD_BOSS_), each its steps of so many frames of the same few
@@ -1663,66 +1670,92 @@ index 0000000..9717f09
 +	}
 +}
 +
-+void mod_stage_load(const char *folder)
++/* one stage's file: its backdrop, then that game's enemies of the stage (how many, then 13 bytes each), then the
++   boss's colours ('SHD2', the first stage's) or the stage's floor ('FLR1', the second's) */
++static void load_one(const char *path, unsigned which)
 +{
-+	char path[1024];
-+	FILE *file;
++	FILE *file = fopen(path, "rb");
++	mod_stage_view *view = &g_views[which];
++	uint8_t *data;
 +	long size;
 +
-+	if (g_file || !folder)
-+		return;
-+	snprintf(path, sizeof(path), "%s/simpsons/stage.bin", folder);
-+	file = fopen(path, "rb");
 +	if (!file)
 +		return;
 +	fseek(file, 0, SEEK_END);
 +	size = ftell(file);
 +	fseek(file, 0, SEEK_SET);
-+	g_file = (uint8_t *)malloc((size_t)(size > 0 ? size : 1));
-+	if (!g_file || size < 12 || fread(g_file, 1, (size_t)size, file) != (size_t)size || memcmp(g_file, "STG1", 4) != 0)
++	data = (uint8_t *)malloc((size_t)(size > 0 ? size : 1));
++	if (!data || size < 12 || fread(data, 1, (size_t)size, file) != (size_t)size || memcmp(data, "STG1", 4) != 0)
 +	{
-+		free(g_file);
-+		g_file = NULL;
++		free(data);
 +		fclose(file);
 +		return;
 +	}
 +	fclose(file);
-+	g_view.width = g_file[4] << 8 | g_file[5];
-+	g_view.height = g_file[6] << 8 | g_file[7];
-+	g_view.tiles = g_file[8] << 8 | g_file[9];
-+	g_view.rows = g_file[10] << 8 | g_file[11];
-+	g_view.palette = g_file + 12;
-+	g_view.cells = g_view.palette + 48 * g_view.rows;
-+	g_view.layer[0] = g_view.cells + 64 * g_view.tiles;
-+	g_view.layer[1] = g_view.layer[0] + 2 * g_view.width * g_view.height;
-+	if (g_view.rows > MOD_STAGE_ROWS || (size_t)size < (size_t)(g_view.layer[1] - g_file) + 2u * (size_t)g_view.width * (size_t)g_view.height)
++	memset(view, 0, sizeof(*view));
++	view->width = data[4] << 8 | data[5];
++	view->height = data[6] << 8 | data[7];
++	view->tiles = data[8] << 8 | data[9];
++	view->rows = data[10] << 8 | data[11];
++	view->palette = data + 12;
++	view->cells = view->palette + 48 * view->rows;
++	view->layer[0] = view->cells + 64 * view->tiles;
++	view->layer[1] = view->layer[0] + 2 * view->width * view->height;
++	if (view->rows > MOD_STAGE_ROWS || (size_t)size < (size_t)(view->layer[1] - data) + 2u * (size_t)view->width * (size_t)view->height)
 +	{
-+		free(g_file);
-+		g_file = NULL;
++		free(data);
 +		return;
 +	}
-+	/* (after the layers, that game's enemies of the stage: how many, then 13 bytes each) */
++	g_files[which] = data;
 +	{
-+		const uint8_t *after = g_view.layer[1] + 2 * g_view.width * g_view.height;
-+		const size_t left = (size_t)size - (size_t)(after - g_file);
++		const uint8_t *after = view->layer[1] + 2 * view->width * view->height;
++		const size_t left = (size_t)size - (size_t)(after - data);
++		const uint8_t *rest;
++		size_t rest_left;
 +
-+		g_view.spawn_count = left >= 2u ? after[0] << 8 | after[1] : 0;
-+		g_view.spawns = after + 2;
-+		if (left < 2u + 13u * (size_t)g_view.spawn_count)
-+			g_view.spawn_count = 0;
-+		else
-+			shade_load(g_view.spawns + 13 * g_view.spawn_count, (size_t)(g_file + size - (g_view.spawns + 13 * g_view.spawn_count)));
++		view->spawn_count = left >= 2u ? after[0] << 8 | after[1] : 0;
++		view->spawns = after + 2;
++		if (left < 2u + 13u * (size_t)view->spawn_count)
++		{
++			view->spawn_count = 0;
++			return;
++		}
++		rest = view->spawns + 13 * view->spawn_count;
++		rest_left = (size_t)(data + size - rest);
++		if (which == 0u)
++			shade_load(rest, rest_left);
++		else if (rest_left >= 7u && memcmp(rest, "FLR1", 4) == 0
++			&& rest_left >= 7u + (size_t)(rest[4] << 8 | rest[5]) * rest[6])
++		{
++			view->floor_columns = rest[4] << 8 | rest[5];
++			view->floor_rows = rest[6];
++			view->floor = rest + 7;
++		}
 +	}
 +}
 +
++void mod_stage_load(const char *folder)
++{
++	char path[1024];
++
++	if (g_file || !folder)
++		return;
++	snprintf(path, sizeof(path), "%s/simpsons/stage.bin", folder);
++	load_one(path, 0u);
++	if (!g_file)
++		return;
++	snprintf(path, sizeof(path), "%s/simpsons/stage2.bin", folder);
++	load_one(path, 1u);
++}
++
 +/* The stage the players chose before the game started (system/mod_select.c): 0 the turtle game's own stages, 1 the
-+   other game's first, Springfield's downtown. TMNT_STAGE=1 chooses it from the start, for tests. Only the stages
-+   whose data is there can be chosen. */
++   other game's first, Springfield's downtown, 2 its second, Krustyland. TMNT_STAGE=1 or 2 chooses it from the
++   start, for tests. Only the stages whose data is there can be chosen. */
 +static int g_chosen = -1;
 +
 +unsigned mod_stage_count(void)
 +{
-+	return g_file ? 2u : 1u;
++	return !g_files[0] ? 1u : !g_files[1] ? 2u : 3u;
 +}
 +
 +unsigned mod_stage_chosen(void)
@@ -1748,7 +1781,11 @@ index 0000000..9717f09
 +
 +void mod_stage_camera(int on, int x, int y)
 +{
-+	g_view.shake = g_shake ? ((g_shake & 2u) ? 3 : -3) : 0;
++	const unsigned which = mod_stage_chosen() == 2u ? 1u : 0u;
++	mod_stage_view *const view = &g_views[which];
++
++	g_views[1u - which].on = 0;
++	view->shake = g_shake ? ((g_shake & 2u) ? 3 : -3) : 0;
 +	if (g_shake)
 +		g_shake--;
 +	if (getenv("TMNT_STAGE_LOG"))
@@ -1756,16 +1793,31 @@ index 0000000..9717f09
 +		static int count;
 +
 +		if (count++ % 600 == 0)
-+			fprintf(stderr, "stage: wanted %d, loaded %d, the layer at %d, %d\n", on, g_file != NULL, x, y);
++			fprintf(stderr, "stage: wanted %d, loaded %d, the layer at %d, %d\n", on, g_files[which] != NULL, x, y);
 +	}
-+	g_view.on = on && g_file != NULL;
-+	g_view.x = x;
-+	g_view.y = y;
++	view->on = on && g_files[which] != NULL;
++	view->x = x;
++	view->y = y;
 +}
 +
++/* the view of the stage being played (or chosen) */
 +const mod_stage_view *mod_stage(void)
 +{
-+	return g_file ? &g_view : NULL;
++	const unsigned which = mod_stage_chosen() == 2u ? 1u : 0u;
++
++	return g_files[which] ? &g_views[which] : NULL;
++}
++
++/* where the stage being played has floor: whether the cell 'row' rows below its floor's top line (the map's line
++   128) of the column of 8 pixels 'column' across its map is floor; -1 where the stage gives none (its first) */
++int mod_stage_floor(int column, int row)
++{
++	const mod_stage_view *view = mod_stage();
++
++	if (!view || !view->floor || row < 0 || row >= view->floor_rows)
++		return -1;
++	column = column < 0 ? 0 : column >= view->floor_columns ? view->floor_columns - 1 : column;
++	return view->floor[column * view->floor_rows + row] == 1u;
 +}
 diff --git a/runtime/src/script.c b/runtime/src/script.c
 index c58551c..13b1fb4 100644
@@ -2990,10 +3042,10 @@ index 886f6e7..1923540 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..6327425
+index 0000000..a643750
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7730 @@
+@@ -0,0 +1,7769 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -8682,6 +8734,9 @@ index 0000000..6327425
 +	static const int16_t k_down_x[6] = { 0, 96, -128, 128, -64, 0 }, k_down_speed[6] = { 0x100, 0x100, 0x200, -0x80, 0, 0 };
 +	static const int16_t k_float_x[4] = { 128, 64, 0, -64 };
 +
++	if (g->step == 0u && g->put && !g->from_back && g->paces != E_RUN)      /* (by its stage's list another way in,
++	                                   under a balloon, floating down, charging in...: as any goon takes it) */
++		g->put = 0u;
 +	if (g->step == 0u && g->put)    /* (put in by its stage's list: its way in starts where it is) */
 +	{
 +		const bool right = (int16_t)OBJECT(object)->screen_x >= 0x100;
@@ -9543,7 +9598,16 @@ index 0000000..6327425
 +   game's own stages follow from their first. */
 +int mod_springfield(void)
 +{
-+	return mod_stage_chosen() == 1u && area == 0u;
++	return (mod_stage_chosen() == 1u || mod_stage_chosen() == 2u) && area == 0u;
++}
++
++/* The other game's second stage, Krustyland, is played the same way, from its own file (mod/tools/build_stage.py:
++   stage2.bin): its backdrop, its enemies from its list with its locks, its floor and its tune. Not yet: its things,
++   its boss (the Krusty balloon) and its closing scene; for now it is over once the screen is at its end. After
++   Springfield it comes next, and after it the turtle game's own stages. */
++int mod_krustyland(void)
++{
++	return mod_stage_chosen() == 2u && area == 0u;
 +}
 +
 +/* The street's floor, as that game's (read from its floor data: mod/tools, the floor's decode). It is the same band
@@ -9558,6 +9622,23 @@ index 0000000..6327425
 +
 +	if (!mod_springfield())
 +		return;
++	if (mod_krustyland())           /* (that stage's own floor, from its file: its map's 16 rows from the line 128 down,
++	                                   which are the floor map's rows 16 to 31, the street's band and two behind it) */
++	{
++		for (int column = 0; column < 64; column++)
++		{
++			const int place = layer - 96 + (((8 * column - (layer - 96)) % 512) + 512) % 512;
++
++			for (int row = 0; row < 16; row++)
++			{
++				const int floor = mod_stage_floor((place - 32) / 8, row);
++
++				if (floor >= 0)
++					FLOOR_MAP_CELL(floor_map_ADDRESS + (uint32_t)(16 + row) * 64u + (uint32_t)column)->cell = floor ? 0x01u : 0xFFu;
++			}
++		}
++		return;
++	}
 +	for (int column = 0; column < 64; column++)
 +	{
 +		/* (the column's place in the layer's map nearest the screen, and what is there of the stage: the stage's
@@ -9612,7 +9693,7 @@ index 0000000..6327425
 +	g_put_number[n] = (uint8_t)number;
 +	g_put_flags[n] = (uint8_t)flags;
 +	if (getenv("TMNT_GOONS_LOG"))
-+		fprintf(stderr, "goon %u frame %llu comes in beside Springfield's street (type %u, way %u, at %d, %d)\n", n,
++		fprintf(stderr, "goon %u frame %llu comes in on the other game's stage (type %u, way %u, at %d, %d)\n", n,
 +			(unsigned long long)tmnt_board.frame, type, way, screen_x, depth);
 +	return object;
 +}
@@ -9621,11 +9702,19 @@ index 0000000..6327425
 +   first area's first part goes, so that part's end and its layers' limits are Springfield's here (the area's back
 +   layer starts 32 across); after it the area has no other part: it is over, as the area's own last part is. */
 +#define SPRINGFIELD_END ((1359u + 32u) << 8)
++/* (Krustyland's screen scrolls to 1871 across its stage: its camera's record, stage_slots[1]) */
++#define KRUSTYLAND_END ((1871u + 32u) << 8)
++
++static uint32_t stage_end(void)
++{
++	return mod_krustyland() ? KRUSTYLAND_END : SPRINGFIELD_END;
++}
 +
 +uint32_t mod_scroll_end(uint32_t end)
 +{
-+	/* (Springfield's ends once its boss is beaten: until then its part goes on, its screen at the stage's end) */
-+	return !mod_springfield() ? end : g_wrestler_beaten || getenv("TMNT_NO_BOSS") ? SPRINGFIELD_END : 0xFFFFFFFFu;
++	/* (Springfield's ends once its boss is beaten: until then its part goes on, its screen at the stage's end;
++	   Krustyland's, which has no boss yet, at its end) */
++	return !mod_springfield() ? end : g_wrestler_beaten || getenv("TMNT_NO_BOSS") || mod_krustyland() ? stage_end() : 0xFFFFFFFFu;
 +}
 +
 +unsigned mod_scroll_mode(unsigned mode)
@@ -10236,8 +10325,8 @@ index 0000000..6327425
 +
 +void mod_springfield_title(void)
 +{
-+	springfield_line(13u, "STAGE 1");
-+	springfield_line(15u, "DOWNTOWN SPRINGFIELD");
++	springfield_line(13u, mod_krustyland() ? "STAGE 2" : "STAGE 1");
++	springfield_line(15u, mod_krustyland() ? "KRUSTYLAND" : "DOWNTOWN SPRINGFIELD");
 +	g_title_until = tmnt_board.frame + 0xB4u;
 +}
 +
@@ -10423,8 +10512,10 @@ index 0000000..6327425
 +				(unsigned long long)tmnt_board.frame);
 +		return;
 +	}
++	/* (as deep as its floor goes: Krustyland's is two rows deeper) */
 +	springfield_put(record[6], behind ? across - scroll + 96 : (flags & 1) ? 0x50 : 0x1B0,
-+		behind ? depth : depth < 0x10 ? 0x10 : depth > 0x6C ? 0x6C : depth, record[5], record[7], record[8], (unsigned)flags);
++		behind ? depth : depth < 0x10 ? 0x10 : depth > (mod_krustyland() ? 0x7C : 0x6C) ? (mod_krustyland() ? 0x7C : 0x6C) : depth,
++		record[5], record[7], record[8], (unsigned)flags);
 +}
 +
 +void mod_springfield_spawns(void)
@@ -10444,13 +10535,13 @@ index 0000000..6327425
 +		g_spring_lock = 0u;
 +		g_spring_waiting = 0u;
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
-+			mod_music(0x8100u);
++			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
 +	}
 +	last_frame = tmnt_board.frame;
 +	if (scroll_segment == 0u)       /* (the screen scrolls as far as that game's does) */
 +	{
-+		LAYER(LAYER_A)->x_max = SPRINGFIELD_END;
-+		LAYER(LAYER_B)->x_max = SPRINGFIELD_END;
++		LAYER(LAYER_A)->x_max = stage_end();
++		LAYER(LAYER_B)->x_max = stage_end();
 +	}
 +	mod_springfield_floor();        /* (the floor's two rows that change along the stage) */
 +	springfield_closing();
@@ -10468,7 +10559,7 @@ index 0000000..6327425
 +		const bool full = springfield_enemies() > k_limit[springfield_level() & 7u] + (players_all() - players());
 +
 +		/* (the boss, once the screen is at the stage's end: his tune and his entrance) */
-+		if (!full && !g_spring_boss && scroll >= 1359 - 8 && !getenv("TMNT_NO_BOSS"))
++		if (!full && !g_spring_boss && scroll >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
 +		{
 +			g_spring_boss = true;
 +			springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
@@ -12935,7 +13026,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index ccb9bfd..e2d4bfd 100644
+index ccb9bfd..3bfccec 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -12968,13 +13059,14 @@ index ccb9bfd..e2d4bfd 100644
  		return;
  	scene = 5u;
  	scene_step = 0u;
-@@ -751,6 +754,15 @@ void area_exit_next_area(void)
+@@ -751,6 +754,16 @@ void area_exit_next_area(void)
  		scene_step = 0u;
  		return;
  	}
-+	if (mod_springfield())          /* MOD: after the other game's stage, the turtle game's own from its first area */
++	if (mod_springfield())          /* MOD: after the other game's first stage its second (when its data is there), and
++	                                   after that the turtle game's own from its first area */
 +	{
-+		mod_stage_choose(0u);
++		mod_stage_choose(mod_stage_chosen() == 1u && mod_stage_count() > 2u ? 2u : 0u);
 +		mod_music(0u);
 +		area_cleared = 0u;
 +		scene = 2u;
@@ -13434,7 +13526,7 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..f1c97be
+index 0000000..493f01d
 --- /dev/null
 +++ b/src/system/mod_select.c
 @@ -0,0 +1,802 @@
@@ -13481,7 +13573,7 @@ index 0000000..f1c97be
 +#define INPUT_UP        0x04u
 +#define INPUT_DOWN      0x08u
 +
-+static const char k_stages[2][STAGE_LENGTH + 1] = { "STAGE  TURTLES", "STAGE  SPRINGFIELD" };
++static const char k_stages[3][STAGE_LENGTH + 1] = { "STAGE  TURTLES", "STAGE  SPRINGFIELD", "STAGE  KRUSTYLAND" };
 +static uint8_t g_stage_shown;           /* the stage's name is on the screen, plus one */
 +
 +static bool g_eight;                    /* the choice's screen laid out for eight (its pictures, names and stage) */

@@ -275,9 +275,9 @@ def _goon_timing(p, rec):
         timing['weak'] = param != 0                       # 1 health instead of the setup's life
         if param:
             rec['life'] = 1
-    elif t == 0x25:
-        timing['run_in_frames'] = param                   # runs at x speed 0x200 (2 pixels a frame) toward its target
-        timing['run_in_speed'] = 0x200
+    elif t in (0x25, 0x29, 0x2A, 0x34):                 # (the goon's, the one with a shovel's, with an umbrella's,
+        timing['run_in_frames'] = param                   #  the striker's: goons.c, goon_rush_in_start)
+        timing['run_in_speed'] = 0x200                    # runs at x speed 0x200 (2 pixels a frame) toward its target
     elif t == 0x02:
         a = FIREMAN_GOON_STARTS + 4 * param
         timing.update({'wait_camera_x': FIREMAN_CAMERA_X, 'start_object_x': r16(p, a), 'wait_frames': p[a + 2],
@@ -418,7 +418,13 @@ def spawn_list_address(p, scene=SCENE):
 
 
 def decode_stage1_spawns(rom_dir=DEFAULT_ROMS):
-    """Stage 1's spawn list as records (dicts), in the order the game uses them. A record:
+    """Stage 1's spawn list (decode_spawns of its scene)."""
+    return decode_spawns(rom_dir, SCENE)
+
+
+def decode_spawns(rom_dir=DEFAULT_ROMS, scene=SCENE):
+    """A scene's spawn list (scene 0 stage 1's, 1 stage 2's) as records (dicts), in the order the game uses them.
+    Of the children and the timings, those of stage 1's types are worked out. A record:
       index          its number in the list (the game takes them strictly in this order)
       rom            the flat ROM address of its 8 bytes: x(2) y z flags param min_level type
       trigger        'scroll' (children: 'parent')
@@ -442,7 +448,7 @@ def decode_stage1_spawns(rom_dir=DEFAULT_ROMS):
       start_adjust   what its first frame changes: 'object_x' (a screen x that replaces its x), 'dy', 'dz'
       children       the records of what it lets out (same fields; dx dy dz offsets, min_players)"""
     p = load_prog(rom_dir)
-    a = spawn_list_address(p)
+    a = spawn_list_address(p, scene)
     records = []
     while p[a] != 0xFF:
         x, y, z, flags, param, level, typ = r16(p, a), _s8(p[a + 2]), p[a + 3], p[a + 4], p[a + 5], p[a + 6], p[a + 7]

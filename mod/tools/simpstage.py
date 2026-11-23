@@ -44,6 +44,10 @@ MAP_SCENE = 0x82
 MAP_AREA = 0
 PALETTE_REQUEST = 0x0F81            # loads (bits 0-3) and set
 COLOUR_BASES_A_B = 0x2C             # K053251 register 10 while the stage plays
+# each stage's: its map scene and area, its palette request and the colour bases it plays with (its stage_N_begin;
+# stage 2's, Krustyland's, in src/stages/stage_2.c)
+STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colour_bases': 0x2C},
+          2: {'map_scene': 0x84, 'map_area': 0, 'palette_request': 0x0F83, 'colour_bases': 0x2C}}
 # src/system/boot.c: the K053251's priorities of the fixed layer, A and B (nothing in stage 1 changes them)
 PRIORITY_FIXED, PRIORITY_A, PRIORITY_B = 0x04, 0x28, 0x18
 
@@ -81,25 +85,28 @@ def _layer_record(prog, layer):
     return {name: Sp.r16(prog, at + 2 * index) for index, name in enumerate(names)}
 
 
-def tile_banks(prog):
-    """The K052109's four tile ROM banks for stage 1's scene (set_area_tile_banks)."""
-    mode = _fixed(Sp.r16(prog, LAYER_MODES_HIGH + 2 * (MAP_SCENE & 0x7F))) + 2 * MAP_AREA
+def tile_banks(prog, stage=1):
+    """The K052109's four tile ROM banks for a stage's scene (set_area_tile_banks)."""
+    settings = STAGES[stage]
+    mode = _fixed(Sp.r16(prog, LAYER_MODES_HIGH + 2 * (settings['map_scene'] & 0x7F))) + 2 * settings['map_area']
     banks_01, banks_23 = prog[mode], prog[mode + 1]
     return [banks_01 & 15, banks_01 >> 4, banks_23 & 15, banks_23 >> 4]
 
 
-def colour_bases():
+def colour_bases(stage=1):
     """The palette row each layer's colour 0 is: (A, B)  (video.c draw: register 10's two 3-bit fields x 16)."""
-    return 16 * (COLOUR_BASES_A_B & 7), 16 * ((COLOUR_BASES_A_B >> 3) & 7)
+    bases = STAGES[stage]['colour_bases']
+    return 16 * (bases & 7), 16 * ((bases >> 3) & 7)
 
 
-def decode_layer(prog, layer):
-    """One layer (0 = A, 1 = B) of stage 1 as a dict (see decode_stage1)."""
+def decode_layer(prog, layer, stage=1):
+    """One layer (0 = A, 1 = B) of a stage as a dict (see decode_stage1)."""
+    settings = STAGES[stage]
     record = _layer_record(prog, layer)
-    table, bank = _area(prog, _fixed(record['maps_high']), MAP_SCENE, MAP_AREA)
-    blocks, _ = _area(prog, (BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH)[layer], MAP_SCENE, MAP_AREA)
-    banks = tile_banks(prog)
-    base = colour_bases()[layer]
+    table, bank = _area(prog, _fixed(record['maps_high']), settings['map_scene'], settings['map_area'])
+    blocks, _ = _area(prog, (BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH)[layer], settings['map_scene'], settings['map_area'])
+    banks = tile_banks(prog, stage)
+    base = colour_bases(stage)[layer]
 
     # the strips' addresses run up to the first strip's own place
     first = Sp.place(bank, Sp.r16(prog, table))
@@ -152,8 +159,13 @@ def decode_stage1(rom_dir=DEFAULT_ROMS):
     a tile of tile_graphics), palette_row (uint8, colours 16 * row .. 16 * row + 15 of the palette),
     flip_x, flip_y (bool, all False), attr and code_byte (the two tile RAM bytes); block and floor_pattern
     are [y // 4][x // 4]; colour_base, tile_ram, scroll_x_ram, scroll_y_ram, priority are numbers."""
+    return decode_stage(rom_dir, 1)
+
+
+def decode_stage(rom_dir=DEFAULT_ROMS, stage=1):
+    """{'a': layer, 'b': layer}: a stage's two scrolling layers (STAGES), as decode_stage1's."""
     prog = Sp.load_prog(rom_dir)
-    return {'a': decode_layer(prog, 0), 'b': decode_layer(prog, 1)}
+    return {'a': decode_layer(prog, 0, stage), 'b': decode_layer(prog, 1, stage)}
 
 
 def tile_graphics(rom_dir=DEFAULT_ROMS):
@@ -176,11 +188,12 @@ def rgb(raw):
     return five(raw), five(raw >> 5), five(raw >> 10)
 
 
-def stage_palette(rom_dir=DEFAULT_ROMS):
+def stage_palette(rom_dir=DEFAULT_ROMS, stage=1):
     """What stage 1's palette request loads: {row: [16 x (r, g, b)]} for every palette row it fills (rows
     64-67 are layer A's, 80-83 layer B's; 32-35 and 9-15 are the other loads of the set)."""
     prog = Sp.load_prog(rom_dir)
-    loads, number = PALETTE_REQUEST >> 8, PALETTE_REQUEST & 0xFF
+    request = STAGES[stage]['palette_request']
+    loads, number = request >> 8, request & 0xFF
     table = PALETTE_SETS_HIGH if number & 0x80 else PALETTE_SETS
     load = _fixed(Sp.r16(prog, table + 2 * (number & 0x7F)))
     rows = {}
@@ -195,14 +208,19 @@ def stage_palette(rom_dir=DEFAULT_ROMS):
 
 
 def stage1_graphics(rom_dir=DEFAULT_ROMS):
+    """stage_graphics of stage 1."""
+    return stage_graphics(rom_dir, 1)
+
+
+def stage_graphics(rom_dir=DEFAULT_ROMS, stage=1):
     """{'tiles': tile_graphics(), 'palette': uint8 array (2048, 3) of the board's colours as RGB with the
     rows stage 1's request loads filled in (the rest 0), 'rows': stage_palette(), 'layer_rows': {'a': [64,
     65, 66, 67], 'b': [80, 81, 82, 83]}, 'transparent_pen': 0}."""
-    rows = stage_palette(rom_dir)
+    rows = stage_palette(rom_dir, stage)
     palette = np.zeros((2048, 3), dtype=np.uint8)
     for row, colours in rows.items():
         palette[16 * row:16 * row + 16] = colours
-    bases = colour_bases()
+    bases = colour_bases(stage)
     return {'tiles': tile_graphics(rom_dir), 'palette': palette, 'rows': rows,
             'layer_rows': {'a': list(range(bases[0], bases[0] + 4)), 'b': list(range(bases[1], bases[1] + 4))},
             'transparent_pen': 0}

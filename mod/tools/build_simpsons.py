@@ -12,6 +12,7 @@ No game data is in this file: everything comes from the ROM sets at run time.
 
   hud.bin                                 the other game's players' panels (simphud.py)
   stage.bin                               its first stage, Springfield: its backdrop and its list (build_stage.py)
+  stage2.bin                              its second, Krustyland: its backdrop, its list and its floor (build_stage.py)
   sound_program.bin, sound_samples.bin   the other game's sound program and its samples as its ROMs have them,
                 for its own sound board, which the game runs beside the turtle game's
 

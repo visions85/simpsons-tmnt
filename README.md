@@ -100,9 +100,10 @@ words in a panel flash white and pink as there, a round of 40 frames.
 ### Springfield, a stage of the other game's (a first step)
 
 On the screen where the players choose their characters, up and down choose the stage: **TURTLES**, the turtle
-game's own stages as they are, or **SPRINGFIELD**, the other game's first stage, its downtown. Nothing of the
-turtle game's is taken away: Springfield is played first, and after it the turtle game's stages follow from their
-first. `TMNT_STAGE=1` chooses it from the start, for tests.
+game's own stages as they are; **SPRINGFIELD**, the other game's first stage, its downtown; or **KRUSTYLAND**, its
+second. Nothing of the turtle game's is taken away: Springfield is played first, then Krustyland, and after it the
+turtle game's stages follow from their first (chosen, Krustyland starts there and the turtle game's follow).
+`TMNT_STAGE=1` or `TMNT_STAGE=2` chooses one from the start, for tests.
 
 What is that game's in it: its backdrop, both layers, laid out as its program lays them and drawn with its own
 colours (`mod/tools/build_stage.py`, which the
@@ -150,6 +151,28 @@ knocks down whoever is in front of it as it opens, and the restaurant's hits on 
 every other (it can be hit, and strikes, from right in front of it, between the raised strips). A leaf drifts off
 the tree as a bird lands on it or leaves it. The boy walks off the pavement until he is off its raised strip, as
 there. The wrestler's body is that game's size (32 a side, 96 high: the turtle game's box 192).
+
+### Krustyland, the other game's second stage (a first step)
+
+It is played the same way as Springfield, on the turtle game's first area's machinery, from its own file
+(`stage2.bin`, which `mod/tools/build_stage.py` writes with Springfield's):
+
+- **Its backdrop:** that game's two layers of the amusement park, laid out as its program lays them, with its own
+  colours: the gate and the train, the ticket booths, the pond, the cages, the show hall and the Krusty head, and
+  the boardwalk past it.
+- **Its floor:** that game's floor map, from its blocks' floor patterns. Its band is 128 pixels deep, two rows
+  deeper than Springfield's, and the gate's corner, the train's raised base and the Krusty head's jaws are walls.
+- **Its enemies:** that stage's, from its program's own list, each due at its place on the screen's scroll and
+  as many as the players allow, with its locks of the scroll. Each comes as one of the mod's goons with its way in:
+  the plain goon, the ones with a hat, an umbrella, a shovel and bombs, the fat goons, the clown on a ball and the
+  man with a mallet; walking or running in, down under a balloon, the umbrella's float, the shovel's charge, or a
+  fat goon carrying in a thing to throw. Its last event, waves of goons before the boss, comes as its three goons
+  under balloons (the third with three players or more).
+- **Its tune and its title:** that game's tune for the stage, and STAGE 2, KRUSTYLAND.
+
+Not yet: its things (its rides, its doors, the girl with the burger, its food and things to throw), its boss (the
+Krusty balloon) and its closing scene. For now the stage is over once the screen reaches its end, at the
+boardwalk.
 
 ### The goons (a trial)
 
@@ -385,6 +408,7 @@ mod/tools/sheets.py           review sheets of both games' animations (needs Pil
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
+mod/tests/check_stages.sh     plays Krustyland to its end, and checks Springfield, Krustyland and the turtle stages follow in order
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
