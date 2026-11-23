@@ -99,19 +99,23 @@ def colour_bases(stage=1):
     return 16 * (bases & 7), 16 * ((bases >> 3) & 7)
 
 
-def decode_layer(prog, layer, stage=1):
-    """One layer (0 = A, 1 = B) of a stage as a dict (see decode_stage1)."""
+def decode_layer(prog, layer, stage=1, area=None):
+    """One layer (0 = A, 1 = B) of a stage as a dict (see decode_stage1); or of another area of its map scene, drawn
+    with the stage's own tile banks and colours (as that game's draw_layer_columns draws one over it: Krustyland's
+    area 1, its stage broken open after its boss)"""
     settings = STAGES[stage]
+    area = settings['map_area'] if area is None else area
     record = _layer_record(prog, layer)
-    table, bank = _area(prog, _fixed(record['maps_high']), settings['map_scene'], settings['map_area'])
-    blocks, _ = _area(prog, (BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH)[layer], settings['map_scene'], settings['map_area'])
+    table, bank = _area(prog, _fixed(record['maps_high']), settings['map_scene'], area)
+    blocks, _ = _area(prog, (BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH)[layer], settings['map_scene'], area)
     banks = tile_banks(prog, stage)
     base = colour_bases(stage)[layer]
 
     # the strips' addresses run up to the first strip's own place
     first = Sp.place(bank, Sp.r16(prog, table))
     strips = [Sp.place(bank, Sp.r16(prog, table + 2 * index)) for index in range((first - table) // 2)]
-    rows = (strips[1] - strips[0]) // 16 if len(strips) > 1 else 8      # 8: 256 pixels, the tile RAM's height
+    rows = (strips[1] - strips[0]) // 16 if len(strips) > 1 and strips[1] > strips[0] else 8      # 8: 256 pixels, the
+    #                                                                      tile RAM's height (an area's strips may share one)
     width, height = len(strips) * 32, rows * 4
 
     block = np.zeros((rows, len(strips) * 8), dtype=np.uint16)
@@ -188,11 +192,12 @@ def rgb(raw):
     return five(raw), five(raw >> 5), five(raw >> 10)
 
 
-def stage_palette(rom_dir=DEFAULT_ROMS, stage=1):
+def stage_palette(rom_dir=DEFAULT_ROMS, stage=1, request=None):
     """What stage 1's palette request loads: {row: [16 x (r, g, b)]} for every palette row it fills (rows
-    64-67 are layer A's, 80-83 layer B's; 32-35 and 9-15 are the other loads of the set)."""
+    64-67 are layer A's, 80-83 layer B's; 32-35 and 9-15 are the other loads of the set); or another request's
+    (Krustyland's cliff scene's, 0E89: set 89's loads 1 to 3)"""
     prog = Sp.load_prog(rom_dir)
-    request = STAGES[stage]['palette_request']
+    request = STAGES[stage]['palette_request'] if request is None else request
     loads, number = request >> 8, request & 0xFF
     table = PALETTE_SETS_HIGH if number & 0x80 else PALETTE_SETS
     load = _fixed(Sp.r16(prog, table + 2 * (number & 0x7F)))

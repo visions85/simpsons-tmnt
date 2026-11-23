@@ -265,6 +265,36 @@ STAGE1_PROPS = ((0x0F, 0x00), (0x0F, 0x04), (0x0F, 0x06), (0x0F, 0x09), (0x0F, 0
                 (0x0F, 0x26),   # fleeing (his waiting is his startled); the figure's pose; the woman in the apron standing,
                 (0x87, 0x00), (0x0F, 0x07), (0x0F, 0x08),   # her restaurant's door swinging open and shut; a leaf
                 (0x09, 0x0E))   # falling off the tree)
+# Krustyland's things (that game's list 1 there: its objects/stage_props.c, shaking_scenery.c, floor_scenery.c,
+# krustyland_bear.c, items.c, scripted_object.c), their looks: the entrance's two little heads and the train's smoke;
+# the orange tree, shaking, and its "all gone" rabbit's four; the ice-cream cart; the caged gorilla peeking (two)
+# and swiping; the bear's cage bars, standing and lying; the bear standing, roaring and running; the Show Hall's
+# shutter shut, rolling up and rolling down; the drink stall's man done, waiting and handing a drink out; the man
+# eating, and done; Milhouse walking with the hammer, standing, putting it down and walking off without it; the girl
+# walking with her hot dog, standing, dropping it and walking off without it; the man crawling at the back and
+# pausing; the bluebird flying; and the leaf that falls off the tree (the order src/objects/mod_goon.c's KL_ has)
+KRUSTYLAND_PROPS = ((0xD7, 0x01), (0xD7, 0x02), (0x11, 0x0A),
+                    (0x0F, 0x04), (0x0F, 0x05), (0x0F, 0x27), (0x0F, 0x28), (0x0F, 0x29), (0x0F, 0x2A),
+                    (0x0F, 0x20), (0xB2, 0x00), (0xB2, 0x01), (0xB2, 0x05), (0xB2, 0x03), (0xB2, 0x04),
+                    (0xA2, 0x00), (0xA2, 0x01), (0xA2, 0x0D), (0x0F, 0x25), (0x0F, 0x23), (0x0F, 0x24),
+                    (0xAB, 0x00), (0xAB, 0x01), (0xAB, 0x02), (0xAC, 0x00), (0xAC, 0x02),
+                    (0xA7, 0x01), (0xA7, 0x02), (0xA7, 0x04), (0xA7, 0x00), (0xA5, 0x02), (0xA5, 0x03), (0xA5, 0x0A),
+                    (0xA5, 0x08), (0xD6, 0x00), (0xD6, 0x01), (0xA0, 0x02), (0x09, 0x0E))
+# Krustyland's closing scene (that game's story scripts 2C to 2F, 44 to 4B and 68 to 6A, src/objects/mod_goon.c's KC_):
+# Smithers with Maggie leaping and under his umbrella; a puff of dust; the stage's broken planks (seven); and the
+# little bits that fly off it: bolts tumbling, three chips, one chip, a scrap, a chunk
+KRUSTYLAND_CLOSING = ((0x9C, 0x02), (0x9C, 0x04), (0x90, 0x11), (0xAD, 0x00), (0xAD, 0x01), (0xAD, 0x02), (0xAD, 0x03),
+                      (0xAD, 0x04), (0xAD, 0x05), (0xAD, 0x06), (0xCD, 0x07), (0xCE, 0x0F), (0xCE, 0x10), (0xCE, 0x11),
+                      (0xCC, 0x10))
+# ... and the cliff scene after it (that game's stage_2_end, bank 12): Marge, Homer, Bart and Lisa falling, big and far
+# off (the set 10's 0D to 10, 18 to 1B), and Smithers with Maggie under his umbrella, big and far off (9C's 06, 0E)
+KRUSTYLAND_CLIFF = ((0x10, 0x0D), (0x10, 0x0E), (0x10, 0x0F), (0x10, 0x10), (0x10, 0x18), (0x10, 0x19), (0x10, 0x1A),
+                    (0x10, 0x1B), (0x9C, 0x06), (0x9C, 0x0E))
+# ... the boxes of those that strike, as there's hit box records (x, half width, from, to, depth): the cart charging
+# (02DB00: 16 a side, to 32 up), the gorilla's swipe (02FEDF: 4 to its left, 4 a side, 16 to 48 up, 32 deep), the
+# cage bars as they land (02BD64: 32 a side, to 32 up, 32 deep) and the bear running (02FECF: 16 a side, to 64 up)
+KRUSTYLAND_PROP_STRIKES = {(0x0F, 0x20): (0, 16, 0, 32, 4), (0xB2, 0x05): (-4, 4, 16, 48, 32),
+                           (0xB2, 0x04): (0, 32, 0, 32, 32), (0xA2, 0x0D): (0, 16, 0, 64, 8)}
 # The two of those doors that strike as they swing open, as there: the shop's (door_kind_0f_open: strength 08, which
 # knocks a player down) and the restaurant's (woman_in_apron_device_strike: every swing, and every other one knocks
 # down). Their boxes there (hit_box 036410 and 02DF8B) are 24 across, 8 deep and 32 high; here 24 a side of the
@@ -481,6 +511,23 @@ MORE_GOONS = (
          marked={0x0A: (0, 0x70, 0x10, 0x10, 8)}, charge=(0x01, (0, 0x38, 0x10, 0x10, 8)),
          tables=(0x27CAE, 0x27D3A), body_box=WRESTLER_BODY_BOX,
          bodies={0x06: 88, 0x07: 88, 11: 88, 12: 88, 13: 88}),
+    # Krustyland's things to throw, as Springfield's, on the set 05's burst, in the stage's palette: a ball (05's 32
+    # lying, 33 flying) and a soda can (04's 04, 05 spinning as it flies)
+    dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x05, 0x32, None), (0x05, 0x33, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x04, 0x04, None), (0x04, 0x05, (0, 16, 4, 8, 16)))),
+    # Krustyland's things (src/objects/mod_goon.c, its things' section), in the stage's palette: their looks
+    # (KRUSTYLAND_PROPS) after its set's first (look n is its animation n + 1), with the boxes those that strike have
+    dict(kind=0xD7, table_size=1, page=3, strikes={}, flying={},
+         extras=tuple((kind, number, KRUSTYLAND_PROP_STRIKES.get((kind, number))) for kind, number in KRUSTYLAND_PROPS)),
+    # ... and the drink stall's drink, a thing to throw (the set 04's 1E lying, 1F flying), as the soda can
+    dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x04, 0x1E, None), (0x04, 0x1F, (0, 16, 4, 8, 16)))),
+    # ... and its closing scene's (KRUSTYLAND_CLOSING), look n its animation n + 1; Smithers and the little bits are
+    # drawn there in rows their objects force (row 3 for his lists' 8, row 7 for the bits' C)
+    dict(kind=0x9C, table_size=1, page=3, rows={8: 3, 0xC: 7}, strikes={}, flying={},
+         extras=tuple((kind, number, None) for kind, number in KRUSTYLAND_CLOSING)),
+    # ... and the cliff scene's after it (KRUSTYLAND_CLIFF), in its palette set's page
+    dict(kind=0x10, table_size=1, page=7, strikes={}, flying={},
+         extras=tuple((kind, number, None) for kind, number in KRUSTYLAND_CLIFF)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -494,4 +541,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   4  set 8D, its seventh stage: the ninja's
 #   5  set 8B, its sixth stage: the donut's
 #   6  set 81, its first stage: the goon with a hose's
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81}
+#   7  set 89: Krustyland's cliff scene's (the family falling)
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89}

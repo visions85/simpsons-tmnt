@@ -110,10 +110,10 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..f13de34 100644
+index a0895c2..4e4cc4a 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,200 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,210 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -125,11 +125,11 @@ index a0895c2..f13de34 100644
 +   the board's. */
 +#define MOD_DATA            0x200000u
 +#define MOD_PALETTE_ROW     48
-+#define MOD_PAGES           8
++#define MOD_PAGES           9
 +#define MOD_PALETTE_ROWS    (16 * MOD_PAGES)
 +#define MOD_MARKER_PAGE     0xFE        /* (a cell's page: players 5 to 8's markers' rows, runtime/src/video.c) */
-+extern uint8_t mod_pages[2 * GAME_SPRITES_SIZE / 128];
-+extern uint8_t mod_sprites[2 * GAME_SPRITES_SIZE];     /* (twice the sprite ROM's cells) */
++extern uint8_t mod_pages[3 * GAME_SPRITES_SIZE / 128];
++extern uint8_t mod_sprites[3 * GAME_SPRITES_SIZE];     /* (three times the sprite ROM's cells: codes 4000 to FFFF) */
 +extern uint8_t mod_palette[MOD_PALETTE_ROWS * 16 * 2];
 +extern int mod_palette_rows;
 +extern uint8_t mod_player_character[8];
@@ -158,7 +158,7 @@ index a0895c2..f13de34 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 53u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 59u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -246,6 +246,11 @@ index a0895c2..f13de34 100644
 +	const uint8_t *camera;          /* its camera and settings ('CAM1': mod/tools/build_stage.py, camera_block) */
 +	const uint8_t *waves;           /* its waves ('WAV1': waves_block), and their length */
 +	int waves_length;
++	/* its pictures shown in its layers' place in a scene after it ('CLF1': Krustyland's cliff scene), the one shown
++	   (from 1; 0 none) and how far it is scrolled up, and how dark everything is (0 as it is, a step 8 of 255 less) */
++	const uint8_t *picture[2];
++	int picture_width[2], picture_height[2];
++	int picture_on, picture_y, fade;
 +} mod_stage_view;
 +/* a record of a stage's list, and the camera block's head and its entries (mod/tools/build_stage.py) */
 +#define MOD_STAGE_RECORD 14u
@@ -271,6 +276,9 @@ index a0895c2..f13de34 100644
 +void mod_stage_shake(unsigned frames);
 +void mod_boss_shade(unsigned level);    /* (the boss's colours by the fifths of his life left, 0 to 5: 5 as he is) */
 +void mod_boss_reset(void);
++void mod_stage_pit(int on);
++void mod_stage_picture(int which, int scroll_y);        /* (Krustyland's: a picture of its cliff scene's, 1 or 2, or none) */
++void mod_stage_fade(int steps);                         /* (... everything that much darker, 0 to 31) */         /* (Krustyland's stage broken open after its boss, or as it was: mod_stage.c) */
 +void mod_boss_effect(unsigned which);
 +/* (the other palette effects the boss's program asks for: mod/tools/build_stage.py, BOSS_EFFECTS) */
 +enum { MOD_BOSS_HIT, MOD_BOSS_POSE, MOD_BOSS_LIGHTS_DOWN_A, MOD_BOSS_LIGHTS_DOWN_B, MOD_BOSS_LIGHTS_UP_B, MOD_BOSS_RIG,
@@ -279,6 +287,8 @@ index a0895c2..f13de34 100644
 +enum { MOD_BALLOON_HIT, MOD_BALLOON_RISE_A, MOD_BALLOON_RISE_B, MOD_BALLOON_RISE_C };
 +unsigned mod_enemies_about(void);
 +void mod_food_jumps_out(uint32_t object);
++void mod_food_jumps_out_as(uint32_t object, unsigned which);
++uint32_t mod_give_thing(uint32_t at, unsigned what, unsigned player, unsigned up);
 +const mod_stage_view *mod_stage(void);
 +void mod_music(unsigned word);
 +float mod_music_gain(void);
@@ -466,16 +476,16 @@ index a384dbc..78e8b43 100644
  
  const char *game_reset(bool service, bool draw)
 diff --git a/runtime/src/game_data.c b/runtime/src/game_data.c
-index 996f6f0..9200d6d 100644
+index 996f6f0..408637c 100644
 --- a/runtime/src/game_data.c
 +++ b/runtime/src/game_data.c
 @@ -14,6 +14,10 @@ uint8_t game_program[GAME_PROGRAM_SIZE];
  uint8_t game_sound[GAME_SOUND_SIZE];
  uint8_t game_tiles[GAME_TILES_SIZE];
  uint8_t game_sprites[GAME_SPRITES_SIZE];
-+uint8_t mod_sprites[2 * GAME_SPRITES_SIZE];
++uint8_t mod_sprites[3 * GAME_SPRITES_SIZE];
 +uint8_t mod_palette[MOD_PALETTE_ROWS * 16 * 2];
-+uint8_t mod_pages[2 * GAME_SPRITES_SIZE / 128];
++uint8_t mod_pages[3 * GAME_SPRITES_SIZE / 128];
 +int mod_palette_rows;
  uint8_t game_proms[GAME_PROMS_SIZE];
  uint8_t game_pcm[GAME_PCM_SIZE];
@@ -1486,10 +1496,10 @@ index 0000000..c49ab04
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..addae82
+index 0000000..c3a56db
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,474 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1544,6 +1554,16 @@ index 0000000..addae82
 +{
 +	g_shade_which = mod_stage_chosen() == 2u ? 1u : 0u;
 +}
++
++/* Krustyland's pit ('PIT1': mod/tools/build_stage.py, pit_block): layer B's columns drawn again after its boss, its
++   stage broken open (that game's stage_2_after_boss), and those columns as loaded, to put back at the stage's start */
++static struct
++{
++	const uint8_t *cells;
++	unsigned first, columns, rows;
++	uint8_t *kept;
++	bool on;
++} g_pit;
 +
 +/* (the 'SHD2' block's: the extra palette's page, how many effects, then each) */
 +static void shade_load(const uint8_t *at, size_t left)
@@ -1788,6 +1808,32 @@ index 0000000..addae82
 +			else if (memcmp(rest, "CAM1", 4) == 0 && length >= MOD_CAMERA_HEAD + 1u
 +				&& length >= MOD_CAMERA_HEAD + 1u + (size_t)payload[MOD_CAMERA_HEAD] * MOD_CAMERA_ENTRY)
 +				view->camera = payload;
++			else if (memcmp(rest, "CLF1", 4) == 0 && length >= 2u)
++			{
++				const uint8_t *at = payload + 2;
++				const unsigned count = payload[0] << 8 | payload[1];
++
++				for (unsigned picture = 0; picture < count && picture < 2u; picture++)
++				{
++					const unsigned wide = at[0] << 8 | at[1], high = at[2] << 8 | at[3];
++
++					if ((size_t)(at + 4 + 2u * wide * high - payload) > length)
++						break;
++					view->picture[picture] = at + 4;
++					view->picture_width[picture] = (int)wide;
++					view->picture_height[picture] = (int)high;
++					at += 4 + 2u * wide * high;
++				}
++			}
++			else if (memcmp(rest, "PIT1", 4) == 0 && which == 1u && length >= 6u)
++			{
++				g_pit.first = payload[0] << 8 | payload[1];
++				g_pit.columns = payload[2] << 8 | payload[3];
++				g_pit.rows = payload[4] << 8 | payload[5];
++				if (length >= 6u + 2u * (size_t)g_pit.columns * g_pit.rows && g_pit.first + g_pit.columns <= (unsigned)view->width
++					&& g_pit.rows <= (unsigned)view->height)
++					g_pit.cells = payload + 6;
++			}
 +			else if (memcmp(rest, "WAV1", 4) == 0 && length >= 1u)
 +			{
 +				view->waves = payload;
@@ -1866,6 +1912,49 @@ index 0000000..addae82
 +}
 +
 +/* the view of the stage being played (or chosen) */
++/* a picture of the stage's shown in its layers' place (1 or 2: Krustyland's cliff scene's), scrolled up so far, or
++   none (0); and everything darker by so many steps */
++void mod_stage_picture(int which, int scroll_y)
++{
++	mod_stage_view *const view = &g_views[mod_stage_chosen() == 2u ? 1u : 0u];
++
++	view->picture_on = which >= 1 && which <= 2 && view->picture[which - 1] ? which : 0;
++	view->picture_y = scroll_y;
++	if (!view->picture_on)
++		view->fade = 0;
++}
++
++void mod_stage_fade(int steps)
++{
++	g_views[mod_stage_chosen() == 2u ? 1u : 0u].fade = steps < 0 ? 0 : steps > 31 ? 31 : steps;
++}
++
++/* Krustyland's stage broken open after its boss (its pit's columns over layer B), or as it was */
++void mod_stage_pit(int on)
++{
++	uint8_t *layer = (uint8_t *)g_views[1].layer[1];
++
++	if (!g_pit.cells || !layer || (on != 0) == g_pit.on)
++		return;
++	if (!g_pit.kept && (g_pit.kept = (uint8_t *)malloc(2u * g_pit.columns * g_pit.rows)) == NULL)
++		return;
++	for (unsigned column = 0; column < g_pit.columns; column++)
++		for (unsigned row = 0; row < g_pit.rows; row++)
++		{
++			uint8_t *at = layer + 2u * ((size_t)row * (unsigned)g_views[1].width + g_pit.first + column);
++			uint8_t *kept = g_pit.kept + 2u * (column * g_pit.rows + row);
++
++			if (on)
++			{
++				memcpy(kept, at, 2u);
++				memcpy(at, g_pit.cells + 2u * (column * g_pit.rows + row), 2u);
++			}
++			else
++				memcpy(at, kept, 2u);
++		}
++	g_pit.on = on != 0;
++}
++
 +const mod_stage_view *mod_stage(void)
 +{
 +	const unsigned which = mod_stage_chosen() == 2u ? 1u : 0u;
@@ -1972,7 +2061,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..203c736 100644
+index 7f83bcc..fe767ac 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -44,7 +44,21 @@
@@ -2189,7 +2278,7 @@ index 7f83bcc..203c736 100644
  {
 -	const uint8_t *data = &game_sprites[(size_t)(code % SPRITES) * 128u];
 +	/* MOD: the codes past the sprite ROM's are the extra bank's */
-+	const uint8_t *data = code >= SPRITES ? &mod_sprites[(size_t)((code - SPRITES) % (2 * SPRITES)) * 128u]
++	const uint8_t *data = code >= SPRITES ? &mod_sprites[(size_t)((code - SPRITES) % (3 * SPRITES)) * 128u]
 +		: &game_sprites[(size_t)code * 128u];
  	/* (the cell's columns on the screen) */
  	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
@@ -2228,7 +2317,7 @@ index 7f83bcc..203c736 100644
 +   for the board's pictures; the sprite's place is that of its middle. */
 +static void draw_cell_zoomed(int cell, int colour, bool flip_x, bool flip_y, int left, int top, int wide, int high, bool shadow)
 +{
-+	const uint8_t *cells = cell >= SPRITES ? &mod_sprites[(size_t)((cell - SPRITES) % (2 * SPRITES)) * 128u]
++	const uint8_t *cells = cell >= SPRITES ? &mod_sprites[(size_t)((cell - SPRITES) % (3 * SPRITES)) * 128u]
 +		: &game_sprites[(size_t)cell * 128u];
 +	const int base = colour * 16;
 +	int32_t dx, dy, right, bottom, source_x = 0, source_y = 0;
@@ -2362,7 +2451,7 @@ index 7f83bcc..203c736 100644
 +		{
 +			/* (the extra palette's row: in its first page, the board's palette's rows it has no use for; in another,
 +			   the pens past the board's) */
-+			const int raw = mod_pages[(code - SPRITES) % (2 * SPRITES)], page = raw % MOD_PAGES;
++			const int raw = mod_pages[(code - SPRITES) % (3 * SPRITES)], page = raw % MOD_PAGES;
 +
 +			if (raw == MOD_MARKER_PAGE)     /* (players 5 to 8's markers: rows of their own) */
 +				colour = MARKER_PEN / 16 + (colour & 0x03);
@@ -2390,7 +2479,7 @@ index 7f83bcc..203c736 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,16 +843,228 @@ static void update_colours(void)
+@@ -553,16 +843,259 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -2493,6 +2582,29 @@ index 7f83bcc..203c736 100644
 +				line[x] = (uint16_t)(STAGE_PEN + 16 * (cell >> 12) + pen);
 +			else if (opaque)
 +				line[x] = STAGE_PEN;            /* (its first pen, which no tile shows: black) */
++		}
++	}
++}
++
++/* MOD: a picture of the other game's stage's in its layers' place (Krustyland's cliff scene), its left at the screen's,
++   its rows going round as they scroll up */
++static void draw_stage_picture(const mod_stage_view *stage)
++{
++	const int which = stage->picture_on - 1, wide = 8 * stage->picture_width[which], high = 8 * stage->picture_height[which];
++
++	for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
++	{
++		const int map_y = ((y - 16 + stage->picture_y) % high + high) % high;
++		const uint8_t *cells = stage->picture[which] + 2 * (map_y >> 3) * stage->picture_width[which];
++		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH];
++
++		for (int x = CLIP_LEFT; x <= CLIP_RIGHT; x++)
++		{
++			const int map_x = x % wide;
++			const int cell = cells[2 * (map_x >> 3)] << 8 | cells[2 * (map_x >> 3) + 1];
++			const int pen = (cell & 0xFFF) < stage->tiles ? stage->cells[64 * (cell & 0xFFF) + 8 * (map_y & 7) + (map_x & 7)] & 15 : 0;
++
++			line[x] = (uint16_t)(pen ? STAGE_PEN + 16 * (cell >> 12) + pen : STAGE_PEN);
 +		}
 +	}
 +}
@@ -2607,23 +2719,32 @@ index 7f83bcc..203c736 100644
 +				g_colours[STAGE_PEN + entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
 +				g_colours[ALL_PENS + STAGE_PEN + entry] = (uint32_t)shade(red) << 16 | (uint32_t)shade(green) << 8 | shade(blue);
 +			}
-+			draw_stage_layer(stage, 0, true);
-+			g_sprite_pass = 1;
-+			draw_sprites();
-+			draw_stage_layer(stage, 1, false);
-+			g_sprite_pass = 2;
-+			draw_sprites();
-+			g_sprite_pass = 0;
++			if (stage->picture_on)  /* (a scene's picture in its layers' place, the sprites over it) */
++			{
++				draw_stage_picture(stage);
++				draw_sprites();
++			}
++			else
++			{
++				draw_stage_layer(stage, 0, true);
++				g_sprite_pass = 1;
++				draw_sprites();
++				draw_stage_layer(stage, 1, false);
++				g_sprite_pass = 2;
++				draw_sprites();
++				g_sprite_pass = 0;
++			}
 +		}
 +		else
 +		{
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -570,7 +1072,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -570,7 +1103,77 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
+-		draw_layer(0, false);
 +		}
 +		/* MOD: the seats whose box is the other game's panel, their colours, and the turtle game's box left out
 +		   there (take_tile) */
@@ -2662,11 +2783,15 @@ index 7f83bcc..203c736 100644
 +				g_colours[ALL_PENS + HUD_PEN + entry] = (uint32_t)shade(red) << 16 | (uint32_t)shade(green) << 8 | shade(blue);
 +			}
 +		}
- 		draw_layer(0, false);
-+		for (unsigned seat = 0; seat < 8u; seat++)
++		/* (MOD: no fixed layer, panels or icons over a scene's picture: that game's gauges are off then) */
++		const bool scene = stage && stage->on && stage->picture_on;
++
++		if (!scene)
++			draw_layer(0, false);
++		for (unsigned seat = 0; !scene && seat < 8u; seat++)
 +			if ((g_hud_seats >> seat) & 1)
 +				draw_hud_seat(mod_hud(), seat);
-+		for (unsigned seat = 0; g_compact && seat < 8u; seat++)
++		for (unsigned seat = 0; !scene && g_compact && seat < 8u; seat++)
 +			draw_compact_seat(mod_hud(), seat);
 +		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
 +		   and the row under it), an extra character's icon in its place (take_tile leaves the head's tiles out) */
@@ -2680,7 +2805,8 @@ index 7f83bcc..203c736 100644
 +			/* (the head has two frames, four tiles apart; the crying one four) */
 +			const bool sad = (codes[index] & 0xF3) == MOD_SAD_TILE;
 +
-+			if (((g_hud_seats >> seat) & 1) || g_compact)  /* (its box is the other game's panel, or the boxes compact) */
++			if (((g_hud_seats >> seat) & 1) || g_compact || scene)  /* (its box is the other game's panel, or the boxes
++			                                                           compact; or no boxes at all) */
 +				continue;
 +			if (!icon || (codes[index] != MOD_HEAD_TILE && codes[index] != MOD_HEAD_TILE + 4 && !sad)
 +				|| codes[index + 64] != codes[index] + 0x10)
@@ -2693,7 +2819,24 @@ index 7f83bcc..203c736 100644
  		/* the pens into colours, a line at a time */
  		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
  		{
-@@ -583,7 +1150,10 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -579,11 +1182,27 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+ 
+ 			for (int x = 0; x < TMNT_VIDEO_WIDTH; x++)
+ 				colours[x] = g_colours[line[x]];
++			/* (MOD: everything darker by the scene's fade, each of its colour's parts a step of 8 less a step) */
++			if (stage && stage->on && stage->fade)
++			{
++				const uint32_t less = (uint32_t)(8 * stage->fade);
++
++				for (int x = 0; x < TMNT_VIDEO_WIDTH; x++)
++				{
++					const uint32_t c = colours[x];
++					const uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
++
++					colours[x] = (r > less ? r - less : 0) << 16 | (g > less ? g - less : 0) << 8 | (b > less ? b - less : 0);
++				}
++			}
+ 		}
  	}
  	/* the K051960's DMA, unless the 051937 has the sprites off */
  	if (!(tmnt_board.sprite_control & 0x10))
@@ -3133,10 +3276,10 @@ index ae4773a..0753668 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..4edded5 100644
+index 886f6e7..c0ed078 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,91 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,93 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -3215,6 +3358,8 @@ index 886f6e7..4edded5 100644
 +void mod_simpsons_stage_closed(void);
 +bool mod_simpsons_stage_done(void);
 +bool mod_simpsons_controls_cut(void);
++void mod_simpsons_players_stop(void);
++bool mod_simpsons_players_idle(void);
 +void mod_simpsons_stage_end(bool has_boss);
 +void mod_springfield_clear_enemies(void);
 +bool mod_springfield_closing_start(void);
@@ -3230,10 +3375,10 @@ index 886f6e7..4edded5 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..12a5180
+index 0000000..b2e8fb8
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,9231 @@
+@@ -0,0 +1,10658 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -3414,7 +3559,10 @@ index 0000000..12a5180
 +	E_CARRY, E_POSE,        /* ... the fat goon's with a thing to throw; the goon's and the one with a hat's poses */
 +	E_FOLLOW,               /* (no more: the way in of a Foot soldier it came in beside, after it) */
 +	E_FOOT,                 /* ... the goon's and the one with a hat's pose at the screen's foot */
-+	E_STEEP };              /* ... the goon's and the fat goon's walk in up the screen, a little across */
++	E_STEEP,                /* ... the goon's and the fat goon's walk in up the screen, a little across */
++	E_DOOR };               /* ... (no way in of the list's: Krustyland's, from a doorway or from behind a thing there:
++	                           it stands there out of the blows' reach for the frames its number gives, the goon crouched
++	                           and rising, another waiting, then steps forward onto the floor) */
 +#define WAYS_IN_STEPS 0x5Au     /* in its block's tables: after the sixteen ways in, how each goes (a step, a slowdown) */
 +
 +/* a man in a suit, with its helmet or without */
@@ -6914,8 +7062,8 @@ index 0000000..12a5180
 +/* ... or behind the front layer of a stage of the other game's (it is in a doorway: its 'front' is 2) */
 +int mod_object_behind(uint32_t object)
 +{
-+	return object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && !goon_of(object)->hat
-+		&& goon_of(object)->front == 2u;
++	return object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND
++		&& (!goon_of(object)->hat || goon_of(object)->hat == 14u) && goon_of(object)->front == 2u;
 +}
 +
 +/* ---- the ghost on a rope ---- */
@@ -7197,15 +7345,16 @@ index 0000000..12a5180
 +
 +static bool animal(unsigned type)
 +{
-+	return (type >= 37u && type <= 44u) || (type >= 46u && type <= 49u);    /* (40 the bluebird, 41 the rabbit that stands about,
-+	                                                                           42 to 44 and 46 to 48 things, 49 the car's top) */
++	return (type >= 37u && type <= 44u) || (type >= 46u && type <= 49u) || type == 53u || type == 54u;
++	/* (40 the bluebird, 41 the rabbit that stands about, 42 to 44, 46 to 48, 53 and 54 things, 49 the car's top) */
 +}
 +
 +/* a thing of a scene's that is picked up and thrown: a newspaper box, a folded sign, a barrel (its animation lying
 +   and carried; the next is it flying, and 00 the burst it ends in) */
 +static bool obstacle(unsigned type)
 +{
-+	return (type >= 42u && type <= 44u) || (type >= 46u && type <= 48u);
++	return (type >= 42u && type <= 44u) || (type >= 46u && type <= 48u) || type == 53u || type == 54u;     /* (53 and 54
++	                                                                           Krustyland's ball and soda can) */
 +}
 +
 +static unsigned obstacle_look(unsigned type)
@@ -7275,7 +7424,7 @@ index 0000000..12a5180
 +	g->paces = 2u;          /* (the runs it has before it runs off) */
 +	/* (a thing to throw that its stage's list put in lies where it is put: it does not come down from above) */
 +	g->step = obstacle(g->type) ? (g->put ? 31u : 32u) : g->type == 40u ? (g->put == TREE_BIRD_WAY + 1u ? 50u : 10u)
-+		: g->type == 41u ? 20u : 0u;
++		: g->type == 41u ? (g->put ? 24u : 20u) : 0u;
 +	if (obstacle(g->type) && g->put)
 +		OBJECT(object)->flags |= 0x80u;
 +	g->put = 0u;
@@ -7514,8 +7663,8 @@ index 0000000..12a5180
 +		if ((int16_t)OBJECT(object)->screen_x > 0x1A0 + 32 || OBJECT(object)->height_whole > 200u)
 +			remove_object(object);
 +		break;
-+	/* The rabbit that stands about (its objects/rabbit.c): there it stands in its scene; here it runs in, 2 a frame
-+	   for 32 frames, and stands where a blow reaches it. A blow beats it, as there: it cries out and runs off to the
++	/* The rabbit that stands about (its objects/rabbit.c): there it stands in its scene; here (but where a stage's
++	   list puts it) it runs in, 2 a frame for 32 frames, and stands where a blow reaches it. A blow beats it, as there: it cries out and runs off to the
 +	   left at 2 a frame. Left alone for 8 seconds it runs off too. */
 +	case 20:
 +		{
@@ -7559,6 +7708,20 @@ index 0000000..12a5180
 +	case 22:
 +		move_object(object);
 +		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 32)
++			remove_object(object);
++		break;
++	/* (... and the one a stage's list puts at its place, Krustyland's, as there: it stands there for good, until a
++	   blow beats it or the screen leaves it behind) */
++	case 24:
++		enemy_set_floor(object);
++		OBJECT(object)->height = (uint16_t)((uint16_t)OBJECT(object)->floor_height << 8);
++		stand_still(object);
++		replay(object, g, 0u);
++		OBJECT(object)->flags |= 0x82u;
++		g->step = 25u;
++		break;
++	case 25:
++		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32)
 +			remove_object(object);
 +		break;
 +	/* A thing to pick up and throw (that game's objects/obstacles.c, its throwables): there it stands in its scene;
@@ -7752,8 +7915,8 @@ index 0000000..12a5180
 +	OBJECT(object)->y_speed = 0;
 +	OBJECT(object)->height_speed = 0;
 +	g->heading = (uint16_t)((OBJECT(turtle)->flags & 0x40u) ? 1u : 0u);
-+	effect(0x1900u, 0x19u);         /* (the throw's sound there, and the animal's yelp) */
-+	if (!obstacle(g->type))
++	effect(0x1900u, 0x19u);         /* (the throw's sound there, and the animal's yelp: the C5 has none, as there) */
++	if (!obstacle(g->type) && g->type != 39u)
 +		effect(0x5F00u, 0u);
 +	g->step = 7u;
 +	if (getenv("TMNT_GOONS_LOG"))
@@ -8340,6 +8503,11 @@ index 0000000..12a5180
 +static void kb(uint32_t object, goon *g);
 +static void run_kb_shot(uint32_t shot, goon *s);
 +static void krusty_balloon_put(void);
++static void run_krusty_thing(uint32_t object, goon *t);
++static void krusty_closing_start(void);
++static void krusty_closing(void);
++static void krusty_cliff(void);
++static void krusty_cliff_start(void);
 +
 +static void enter(uint32_t object, goon *g)
 +{
@@ -9028,6 +9196,13 @@ index 0000000..12a5180
 +				g->timer = 0x20u;
 +				g->step = 20u;
 +			}
++			else if (g->paces == E_DOOR)
++			{
++				replay(object, g, g->type <= 1u ? A_POSE : A_WAIT);
++				g->kept = (uint8_t)((int16_t)OBJECT(object)->screen_y - 10);
++				g->timer = g->put_number ? g->put_number : 0x60u;
++				g->step = 25u;
++			}
 +			else
 +			{
 +				OBJECT(object)->y_speed = g->paces == E_STEEP ? -354 : -0x16C;
@@ -9363,6 +9538,14 @@ index 0000000..12a5180
 +		{
 +			replay(object, g, A_WALK_UP);
 +			OBJECT(object)->y_speed = g->from_back ? -0x100 : 0x100;
++			g->step = 12u;
++		}
++		break;
++	case 25:        /* (in the doorway, or crouched behind a thing; then forward onto the floor) */
++		if (--g->timer == 0u)
++		{
++			replay(object, g, A_WALK);
++			OBJECT(object)->y_speed = -0x100;
 +			g->step = 12u;
 +		}
 +		break;
@@ -9868,8 +10051,8 @@ index 0000000..12a5180
 +}
 +
 +/* The other game's second stage, Krustyland, is played the same way, from its own file (mod/tools/build_stage.py:
-+   stage2.bin): its backdrop, its enemies from its list with its locks, its floor, its tune and its boss (the Krusty
-+   balloon). Not yet: its things and its closing scene; it is over once its boss is beaten. After
++   stage2.bin): its backdrop, its enemies from its list with its locks, its floor, its tune, its things (Krustyland's
++   things), its boss (the Krusty balloon), its closing scene (krusty_closing) and its cliff scene (krusty_cliff). After
 +   Springfield it comes next, and after it the turtle game's own stages. */
 +int mod_krustyland(void)
 +{
@@ -10632,7 +10815,14 @@ index 0000000..12a5180
 +{
 +	const uint64_t since = tmnt_board.frame - g_spring_boss_gone;
 +
-+	if (mod_krustyland() || g_spring_boss_gone == 0u)
++	if (mod_krustyland())           /* (Krustyland's: at once, krusty_closing) */
++	{
++		if (getenv("TMNT_NO_BOSS"))
++			return false;
++		krusty_closing_start();
++		return true;
++	}
++	if (g_spring_boss_gone == 0u)
 +		return false;
 +	g_spring_closing = 1u;
 +	g_spring_close_wait = since >= 0x7Fu ? 1u : (unsigned)(0x80u - since);
@@ -11286,7 +11476,8 @@ index 0000000..12a5180
 +   squashes and stretches; every fifth hit it flies up and drops onto the nearest player at 6 a frame (now and then
 +   it flies back instead, grows, throws eleven little balloons that sway, burst open and drop what they held, and
 +   then drops). The hit that leaves its life at or under the players' mark (64, 32, 16, 0 for 1 to 4) sends it up
-+   beaten: it swells to twice its size at the screen's middle, falls, and the stage is over. Its colours flash on a
++   beaten: it swells to twice its size at the screen's middle, the players are stopped, and once they all stand still
++   it falls, and the stage is over. Its colours flash on a
 +   hit and flicker as its life goes (runtime/src/mod_stage.c, stage2.bin's 'SHD2').
 +   Its places are that game's, turned: that game's x on the screen is the turtle game's less 20; its y less the
 +   camera's is the turtle game's depth plus 88 less the camera's y (the stage's list's own turn), larger further
@@ -11986,10 +12177,19 @@ index 0000000..12a5180
 +				g_kb.step = 1u;
 +			}
 +		}
-+		else if (g_kb.step == 1u)
++		else if (g_kb.step == 1u)       /* (a wait; then the players are stopped) */
 +		{
 +			if (--g->timer == 0u)
++			{
++				mod_simpsons_players_stop();
++				g->lying = 0u;
 +				g_kb.step = 2u;
++			}
++		}
++		else if (g_kb.step == 2u)       /* (until they all stand still: then it falls) */
++		{
++			if (mod_simpsons_players_idle() || ++g->lying >= 600u)
++				g_kb.step = 3u;
 +		}
 +		else if (kb_fall(object))
 +		{
@@ -12003,6 +12203,7 @@ index 0000000..12a5180
 +			else if (g->hitter)
 +				add_point_to_score(SEAT_RECORD(g->hitter - 1u) + 6u);
 +			kb_log(object, "lands beaten: the stage is over");
++			mod_stage_pit(1);       /* (the stage breaks open where it landed: stage_2_after_boss) */
 +			effect(0x4F00u, 0u);
 +			g_kb.beaten_over = true;
 +			mod_simpsons_stage_won();       /* (its enemies cleared, the players stopped: then the stage's end) */
@@ -12016,7 +12217,7 @@ index 0000000..12a5180
 +	if (g_kb.state != KS_COME_IN || g_kb.step >= 4u)
 +	{
 +		kb_keep_in_arena(object);
-+		if (g_kb.state != KS_STOMP && !(g_kb.state == KS_COME_IN) && !(g_kb.state == KS_BEATEN && g_kb.step >= 2u))
++		if (g_kb.state != KS_STOMP && !(g_kb.state == KS_COME_IN) && !(g_kb.state == KS_BEATEN && g_kb.step >= 3u))
 +		{
 +			move_object_with_height(object);
 +			g_kb.z = kb_height(object);
@@ -12030,6 +12231,8 @@ index 0000000..12a5180
 +{
 +	g_type = KRUSTY_TYPE;
 +	g_block = KRUSTY_TYPE;
++	if (s->shown < 255u)    /* (its animation's frames shown: a thing's are not counted with the goons', over) */
++		s->shown++;
 +	if (OBJECT(shot)->routine == 4u)        /* (a blow pops it: it stops and bursts) */
 +	{
 +		stand_still(shot);
@@ -12120,6 +12323,1366 @@ index 0000000..12a5180
 +		put = true;
 +}
 +
++/* ---- Krustyland's things ---- */
++
++/* Krustyland's things of its list 1, as that game has them (its objects/stage_props.c, shaking_scenery.c,
++   floor_scenery.c, krustyland_bear.c, items.c, scripted_object.c), each an object of the fourth group (or the second)
++   that shows a look of their block (type 55, in the stage's palette: mod/tools/mapping.py, KRUSTYLAND_PROPS) and does
++   what it does there. The stage's file has a record of type THING for each (mod/tools/build_stage.py): its 'way'
++   which, its number that game's param:
++     0  a prop at the entrance: the two little heads, the train's smoke; gone once the screen has passed it
++     1  the orange tree: a blow shakes it and an orange jumps out (by the players: 1 to 4 of its five blows give one,
++        the others a leaf that falls); after its five, "all gone, beat it!" from a rabbit, on every blow
++     2  the ice-cream cart: a thing to stand on until a player is in front of it and to its left (more in front than
++        to the side); then it charges down the screen and off it, striking players and enemies by turns, and one or
++        two goons with hats rise from behind it and step out to fight
++     3  the gorilla in its cage: it calls out once the screen comes to it; touched or hit, it reaches through the bars
++        and swipes, once, flinging a player; it calls again and settles
++     4  the bear's cage: its bars, with the bear behind them (5). Once the screen is at 1056 the bear wakes, roars and
++        comes forward; the bars fly off and crash down, squashing who is under them, lie a moment and blink out; the
++        bear runs off to the right, bouncing away whoever it touches
++     6  a Show Hall shutter (three, their param 0 to 2): from the screen at 1248 each rolls up now and then by its
++        timetable, lets out a one-eared rabbit by the players (or nothing), stays up 96 frames and rolls down; after
++        its last it is gone (the doorway stays open)
++     7  the drink stall: touched or hit, the man hands a drink out (a thing to throw), and once it is taken he can again,
++        three times
++     8  the man eating: a player that walks into his food (not striking) eats it
++     9  Milhouse with the hammer: walks in, stands, walks off; an extra character with nothing in hand that touches him
++        and presses attack takes the hammer, and he walks off without it
++     10 the girl with her hot dog (and with three players or more a second): walks in, stands, walks off; a player that
++        walks into her food (not striking) eats it, and she walks off without it
++     11 the man crawling at the back (that game's script 2), 12 the bluebird swooping past (its script 3)
++     13 (the bear: its cage puts it in) 14 (a leaf falling off the tree)
++   Their places are that game's, turned as the list's are: x on the screen is that game's less 20 (its object x is
++   its pixel plus 40, the turtle game's plus 60), and depth is that game's y less the camera's, less 88, plus the
++   camera's y; that game's speeds are the turtle game's (8.8, larger y further back in both). */
++#define KT_TYPE 55u
++#define KC_TYPE 57u                     /* (the closing scene's pieces: Krustyland's closing scene) */
++#define KT_HAT 14u
++enum { KT_PROP, KT_TREE, KT_CART, KT_GORILLA, KT_CAGE, KT_BEAR_UNUSED, KT_DOOR, KT_VENDOR, KT_EATER, KT_CARRIER, KT_GIRL,
++	KT_CRAWLER, KT_SWOOPER, KT_BEAR, KT_LEAF, KT_SCENE };
++/* (their looks: KRUSTYLAND_PROPS's order) */
++enum { KL_MOUSE, KL_CAT, KL_SMOKE, KL_TREE, KL_TREE_SHAKE, KL_GONE_1, KL_GONE_2, KL_GONE_3, KL_GONE_4, KL_CART,
++	KL_GORILLA_PEEK, KL_GORILLA_PEEK_2, KL_GORILLA_SWIPE, KL_BARS, KL_BARS_FLAT, KL_BEAR, KL_BEAR_ROAR, KL_BEAR_RUN,
++	KL_SHUT, KL_ROLL_UP, KL_ROLL_DOWN, KL_VENDOR_DONE, KL_VENDOR, KL_VENDOR_HANDS, KL_EATER, KL_EATER_DONE,
++	KL_CARRIER_WALK, KL_CARRIER_STAND, KL_CARRIER_PUT, KL_CARRIER_OFF, KL_GIRL_WALK, KL_GIRL_STAND, KL_GIRL_DROP,
++	KL_GIRL_OFF, KL_CRAWL, KL_CRAWL_PAUSE, KL_BIRD, KL_LEAF };
++#define KT_DRINK_TYPE 56u               /* (the drink: a thing to throw, as the soda can) */
++#define KT_ORANGE 1u                    /* (of the foods that jump out: the orange) */
++#define KT_CAKE 7u                      /* (the foods' numbers: the cake, the hot dog; the hammer, a weapon's) */
++#define KT_HOT_DOG 1u
++#define KT_HAMMER (64u + 1u)
++
++static unsigned g_girls_leaving;        /* (the girls who have walked off so far: which way the next goes) */
++
++static void kt_log(uint32_t object, const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "thing %u frame %llu: Krustyland's %s\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, what);
++}
++
++static void kt_look(uint32_t object, unsigned look)
++{
++	const unsigned own = g_block, block = goon_of(object)->type;       /* (its block: the things', or the closing's) */
++
++	if (look + 1u >= DATA32(mod_goon_block_of(block)))
++		return;
++	goon_of(object)->sweep_way = (uint8_t)look;
++	g_block = block;
++	set_animation(0u, object, animation_address(look + 1u));
++	g_block = own;
++}
++
++/* a look's frames once round */
++static unsigned kt_time(unsigned look)
++{
++	const unsigned own = g_block;
++	unsigned time;
++
++	g_block = KT_TYPE;
++	time = time_of(look + 1u);
++	g_block = own;
++	return time != 0u ? time : 1u;
++}
++
++/* one of them put at a place on the screen, its depth and height (of the block of 'type': the things', or the
++   closing scene's pieces) */
++static uint32_t kt_make_of(unsigned type, unsigned which, unsigned param, int screen_x, int depth, unsigned height, unsigned look)
++{
++	uint32_t object = 0, free = 0;
++	goon *t;
++
++	if (mod_goon_block_of(type) == 0u)
++		return 0u;
++	take_free_object_in_group(3u, &object, &free);
++	if (!free)
++		take_free_object_in_group(1u, &object, &free);
++	if (!free && type == KC_TYPE)   /* (the closing scene's: the enemies' group is empty then) */
++		take_free_object_in_group(0u, &object, &free);
++	if (!free)
++		return 0u;
++	memset(OBJECT(object), 0, 0x50u);
++	t = goon_of(object);
++	memset(t, 0, sizeof(*t));
++	t->hat = KT_HAT;
++	t->type = (uint8_t)type;
++	t->variant = (uint8_t)which;
++	t->bob = (uint8_t)param;
++	t->target = NOBODY;
++	t->animation = 0xFFu;
++	t->seen = tmnt_board.frame + 1u;
++	OBJECT(object)->flags = 0x81u;
++	OBJECT(object)->kind = GOON_KIND;
++	OBJECT(object)->colour = 0xFFu;
++	OBJECT(object)->depth = 4u;
++	OBJECT(object)->health_bars = 0x40u;    /* (no blow beats it: those that can be hit go by their own) */
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++	OBJECT(object)->height = (uint16_t)(height << 8);
++	OBJECT(object)->screen_x = (uint16_t)screen_x;  /* (until the engine works it out) */
++	OBJECT(object)->screen_y = (uint16_t)depth;
++	kt_look(object, look);
++	return object;
++}
++
++static uint32_t kt_make(unsigned which, unsigned param, int screen_x, int depth, unsigned height, unsigned look)
++{
++	return kt_make_of(KT_TYPE, which, param, screen_x, depth, height, look);
++}
++
++/* a player whose body is in a box about it ('dx' across of its place, the way it faces; 'half' a side; 'front' to
++   'back' in depth; 'low' to 'high' above its height), striking or not as 'striking' asks (0 not, 1 either way);
++   NOBODY when none */
++static unsigned kt_toucher(uint32_t object, int dx, int half, int front, int back, int low, int high, int striking)
++{
++	if (OBJECT(object)->flags & 0x40u)
++		dx = -dx;
++	for (unsigned player = 0; player < SEATS; player++)
++	{
++		const uint32_t turtle = SEAT_OBJECT(player);
++		int across_it, deep, up;
++
++		if (!in_play(player) || OBJECT(turtle)->routine == 4u)
++			continue;
++		if (!striking && (OBJECT(turtle)->flags & 4u) != 0u)
++			continue;
++		across_it = (int16_t)OBJECT(turtle)->screen_x - ((int16_t)OBJECT(object)->screen_x + dx);
++		deep = (int16_t)OBJECT(turtle)->screen_y - (int16_t)OBJECT(object)->screen_y;
++		up = (int)OBJECT(turtle)->height_whole - (int)OBJECT(object)->height_whole;
++		if (abs(across_it) <= half + 12 && deep >= -front - 4 && deep <= back + 4 && up + 48 >= low && up <= high)
++			return player;
++	}
++	return NOBODY;
++}
++
++/* enemies in a box about it take a blow, as a thrown thing's (thrown_hits): an enemy of the other game's that game's
++   blow (its 'blow': what it takes of its life there, and its kind), a Foot soldier the engine's 'damage' */
++static void kt_hit_enemies(uint32_t object, int half, int depth, unsigned blow, unsigned damage)
++{
++	for (uint32_t enemy = OBJECT_ADDRESS(4); enemy < OBJECT_ADDRESS(40); enemy += 0x50u)
++	{
++		uint32_t box;
++		unsigned health;
++		int up;
++
++		if ((OBJECT(enemy)->flags & 2u) == 0u || enemy == object
++			|| ((OBJECT(enemy)->kind & 0x7Fu) == GOON_KIND && (goon_of(enemy)->hat != 0u || animal(goon_of(enemy)->type))))
++			continue;
++		box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(enemy)->frame)->body_box;
++		up = (int)OBJECT(object)->height_whole + 8 - (int)OBJECT(enemy)->height_whole;
++		if (abs((int16_t)OBJECT(object)->screen_x - (int16_t)OBJECT(enemy)->screen_x) > half + BODY_BOX(box)->half_width
++			|| abs((int16_t)OBJECT(object)->screen_y - (int16_t)OBJECT(enemy)->screen_y) > depth + OBJECT(enemy)->depth
++			|| up < -48 || up > BODY_BOX(box)->height + 8)
++			continue;
++		OBJECT(enemy)->attacker = (uint16_t)object;
++		if ((OBJECT(enemy)->kind & 0x7Fu) == GOON_KIND)
++			goon_of(enemy)->thrown_blow = (uint16_t)blow;
++		OBJECT(enemy)->hit_routine = (uint16_t)(((uint32_t)OBJECT(enemy)->routine << 8) | OBJECT(enemy)->state);
++		OBJECT(enemy)->routine = 4u;
++		OBJECT(enemy)->state = 0u;
++		OBJECT(enemy)->flags &= (uint8_t)~2u;
++		OBJECT(enemy)->hit = (uint8_t)((OBJECT(object)->screen_x < OBJECT(enemy)->screen_x) ? 0x00u : 0x80u);
++		health = ((unsigned)OBJECT(enemy)->health_bars << 8) | OBJECT(enemy)->health;
++		if ((health & 0xFFu) > (damage & 0xFFu))
++			health -= damage & 0xFFu;
++		else if (((health & 0xFF00u) | (damage & 0xFFu)) > damage)
++			health = ((health & 0xFF00u) | (damage & 0xFFu)) - damage;
++		else
++			health = 0u;
++		OBJECT(enemy)->health_bars = (uint8_t)(health >> 8);
++		OBJECT(enemy)->health = (uint8_t)health;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "thing %u frame %llu: Krustyland's thing strikes enemy %u\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame, (unsigned)((enemy - OBJECT_ADDRESS(0)) / 0x50u));
++	}
++}
++
++/* its blow on players, on (a bar's worth or more, of the kind that knocks down) or off */
++static void kt_strikes(uint32_t object, bool on, unsigned bars)
++{
++	if (!on)
++	{
++		OBJECT(object)->flags &= (uint8_t)~0x0Cu;
++		return;
++	}
++	OBJECT(object)->flags |= 0x04u;
++	OBJECT(object)->attack = 4u;
++	OBJECT(object)->damage = (uint16_t)(bars << 8 | 2u);
++}
++
++/* hit by a blow (the engine sets its routine 4): out of the blows' reach until it is ready again */
++static bool kt_hit(uint32_t object)
++{
++	if (OBJECT(object)->routine != 4u)
++		return false;
++	OBJECT(object)->routine = 0u;
++	OBJECT(object)->flags &= (uint8_t)~0x0Eu;
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	return true;
++}
++
++/* a solid thing to stand on, the police car's top's kind (the turtle game's box 120: 56 a side, 32 high), 'lift' off
++   the floor */
++static uint32_t kt_solid(int screen_x, int depth, unsigned lift)
++{
++	uint32_t object = 0, free = 0;
++
++	take_free_object_in_group(2u, &object, &free);
++	if (!free)
++		return 0u;
++	memset(OBJECT(object), 0, 0x50u);
++	OBJECT(object)->flags = 1u;
++	OBJECT(object)->kind = GOON_KIND;
++	OBJECT(object)->routine = ENTER;
++	OBJECT(object)->parameter = 49u;
++	OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++	OBJECT(object)->height = (uint16_t)(lift << 8);
++	memset(goon_of(object), 0, sizeof(goon));
++	g_put_way[((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u] = 0u;
++	return object;
++}
++
++/* the tree's five foods there (02DE5C, from its last): a food when the players are more than its number, else a leaf */
++static const uint8_t k_tree_foods[5] = { 0, 3, 0, 2, 1 };       /* (00 0E 02 0A 06, by four: a leaf for its first) */
++
++/* a Show Hall shutter's timetable there (02BDC2): its first wait, then each opening's players needed (more players
++   than that: a rabbit; 0F: none) and its wait after, to FF */
++static const uint8_t k_doors[3][9] = {
++	{ 0x30, 0x00, 0x10, 0x03, 0x20, 0xFF },
++	{ 0x10, 0x01, 0x40, 0x0F, 0x40, 0x02, 0x20, 0xFF },
++	{ 0xC0, 0x00, 0x80, 0x0F, 0xE0, 0xFF }
++};
++
++/* the crawling man's moves there (its script, 03D972): his speed across, his look, his frames */
++static const struct { int16_t speed; uint8_t look; uint8_t frames; } k_crawl[5] = {
++	{ 0x100, KL_CRAWL, 0x40 }, { 0, KL_CRAWL_PAUSE, 0x3C }, { 0xD0, KL_CRAWL, 0xDF }, { 0, KL_CRAWL_PAUSE, 0x3C },
++	{ -0x80, KL_CRAWL, 0x40 }
++};
++
++static void kt_gone(uint32_t object, goon *t)
++{
++	t->hat = 0u;
++	remove_object(object);
++}
++
++/* gone once the screen has passed it ('margin' past the screen's left side), or gone far off its right */
++static bool kt_passed(uint32_t object, goon *t, int margin)
++{
++	if ((int16_t)OBJECT(object)->screen_x < 0x60 - margin || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 0xC0)
++	{
++		kt_gone(object, t);
++		return true;
++	}
++	return false;
++}
++
++static void run_krusty_thing(uint32_t object, goon *t)
++{
++	g_type = t->type;
++	g_block = t->type;
++	if (t->variant == KT_SCENE)     /* (a piece of the closing scene: it moves it, krusty_closing) */
++		return;
++	if (t->timer != 0u && t->step == 0u)    /* (its place on the screen is known from its second frame) */
++	{
++		if (--t->timer != 0u)
++			return;
++	}
++	switch (t->variant)
++	{
++	case KT_PROP:           /* (only seen; its look goes round) */
++		if (OBJECT(object)->frame_time == 0u)
++			kt_look(object, t->sweep_way);
++		kt_passed(object, t, 0);
++		break;
++	case KT_TREE:
++		switch (t->step)
++		{
++		case 0:
++			t->life = 5u;           /* (its foods) */
++			OBJECT(object)->flags |= 0x83u;
++			t->step = 1u;
++			break;
++		case 1:                 /* (standing: a blow shakes it) */
++			if (!kt_hit(object))
++				break;
++			if (t->life == 0u)      /* ("all gone, beat it!") */
++			{
++				effect(0x4800u, 0u);
++				kt_look(object, KL_GONE_1);
++				t->paces = 0u;
++				t->stay = 0u;
++				t->step = 3u;
++				break;
++			}
++			effect(0x1C00u, 0u);
++			t->life--;
++			if (k_tree_foods[t->life] != 0u && players() > k_tree_foods[t->life] - 1u)
++			{
++				mod_food_jumps_out_as(object, KT_ORANGE);
++			}
++			else
++			{
++				const uint32_t leaf = kt_make(KT_LEAF, 0u, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y - 2,
++					OBJECT(object)->height_whole + 96u, KL_LEAF);
++
++				if (leaf)
++					goon_of(leaf)->step = 1u;
++			}
++			kt_look(object, KL_TREE_SHAKE);
++			t->stay = 0x20u;
++			t->step = 2u;
++			break;
++		case 2:                 /* (shaking 32 frames, then ready again) */
++			if (OBJECT(object)->frame_time == 0u)
++				kt_look(object, KL_TREE_SHAKE);
++			if (--t->stay == 0u)
++			{
++				kt_look(object, KL_TREE);
++				OBJECT(object)->flags |= 2u;
++				t->step = 1u;
++			}
++			break;
++		default:                /* (the rabbit's sign, four looks in turn, the last sound on the first's mark) */
++			if (++t->stay == 20u && t->paces == 0u)
++				effect(0x0C01u, 0u);
++			if (t->stay >= kt_time(KL_GONE_1 + t->paces))
++			{
++				t->stay = 0u;
++				if (++t->paces == 4u)
++				{
++					kt_look(object, KL_TREE);
++					OBJECT(object)->flags |= 2u;
++					t->step = 1u;
++				}
++				else
++					kt_look(object, KL_GONE_1 + t->paces);
++			}
++			break;
++		}
++		if (t->step != 0u)
++			kt_passed(object, t, 0);
++		break;
++	case KT_CART:
++		switch (t->step)
++		{
++		case 0:                 /* (parked: a thing to stand on, 40 up) */
++			t->its_hat = kt_solid((int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, 8u);
++			t->step = 1u;
++			break;
++		case 1:                 /* (a player in front of it and to its left, more in front than to the side: it charges) */
++			if ((int16_t)OBJECT(object)->screen_x < 0x128 + 0x20)
++			{
++				unsigned seat = (unsigned)(tmnt_board.frame & 3u);
++				uint32_t player;
++				int dx, dy;
++
++				if (!in_play(seat))
++					seat = 1u;
++				player = SEAT_OBJECT(seat);
++				dx = (int16_t)OBJECT(player)->screen_x - (int16_t)OBJECT(object)->screen_x;
++				dy = (int16_t)OBJECT(player)->screen_y - (int16_t)OBJECT(object)->screen_y;
++				if (in_play(seat) && dx < 0 && dy < 0 && abs(dx) < abs(dy))
++				{
++					if (t->its_hat != 0u && OBJECT(t->its_hat)->parameter == 49u)
++						remove_object(t->its_hat);
++					t->its_hat = 0u;
++					OBJECT(object)->x_speed = -0x200;
++					OBJECT(object)->y_speed = -0x400;
++					springfield_put(1u, (int16_t)OBJECT(object)->screen_x - 16, (int16_t)OBJECT(object)->screen_y + 8, 0u, E_DOOR,
++						0x1Fu, 4u);
++					if (players() > 2u)
++						springfield_put(1u, (int16_t)OBJECT(object)->screen_x + 16, (int16_t)OBJECT(object)->screen_y + 8, 0u,
++							E_DOOR, 0x1Fu, 4u);
++					kt_log(object, "ice-cream cart charges");
++					t->step = 2u;
++				}
++			}
++			kt_passed(object, t, 0);
++			break;
++		default:                /* (charging: players and enemies by turns, and off the screen's foot) */
++			move_object(object);
++			if ((tmnt_board.frame & 1u) != 0u)
++				kt_strikes(object, true, 2u);
++			else
++			{
++				kt_strikes(object, false, 0u);
++				kt_hit_enemies(object, 16, 8, 0x0814u, 0x0402u);
++			}
++			if ((int16_t)OBJECT(object)->screen_y < -0x40)
++				kt_gone(object, t);
++			break;
++		}
++		break;
++	case KT_GORILLA:
++		switch (t->step)
++		{
++		case 0:
++			kt_look(object, KL_GORILLA_PEEK_2);
++			OBJECT(object)->flags |= 0x83u;
++			t->paces = 1u;          /* (it has not called yet) */
++			t->step = 1u;
++			break;
++		case 1:                 /* (peeking: it calls once the screen is at it; touched or hit, it swipes) */
++			if (t->paces != 0u && (int16_t)OBJECT(object)->screen_x < 0x130 + 0x20)
++			{
++				t->paces = 0u;
++				effect(0x6800u, 0u);
++			}
++			if (kt_hit(object) || kt_toucher(object, 0, 8, 40, 24, 16, 48, 1) < NOBODY)
++			{
++				OBJECT(object)->flags &= (uint8_t)~2u;
++				kt_look(object, KL_GORILLA_SWIPE);
++				t->stay = 2u;
++				t->step = 2u;
++				kt_log(object, "gorilla swipes");
++				break;
++			}
++			if (t->paces == 0u && (++t->lying & 0x7Fu) == 0u)
++				kt_look(object, ++t->swings & 1u ? KL_GORILLA_PEEK_2 : KL_GORILLA_PEEK);
++			break;
++		case 2:                 /* (its swipe: a blow for one frame, two frames after) */
++			if (--t->stay == 0u)
++			{
++				kt_strikes(object, true, 1u);
++				t->stay = 0x80u;
++				t->step = 3u;
++			}
++			break;
++		case 3:
++			kt_strikes(object, false, 0u);
++			if (--t->stay == 0u)
++			{
++				effect(0x6800u, 0u);
++				kt_look(object, KL_GORILLA_PEEK_2);
++				t->stay = 0x60u;
++				t->step = 4u;
++			}
++			break;
++		default:
++			if (--t->stay == 0u)
++			{
++				kt_look(object, KL_GORILLA_PEEK);
++				t->swings = 0u;
++				t->lying = 1u;
++				OBJECT(object)->flags |= 2u;
++				t->step = 1u;
++			}
++			break;
++		}
++		kt_passed(object, t, 0);
++		break;
++	case KT_CAGE:
++		switch (t->step)
++		{
++		case 0:                 /* (the bear behind its bars) */
++			t->its_hat = kt_make(KT_BEAR, 0u, (int16_t)OBJECT(object)->screen_x - 16, (int16_t)OBJECT(object)->screen_y + 8,
++				OBJECT(object)->height_whole, KL_BEAR);
++			t->step = t->its_hat ? 1u : 9u;
++			break;
++		case 1:                 /* (until the bear comes forward: then the bars fly off) */
++			if (t->its_hat == 0u || goon_of(t->its_hat)->step < 4u || goon_of(t->its_hat)->hat != KT_HAT)
++				break;
++			effect(0x5C00u, 0u);
++			OBJECT(object)->x_speed = 0x80;
++			OBJECT(object)->y_speed = -0x100;
++			OBJECT(object)->height_speed = 0x600;
++			OBJECT(object)->floor_height = 0u;
++			t->stay = 0x10u;
++			t->step = 2u;
++			break;
++		case 2:                 /* (up and down, lying flat from 16 frames on; landing, they squash who is under them) */
++			if (t->stay != 0u && --t->stay == 0u)
++				kt_look(object, KL_BARS_FLAT);
++			if (!fall(object, 0x60))
++				break;
++			effect(0x5D00u, 0u);
++			stand_still(object);
++			kt_strikes(object, true, 1u);
++			kt_hit_enemies(object, 32, 32, 0x0614u, 0x0302u);
++			t->stay = 0x20u;
++			t->step = 3u;
++			kt_log(object, "bear's cage bars crash down");
++			break;
++		case 3:
++			kt_strikes(object, false, 0u);
++			if (--t->stay == 0u)
++			{
++				t->stay = 0x10u;
++				t->step = 4u;
++			}
++			break;
++		case 4:                 /* (blinking 16 frames; gone) */
++			OBJECT(object)->flags ^= 0x80u;
++			if (--t->stay == 0u)
++				kt_gone(object, t);
++			return;
++		default:
++			break;
++		}
++		kt_passed(object, t, 0);
++		break;
++	case KT_BEAR:
++		switch (t->step)
++		{
++		case 0:                 /* (until the screen is at 1056) */
++			if (mod_simpsons_camera_x() >= 0x420)
++			{
++				t->stay = 0x20u;
++				t->step = 1u;
++			}
++			break;
++		case 1:
++			if (--t->stay == 0u)    /* (it wakes and roars) */
++			{
++				effect(0x7400u, 0u);
++				kt_look(object, KL_BEAR_ROAR);
++				t->stay = 0x40u;
++				t->step = 2u;
++				kt_log(object, "bear wakes");
++			}
++			break;
++		case 2:
++			if (OBJECT(object)->frame_time == 0u && t->sweep_way == KL_BEAR_ROAR)
++				kt_look(object, KL_BEAR);
++			if (--t->stay == 0u)    /* (it comes forward) */
++			{
++				effect(0x7300u, 0u);
++				kt_look(object, KL_BEAR);
++				OBJECT(object)->y_speed = -0x100;
++				t->stay = 0x20u;
++				t->step = 4u;
++			}
++			break;
++		case 4:
++			move_object(object);
++			if (--t->stay == 0u)    /* (down onto the ground and off to the right, bouncing away who it touches) */
++			{
++				OBJECT(object)->y_speed = 0;
++				OBJECT(object)->x_speed = 0x200;
++				OBJECT(object)->height = 0u;
++				kt_look(object, KL_BEAR_RUN);
++				kt_strikes(object, true, 1u);
++				t->step = 5u;
++			}
++			break;
++		default:
++			move_object(object);
++			if (OBJECT(object)->frame_time == 0u)
++				kt_look(object, KL_BEAR_RUN);
++			if ((int16_t)OBJECT(object)->screen_x > 0x1A0 + 0x60)
++				kt_gone(object, t);
++			return;
++		}
++		kt_passed(object, t, 0);
++		break;
++	case KT_DOOR:
++		{
++			const uint8_t *door = k_doors[t->bob % 3u];
++
++			switch (t->step)
++			{
++			case 0:
++				kt_look(object, KL_SHUT);
++				t->paces = 1u;          /* (its next opening's place in its timetable) */
++				t->step = 1u;
++				break;
++			case 1:                 /* (until the screen is at 1248) */
++				if (mod_simpsons_camera_x() >= 0x4E0)
++				{
++					t->stay = door[0];
++					t->step = 2u;
++				}
++				break;
++			case 2:                 /* (its wait; then it rolls up, unless more than 4 enemies are about) */
++				if (t->stay > 1u)
++				{
++					t->stay--;
++					break;
++				}
++				if (springfield_enemies() > 4u)
++					break;
++				effect(0x1400u, 0u);
++				kt_look(object, KL_ROLL_UP);
++				if (door[t->paces] >= 0x80u)
++				{
++					t->stay = (uint16_t)kt_time(KL_ROLL_UP);
++					t->step = 6u;
++					break;
++				}
++				if (door[t->paces] < players())         /* (a rabbit, standing in the doorway, then out onto the floor) */
++					springfield_put(12u, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y + 2, 0u, E_DOOR,
++						0x60u, 4u);
++				t->kept = door[t->paces + 1u];
++				t->paces = (uint8_t)(t->paces + 2u);
++				t->stay = (uint16_t)(kt_time(KL_ROLL_UP) + 0x60u);
++				t->step = 3u;
++				kt_log(object, "Show Hall shutter rolls up");
++				break;
++			case 3:                 /* (up 96 frames; then down, and shut) */
++				if (--t->stay == 0u)
++				{
++					kt_look(object, KL_ROLL_DOWN);
++					t->stay = (uint16_t)(kt_time(KL_ROLL_DOWN) + 0xFFu);
++					t->step = 4u;
++				}
++				break;
++			case 4:
++				if (OBJECT(object)->frame_time == 0u && t->sweep_way == KL_ROLL_DOWN)
++					kt_look(object, KL_SHUT);
++				if (--t->stay == 0u)
++				{
++					t->stay = t->kept ? t->kept : 0x100u;
++					t->step = 2u;
++				}
++				break;
++			default:                /* (its last: once up, gone, the doorway open) */
++				if (--t->stay == 0u)
++				{
++					kt_gone(object, t);
++					return;
++				}
++				break;
++			}
++			kt_passed(object, t, 0);
++		}
++		break;
++	case KT_VENDOR:
++		switch (t->step)
++		{
++		case 0:
++			kt_look(object, KL_VENDOR);
++			t->life = 3u;           /* (his drinks) */
++			OBJECT(object)->flags |= 0x83u;
++			t->step = 1u;
++			break;
++		case 1:                 /* (touched or hit: he hands a drink out) */
++			if (kt_hit(object) || kt_toucher(object, 0, 16, 32, 32, -8, 8, 1) < NOBODY)
++			{
++				OBJECT(object)->flags &= (uint8_t)~2u;
++				kt_look(object, KL_VENDOR_HANDS);
++				t->stay = (uint16_t)kt_time(KL_VENDOR_HANDS);
++				t->step = 2u;
++			}
++			break;
++		case 2:
++			if (--t->stay != 0u)
++				break;
++			t->its_hat = springfield_put(KT_DRINK_TYPE, (int16_t)OBJECT(object)->screen_x - 20, (int16_t)OBJECT(object)->screen_y - 20,
++				OBJECT(object)->height_whole, 0u, 0u, 8u);
++			kt_look(object, --t->life ? KL_VENDOR : KL_VENDOR_DONE);
++			t->stay = 0x40u;
++			t->step = t->life ? 3u : 5u;
++			kt_log(object, "drink stall hands a drink out");
++			break;
++		case 3:                 /* (until his drink is taken; then a rest, and again) */
++			if (t->its_hat != 0u && OBJECT(t->its_hat)->flags != 0u && (OBJECT(t->its_hat)->kind & 0x7Fu) == GOON_KIND
++				&& goon_of(t->its_hat)->type == KT_DRINK_TYPE && goon_of(t->its_hat)->step >= 30u && goon_of(t->its_hat)->step <= 32u)
++				break;
++			t->step = 4u;
++			break;
++		case 4:
++			if (--t->stay == 0u)
++			{
++				OBJECT(object)->flags |= 2u;
++				t->step = 1u;
++			}
++			break;
++		default:
++			break;
++		}
++		kt_passed(object, t, 0);
++		break;
++	case KT_EATER:
++		if (t->step == 0u)
++		{
++			kt_look(object, KL_EATER);
++			t->step = 1u;
++		}
++		else if (t->step == 1u)         /* (his food, 24 to his left and 16 up: a player walking into it eats it) */
++		{
++			const unsigned player = kt_toucher(object, -24, 8, 16, 16, 0, 32, 0);
++
++			if (player < NOBODY && mod_give_thing(object, KT_CAKE, player, 16u))
++			{
++				kt_look(object, KL_EATER_DONE);
++				t->step = 2u;
++				kt_log(object, "man's food is eaten");
++			}
++		}
++		kt_passed(object, t, 0);
++		break;
++	case KT_CARRIER:
++	case KT_GIRL:
++		{
++			const bool girl = t->variant == KT_GIRL;
++
++			switch (t->step)
++			{
++			case 0:                 /* (walking in: 64 frames, a pixel a frame) */
++				kt_look(object, girl ? KL_GIRL_WALK : KL_CARRIER_WALK);
++				OBJECT(object)->x_speed = -0x100;
++				face(object, -1);
++				t->stay = 0x40u;
++				t->step = 1u;
++				break;
++			case 1:
++			case 2:                 /* (... then standing 256 frames) */
++			case 3:                 /* (... then walking off, still with it) */
++				if (t->step != 2u)
++					move_object(object);
++				if (OBJECT(object)->frame_time == 0u)
++					kt_look(object, t->sweep_way);
++				if (t->step == 1u && (--t->stay == 0u || (girl && g_girls_leaving >= 0x80u)))
++				{
++					stand_still(object);
++					kt_look(object, girl ? KL_GIRL_STAND : KL_CARRIER_STAND);
++					t->stay = 0x100u;
++					t->step = 2u;
++				}
++				else if (t->step == 2u && --t->stay == 0u)
++				{
++					kt_look(object, girl ? KL_GIRL_WALK : KL_CARRIER_WALK);
++					OBJECT(object)->x_speed = girl ? -0x180 : -0x100;
++					if (girl && ((g_girls_leaving++ & 0x7Fu) == 0u) == (t->bob >= 0x80u))
++						OBJECT(object)->x_speed = 0x180;
++					face(object, OBJECT(object)->x_speed);
++					t->step = 3u;
++				}
++				/* (what she holds out, 20 in front of her: a player walking into it eats it; his hammer, to an extra
++				   character with nothing in hand that touches him and presses attack) */
++				if (girl)
++				{
++					const unsigned player = kt_toucher(object, 20, 4, 4, 4, 0, 16, 0);
++
++					if (player < NOBODY && mod_give_thing(object, KT_HOT_DOG, player, 32u))
++					{
++						g_girls_leaving |= 0x80u;       /* (the other, still walking in, stops at once) */
++						stand_still(object);
++						kt_look(object, KL_GIRL_DROP);
++						t->stay = (uint16_t)kt_time(KL_GIRL_DROP);
++						t->step = 4u;
++						kt_log(object, "girl's hot dog is eaten");
++					}
++				}
++				else
++				{
++					for (unsigned player = 0; player < SEATS; player++)
++					{
++						const uint8_t pressed = player_inputs(player) & (uint8_t)~player_inputs_last_frame(player);
++
++						if (in_play(player) && mod_player_character[player] >= 4u && mod_weapon(player) == 0u && (pressed & 0x20u) != 0u
++							&& kt_toucher(object, 0, 8, 8, 8, 0, 48, 1) == player && mod_give_thing(object, KT_HAMMER, player, 32u))
++						{
++							stand_still(object);
++							kt_look(object, KL_CARRIER_PUT);
++							t->stay = (uint16_t)kt_time(KL_CARRIER_PUT);
++							t->step = 4u;
++							kt_log(object, "Milhouse hands the hammer over");
++							break;
++						}
++					}
++				}
++				break;
++			case 4:                 /* (put down, dropped: then off without it) */
++				if (--t->stay == 0u)
++				{
++					kt_look(object, girl ? KL_GIRL_OFF : KL_CARRIER_OFF);
++					OBJECT(object)->x_speed = -0x180;
++					if (girl && ((g_girls_leaving++ & 0x7Fu) == 0u) == (t->bob >= 0x80u))
++						OBJECT(object)->x_speed = 0x180;
++					face(object, OBJECT(object)->x_speed);
++					t->step = 5u;
++				}
++				break;
++			default:
++				move_object(object);
++				if (OBJECT(object)->frame_time == 0u)
++					kt_look(object, t->sweep_way);
++				break;
++			}
++			kt_passed(object, t, 32);
++		}
++		break;
++	case KT_CRAWLER:        /* (his moves in turn; then gone) */
++		if (t->stay == 0u)
++		{
++			if (t->paces >= 5u)
++			{
++				kt_gone(object, t);
++				return;
++			}
++			OBJECT(object)->x_speed = k_crawl[t->paces].speed;
++			kt_look(object, k_crawl[t->paces].look);
++			t->stay = k_crawl[t->paces].frames;
++			t->paces++;
++		}
++		move_object(object);
++		if (OBJECT(object)->frame_time == 0u)
++			kt_look(object, t->sweep_way);
++		t->stay--;
++		if ((int16_t)OBJECT(object)->screen_x > 0x1C0 || (int16_t)OBJECT(object)->screen_x < 0x40)
++			kt_gone(object, t);
++		break;
++	case KT_SWOOPER:        /* (down at a slant, slower and slower, 64 frames; then up and away, faster and faster) */
++		if (t->step == 0u)
++		{
++			OBJECT(object)->x_speed = 0x20;
++			OBJECT(object)->y_speed = 0x80;
++			OBJECT(object)->height_speed = -0x300;
++			t->stay = 0x40u;
++			t->step = 1u;
++		}
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed + (t->step == 1u ? 0x0C : 0x08));
++		move_object_with_height(object);
++		if (OBJECT(object)->frame_time == 0u)
++			kt_look(object, KL_BIRD);
++		if (--t->stay == 0u)
++		{
++			if (t->step == 2u)
++			{
++				kt_gone(object, t);
++				return;
++			}
++			OBJECT(object)->x_speed = 0x100;
++			OBJECT(object)->height_speed = 0;
++			t->stay = 0x60u;
++			t->step = 2u;
++		}
++		if ((int16_t)OBJECT(object)->screen_x > 0x1C0)
++			kt_gone(object, t);
++		break;
++	default:                /* (a leaf, drifting down to the ground) */
++		OBJECT(object)->x += 0x20u;
++		if (OBJECT(object)->height_whole <= 1u)
++			kt_gone(object, t);
++		else
++			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height - 0x100u);
++		if (OBJECT(object)->frame_time == 0u)
++			kt_look(object, KL_LEAF);
++		break;
++	}
++}
++
++/* the list's record of one of them: where it is on the screen (its place across the map, as the list's things) */
++static uint32_t krusty_thing(const uint8_t *record, int screen_x, int depth)
++{
++	const unsigned which = record[7], param = record[8];
++	static const uint8_t k_prop_looks[3] = { KL_SMOKE, KL_MOUSE, KL_CAT };     /* (that game's props 08, 0A, 0B) */
++	uint32_t object;
++	unsigned look;
++
++	if (which == 9u)
++		g_girls_leaving = 0u;
++	if (which == 10u && param == 2u)        /* (that game's scripts: 2 the crawling man, from the screen's left side
++	                                           at the back, behind the scenery's front) */
++	{
++		object = kt_make(KT_CRAWLER, 0u, 0x44 + 0x20, 0x116 - 0x88 + mod_simpsons_camera_y(), 0u, KL_CRAWL);
++		if (object)
++			goon_of(object)->front = 2u;
++		return object;
++	}
++	if (which == 10u)                       /* (3 the bluebird, from 160 up near the screen's right side) */
++		return kt_make(KT_SWOOPER, 0u, 0x140 + 0x20, 0x80 - 0x88 + mod_simpsons_camera_y(), 0xA0u, KL_BIRD);
++	look = which == KT_PROP ? (param >= 0x08u && param <= 0x0Bu && param != 0x09u ? k_prop_looks[param == 0x08u ? 0 : param - 0x09u]
++		: KL_SMOKE)
++		: which == KT_TREE ? KL_TREE : which == KT_CART ? KL_CART : which == KT_GORILLA ? KL_GORILLA_PEEK_2
++		: which == KT_CAGE ? KL_BARS : which == 5u ? KL_SHUT : which == 6u ? KL_VENDOR : which == 7u ? KL_EATER
++		: which == 8u ? KL_CARRIER_WALK : KL_GIRL_WALK;
++	/* (the record's 'which' from mod/tools/build_stage.py, 0 to 9, as KT_ has them, the bear's place skipped) */
++	object = kt_make(which >= 5u ? which + 1u : which, param, screen_x, depth, record[5], look);
++	if (object == 0u)
++		return 0u;
++	goon_of(object)->timer = 2u;    /* (its place on the screen is known from its second frame) */
++	if (which == KT_GIRL - 1u && param < 0x80u && players() > 2u)   /* (her friend, 48 to her right) */
++	{
++		const uint32_t friend = kt_make(KT_GIRL, 0x81u, screen_x + 48, depth, record[5], KL_GIRL_WALK);
++
++		if (friend)
++			goon_of(friend)->timer = 2u;
++	}
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "thing %u frame %llu: Krustyland's thing %u (param %02x) comes\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, goon_of(object)->variant, param);
++	return object;
++}
++
++/* Krustyland's closing scene, as there (its stage_2_closing_scene: story scripts 2C to 2F, 44 to 4B and 68 to 6A,
++   bank 1F), 161 frames from just after its boss lands beaten and the stage breaks open (mod_stage_pit): Smithers
++   with Maggie leaps up from the middle of the pit, opens his umbrella and drops into it, a sound (4A00) every 16
++   frames while he is about; six puffs of dust rise where the floor gave way; eight broken planks fly up and fall
++   into it (two lie a while first); three little bits tumble down; and the family hops after him, walking at him
++   half a pixel a frame, and drops in. No tune, no words. Then the stage is over. Its pieces are the block of type
++   57 (mod/tools/mapping.py, KRUSTYLAND_CLOSING); its places are that game's, turned as the boss's are (its camera
++   at 74F, 1F), and below the floor its height is taken off its depth, as the turtle game draws none there. */
++enum { KC_LEAP, KC_UMBRELLA, KC_PUFF, KC_PLANK, KC_BOLTS = 10, KC_CHIPS, KC_CHIP, KC_SCRAP, KC_CHUNK };
++enum { KC_ACTORS = 18, KC_FRAMES = 160 };
++typedef struct
++{
++	uint32_t object;
++	int32_t x, y, z;        /* (that game's, 8 bits of fraction) */
++	int32_t xs, ys, zs, ax, ay, az;
++	bool on;
++} kc_actor;
++static struct
++{
++	bool on;
++	unsigned s;             /* (the scene's frame) */
++	kc_actor a[KC_ACTORS];  /* (0 Smithers, 1 to 8 his planks, 9 to 14 the puffs, 15 to 17 the bits) */
++	kc_actor player[SEATS];
++} g_kc;
++/* the planks there (scripts 44 to 4B): look, place, speeds, and the frame from which they fall (0: at once) */
++static const struct { uint8_t look; int16_t x, y, z, xs, ys, zs; uint8_t falls; } k_planks[8] = {
++	{ KC_PLANK + 1, 0x80, 0xA0, 0, 0xD0, -0x80, 0x800, 0 }, { KC_PLANK + 2, 0x70, 0xC0, 0, 0x100, 0, 0x430, 0 },
++	{ KC_PLANK + 4, 0x80, 0xE0, 0, 0xC0, 0x80, 0x670, 0 }, { KC_PLANK + 5, 0xC0, 0x100, 0, 0, 0, 0, 32 },
++	{ KC_PLANK + 0, 0x100, 0x100, -0x10, 0, 0, 0, 128 }, { KC_PLANK + 6, 0x140, 0xE0, 0, -0xD0, 0x80, 0x800, 0 },
++	{ KC_PLANK + 2, 0x150, 0xC0, 0, -0xC0, 0x10, 0x300, 0 }, { KC_PLANK + 3, 0x140, 0xA0, 0, -0x40, -0x40, 0x900, 0 }
++};
++static const int16_t k_puffs[6][2] = { { 0x50, 0xA0 }, { 0x118, 0xC0 }, { 0xC0, 0xE0 }, { 0x140, 0x100 }, { 0xA0, 0x88 }, { 0x130, 0x80 } };
++
++/* (that game's place as the turtle game's: across, depth, height) */
++static void kc_place(uint32_t object, const kc_actor *a)
++{
++	const int z = a->z >> 8;
++	const int screen_x = (a->x >> 8) + 0x20;
++	const int depth = (a->y >> 8) - 0xA7 + mod_simpsons_camera_y() + (z < 0 ? z : 0);
++
++	if (is_seat_object(object))
++	{
++		OBJECT(object)->x = (uint32_t)(screen_x << 8);
++		OBJECT(object)->screen_x = (uint16_t)screen_x;
++		OBJECT(object)->y = (uint32_t)(depth << 8);
++		OBJECT(object)->screen_y = (uint16_t)depth;
++		OBJECT(object)->x_speed = 0;
++		OBJECT(object)->y_speed = 0;
++		OBJECT(object)->height_speed = 0;
++	}
++	else
++	{
++		OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++		OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++	}
++	OBJECT(object)->height = (uint16_t)((z > 0 ? z : 0) << 8);
++}
++
++static void kc_start(kc_actor *a, unsigned look, int x, int y, int z)
++{
++	memset(a, 0, sizeof(*a));
++	a->x = x << 8;
++	a->y = y << 8;
++	a->z = z << 8;
++	a->object = kt_make_of(KC_TYPE, KT_SCENE, 0u, x + 0x20, y - 0xA7 + mod_simpsons_camera_y(), z > 0 ? (unsigned)z : 0u, look);
++	a->on = a->object != 0u;
++}
++
++static void kc_end(kc_actor *a)
++{
++	if (a->on && a->object != 0u && (OBJECT(a->object)->kind & 0x7Fu) == GOON_KIND && goon_of(a->object)->hat == KT_HAT)
++		kt_gone(a->object, goon_of(a->object));
++	a->on = false;
++}
++
++/* its start: the stage engine's, once the players stand still (src/system/mod_simpsons_stage.c) */
++static void krusty_closing_start(void)
++{
++	memset(&g_kc, 0, sizeof(g_kc));
++	g_kc.on = true;
++	kc_start(&g_kc.a[0], KC_LEAP, 0xE0, 0xE0, 0x20);
++	g_kc.a[0].zs = 0x300;
++	g_kc.a[0].az = -0x18;
++	for (unsigned plank = 0; plank < 8u; plank++)
++	{
++		kc_actor *a = &g_kc.a[1 + plank];
++
++		kc_start(a, k_planks[plank].look, k_planks[plank].x, k_planks[plank].y, k_planks[plank].z);
++		a->xs = k_planks[plank].xs;
++		a->ys = k_planks[plank].ys;
++		a->zs = k_planks[plank].zs;
++		a->az = k_planks[plank].falls ? 0 : -0x60;
++	}
++	for (unsigned puff = 0; puff < 6u; puff++)
++		kc_start(&g_kc.a[9 + puff], KC_PUFF, k_puffs[puff][0], k_puffs[puff][1], 0);
++	kc_start(&g_kc.a[15], KC_BOLTS, 0x130, 0xB0, 0x50);
++	kc_start(&g_kc.a[16], KC_CHIPS, 0x70, 0xD0, 0x70);
++	kc_start(&g_kc.a[17], KC_CHUNK, 0xE8, 0xC0, 0x90);
++	for (unsigned bit = 15; bit < 18u; bit++)
++		g_kc.a[bit].az = -0x20;
++	/* (the family: each hops, and walks at Smithers) */
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const uint32_t object = SEAT_OBJECT(seat);
++		kc_actor *p = &g_kc.player[seat];
++
++		memset(p, 0, sizeof(*p));
++		if (!in_play(seat))
++			continue;
++		p->object = object;
++		p->x = ((int16_t)OBJECT(object)->screen_x - 0x20) << 8;
++		p->y = ((int16_t)OBJECT(object)->screen_y + 0xA7 - mod_simpsons_camera_y()) << 8;
++		p->z = OBJECT(object)->height_whole << 8;
++		p->zs = 0x300;
++		p->az = -0x18;
++		p->on = true;
++		OBJECT(object)->routine = 2u;
++		OBJECT(object)->state = 3u;
++		turtle_set_animation(0u, object);
++	}
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Krustyland's closing scene starts\n", (unsigned long long)tmnt_board.frame);
++}
++
++/* a frame of an actor: its speeds by its accelerations (not on its first frame), its move, and where it is drawn;
++   gone once it has fallen far into the pit or left the screen's sides */
++static void kc_move(kc_actor *a, bool first)
++{
++	if (!a->on)
++		return;
++	if (!first)
++	{
++		a->xs += a->ax;
++		a->ys += a->ay;
++		a->zs += a->az;
++	}
++	a->x += a->xs;
++	a->y += a->ys;
++	a->z += a->zs;
++	if ((a->z >> 8) <= -0x200 || (a->x >> 8) < 0 || (a->x >> 8) >= 0x190)
++	{
++		if (is_seat_object(a->object))
++		{
++			OBJECT(a->object)->screen_y = (uint16_t)-0x100;     /* (far down in the pit, out of sight) */
++			OBJECT(a->object)->y = (uint32_t)(-0x100 << 8);
++			a->on = false;
++		}
++		else
++			kc_end(a);
++		return;
++	}
++	if (a->object != 0u && (is_seat_object(a->object) || (OBJECT(a->object)->kind & 0x7Fu) == GOON_KIND))
++		kc_place(a->object, a);
++}
++
++static void krusty_closing(void)
++{
++	const bool first = g_kc.s == 0u;
++	kc_actor *smithers = &g_kc.a[0];
++
++	if (!g_kc.on)
++		return;
++	switch (g_kc.s)
++	{
++	case 20:                /* (Smithers opens his umbrella) */
++		if (smithers->on)
++			kt_look(smithers->object, KC_UMBRELLA);
++		break;
++	case 32:                /* (the dust has settled; a plank that lay goes) */
++		for (unsigned puff = 9; puff < 15u; puff++)
++			kc_end(&g_kc.a[puff]);
++		g_kc.a[4].az = -0x60;
++		break;
++	case 52:                /* (the bolts stop a while) */
++		g_kc.a[15].xs = g_kc.a[15].ys = g_kc.a[15].zs = g_kc.a[15].az = 0;
++		break;
++	case 64:                /* (two bits drop from above) */
++		if (g_kc.a[16].on)
++		{
++			g_kc.a[16].x = 0x120 << 8, g_kc.a[16].y = 0xC0 << 8, g_kc.a[16].z = 0x90 << 8, g_kc.a[16].zs = -0x800;
++			kt_look(g_kc.a[16].object, KC_SCRAP);
++		}
++		if (g_kc.a[17].on)
++		{
++			g_kc.a[17].x = 0xA0 << 8, g_kc.a[17].y = 0xC0 << 8, g_kc.a[17].z = 0xB0 << 8, g_kc.a[17].zs = -0x800;
++			kt_look(g_kc.a[17].object, KC_SCRAP);
++		}
++		break;
++	case 84:                /* (and the bolts, as a chip) */
++		if (g_kc.a[15].on)
++		{
++			g_kc.a[15].x = 0x100 << 8, g_kc.a[15].y = 0xC0 << 8, g_kc.a[15].z = 0xB0 << 8, g_kc.a[15].zs = -0x800;
++			kt_look(g_kc.a[15].object, KC_CHIP);
++		}
++		break;
++	case 128:               /* (the long plank goes last) */
++		g_kc.a[5].az = -0x60;
++		break;
++	default:
++		break;
++	}
++	if (smithers->on && (tmnt_board.frame & 0xFu) == 0u)
++		effect(0x4A00u, 0u);
++	for (unsigned number = 0; number < KC_ACTORS; number++)
++	{
++		if (number >= 1u && number <= 8u && !smithers->on)     /* (his planks fall no faster once he is gone) */
++			g_kc.a[number].az = 0;
++		kc_move(&g_kc.a[number], first);
++	}
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		kc_actor *p = &g_kc.player[seat];
++
++		if (!p->on)
++			continue;
++		if (smithers->on)       /* (at Smithers, half a pixel a frame) */
++		{
++			const int dx = (smithers->x - p->x) >> 8, dy = (smithers->y - p->y) >> 8;
++			const int ax = abs(dx), ay = abs(dy), length = ax > ay ? ax + ay / 2 : ay + ax / 2;
++
++			p->xs = length ? dx * 0x80 / length : 0;
++			p->ys = length ? dy * 0x80 / length : 0;
++			if (p->xs != 0)
++				OBJECT(p->object)->flags = (uint8_t)((OBJECT(p->object)->flags & ~0x40u) | (p->xs < 0 ? 0x40u : 0u));
++		}
++		kc_move(p, first);
++	}
++	if (++g_kc.s > KC_FRAMES)
++	{
++		for (unsigned number = 0; number < KC_ACTORS; number++)
++			kc_end(&g_kc.a[number]);
++		g_kc.on = false;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: Krustyland's closing scene is over\n", (unsigned long long)tmnt_board.frame);
++		krusty_cliff_start();           /* (then the cliff scene) */
++	}
++}
++
++/* Krustyland's cliff scene after its closing scene, as there (its stage_2_end, bank 12), 566 frames: the screen
++   shows the stage on its rock at the cliff's top (its map's area 2), to its tune (9E00); Smithers drops off it, then
++   each player's family member in turn, 32 frames apart (Marge, Homer, Bart, Lisa by the seat, or the extra character
++   the player is), each with their scream, drifting right and falling into the distance (its zoom two steps smaller
++   each frame, then its far-off look). Then the cliff's face (area 3) scrolls up past them, 16 pixels a frame, the
++   family big and swaying, all screaming; after 128 frames everything grows dark over 224, and after 256 more the
++   scene is over and the stage ends. From its frame 241 on, attack or jump skips it. No panels meanwhile. Its places
++   are that game's (y 80 for all), turned as the closing scene's; its figures the block of type 58
++   (mod/tools/mapping.py, KRUSTYLAND_CLIFF). */
++#define KF_TYPE 58u
++enum { KF_BIG = 0, KF_FAR = 4, KF_SMITHERS = 8, KF_SMITHERS_FAR = 9 };
++enum { KF_FIGURES = 5, KF_FRAMES = 565 };
++typedef struct
++{
++	kc_actor a;
++	unsigned who;           /* (0 Marge, 1 Homer, 2 Bart, 3 Lisa, 4 Smithers) */
++	unsigned wait;          /* (frames until it jumps; 0: it has) */
++	uint8_t zoom, phase;
++} kf_figure;
++static struct
++{
++	bool on;
++	unsigned e;
++	kf_figure f[KF_FIGURES];
++	int scroll;
++} g_kf;
++/* the family's places on the cliff's face there (records 4 to 7 of object_12_placements): x, height */
++static const int16_t k_face[4][2] = { { 0x100, 0x20 }, { 0xA0, 0xA0 }, { 0x140, 0x70 }, { 0xA0, 0x50 } };
++static const uint8_t k_phase[4] = { 0x60, 0x00, 0xA0, 0x40 };   /* (their objects' addresses there: their sway) */
++static const int16_t k_jumpers[4] = { 0xC0, 0x80, 0xA0, 0xB0 };  /* (where they jump from: records 0 to 3) */
++
++static void kf_clear(void)
++{
++	for (unsigned figure = 0; figure < KF_FIGURES; figure++)
++		if (g_kf.f[figure].a.on && g_kf.f[figure].a.object != 0u && goon_of(g_kf.f[figure].a.object)->hat == KT_HAT)
++			kt_gone(g_kf.f[figure].a.object, goon_of(g_kf.f[figure].a.object));
++	memset(g_kf.f, 0, sizeof(g_kf.f));
++}
++
++/* (who a player is in the scene: its family member, by its extra character or by its seat) */
++static unsigned kf_who(unsigned seat)
++{
++	return mod_player_character[seat] >= 4u ? (mod_player_character[seat] - 4u) & 3u : seat & 3u;
++}
++
++static void kf_put(kf_figure *f, unsigned who, int x, int z, unsigned look)
++{
++	memset(f, 0, sizeof(*f));
++	f->who = who;
++	f->a.x = x << 8;
++	f->a.y = 0x80 << 8;
++	f->a.z = z << 8;
++	f->a.object = kt_make_of(KF_TYPE, KT_SCENE, 0u, x + 0x20, 0x80 - 0xA7 + 0x1F + mod_simpsons_camera_y() - 0x1F, (unsigned)z, look);
++	f->a.on = f->a.object != 0u;
++}
++
++/* (its place: as the closing scene's, with that game's camera at 0, 0 now) */
++static void kf_place(const kf_figure *f)
++{
++	const int depth = (f->a.y >> 8) - 0x88 + mod_simpsons_camera_y();
++	const int screen_x = (f->a.x >> 8) + 0x20;
++
++	OBJECT(f->a.object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++	OBJECT(f->a.object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++	OBJECT(f->a.object)->height = (uint16_t)(((f->a.z >> 8) > 0 ? (f->a.z >> 8) : 0) << 8);
++	goon_of(f->a.object)->zoom = f->zoom;
++}
++
++/* its start: once the closing scene is over */
++static void krusty_cliff_start(void)
++{
++	memset(&g_kf, 0, sizeof(g_kf));
++	g_kf.on = true;
++	/* (everything else gone: the things left, what lies about) */
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++		if (OBJECT(object)->flags != 0u && ((OBJECT(object)->kind & 0x7Fu) == GOON_KIND || (OBJECT(object)->kind & 0x7Fu) == 0x7Du))
++		{
++			goon_of(object)->hat = 0u;
++			remove_object(object);
++		}
++	mod_stage_picture(1, 0);
++	mod_music(0x9E00u);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Krustyland's cliff scene starts\n", (unsigned long long)tmnt_board.frame);
++}
++
++static void krusty_cliff_over(void)
++{
++	kf_clear();
++	g_kf.on = false;
++	mod_music(0u);
++	mod_stage_picture(0, 0);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Krustyland's cliff scene is over\n", (unsigned long long)tmnt_board.frame);
++	mod_simpsons_stage_closed();
++}
++
++static void krusty_cliff(void)
++{
++	const unsigned e = g_kf.e;
++
++	if (!g_kf.on)
++		return;
++	/* (the players are not in it: out of sight, down in the pit) */
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (in_play(seat))
++		{
++			OBJECT(SEAT_OBJECT(seat))->screen_y = (uint16_t)-0x100;
++			OBJECT(SEAT_OBJECT(seat))->y = (uint32_t)(-0x100 << 8);
++		}
++	if (e >= 241u)          /* (attack or jump skips it from here) */
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (in_play(seat) && ((player_inputs(seat) & (uint8_t)~player_inputs_last_frame(seat)) & 0x30u) != 0u)
++			{
++				krusty_cliff_over();
++				return;
++			}
++	if (e == 2u)            /* (the jumpers, above the screen's top: Smithers first, then the players in turn) */
++	{
++		unsigned order = 0;
++
++		kf_put(&g_kf.f[4], 4u, 0xE0, 0x100, KF_SMITHERS);
++		g_kf.f[4].wait = 1u;
++		if (g_kf.f[4].a.on)     /* (above the screen's top until it jumps: out of sight, its height past the object's) */
++			OBJECT(g_kf.f[4].a.object)->flags &= (uint8_t)~0x80u;
++		for (unsigned seat = 0; seat < SEATS && order < 4u; seat++)
++			if (in_play(seat))
++			{
++				kf_put(&g_kf.f[order], kf_who(seat), k_jumpers[kf_who(seat)], 0x100, KF_BIG + kf_who(seat));
++				g_kf.f[order].wait = 32u * (order + 1u);
++				if (g_kf.f[order].a.on)
++					OBJECT(g_kf.f[order].a.object)->flags &= (uint8_t)~0x80u;
++				order++;
++			}
++	}
++	else if (e > 2u && e < 178u)    /* (each jumps when its wait is over, and falls away into the distance) */
++		for (unsigned figure = 0; figure < KF_FIGURES; figure++)
++		{
++			kf_figure *f = &g_kf.f[figure];
++
++			if (!f->a.on)
++				continue;
++			if (f->wait != 0u)
++			{
++				if (--f->wait == 0u)
++				{
++					if (f->who < 4u)
++						effect(0x3F28u + f->who, 0u);
++					f->a.xs = 0x200;
++					f->a.zs = -0x600;
++					f->zoom = 0x30u;
++				}
++				continue;
++			}
++			if (f->zoom + 2u > 0xFFu)       /* (far off: its small look, its own size again) */
++			{
++				kt_look(f->a.object, f->who < 4u ? KF_FAR + f->who : KF_SMITHERS_FAR);
++				f->zoom = 0x40u;
++			}
++			else
++				f->zoom = (uint8_t)(f->zoom + 2u);
++			if (f->a.xs >= 8)
++				f->a.xs -= 8;
++			f->a.zs += 0x16;
++			if (f->a.zs >= -0x10)
++				f->a.zs = -0x10;
++			f->a.x += f->a.xs;
++			f->a.z += f->a.zs;
++			if ((f->a.z >> 8) < 0x100)
++				OBJECT(f->a.object)->flags |= 0x80u;
++			kf_place(f);
++		}
++	else if (e == 178u)     /* (the cliff's face, the family on it) */
++	{
++		kf_clear();
++		mod_stage_picture(2, 0);
++		g_kf.scroll = 0;
++	}
++	else if (e == 179u)
++	{
++		unsigned order = 0;
++
++		for (unsigned seat = 0; seat < SEATS && order < 4u; seat++)
++			if (in_play(seat))
++			{
++				const unsigned who = kf_who(seat);
++
++				kf_put(&g_kf.f[order], who, k_face[who][0], k_face[who][1], KF_BIG + who);
++				g_kf.f[order].phase = k_phase[who];
++				effect(0x3F28u + who, 0u);
++				order++;
++			}
++	}
++	else if (e > 179u)      /* (it scrolls up past them, swaying; then it all grows dark) */
++	{
++		if (e != 307u)
++			mod_stage_picture(2, g_kf.scroll += 16);
++		if (e >= 307u)
++			mod_stage_fade((int)((e - 307u) / 8u) < 28 ? (int)((e - 307u) / 8u) : 28);
++		for (unsigned figure = 0; figure < 4u; figure++)
++		{
++			kf_figure *f = &g_kf.f[figure];
++
++			if (!f->a.on)
++				continue;
++			f->a.xs = ((f->phase + (unsigned)tmnt_board.frame) & 0x40u) == 0u ? -0x80 : 0x80;
++			f->a.x += f->a.xs;
++			OBJECT(f->a.object)->flags = (uint8_t)((OBJECT(f->a.object)->flags & ~0x40u));
++			kf_place(f);
++		}
++	}
++	if (++g_kf.e > KF_FRAMES)
++		krusty_cliff_over();
++}
++
 +/* That game's things of the stage, as its own list has them (the stage's file: mod/tools/build_stage.py from its
 +   program's list), when its stage engine takes them (src/system/mod_simpsons_stage.c, which walks the list as that
 +   game's does): each comes in at the screen's side it is on, or behind the floor's back where a door or a car lets it
@@ -12169,6 +13732,8 @@ index 0000000..12a5180
 +		teacup_ride_start(across, record[4]);
 +		return 0u;
 +	}
++	if (record[6] == 0xFAu)         /* (one of Krustyland's things: its section) */
++		return krusty_thing(record, across - scroll + 96, depth);
 +	if (record[6] == 0xFBu)         /* (the police car stops: the ride goes) */
 +	{
 +		g_ride.car_stopped = true;
@@ -12215,6 +13780,9 @@ index 0000000..12a5180
 +		g_spring_closing = 0u;
 +		g_spring_boss = false;
 +		g_spring_boss_gone = 0u;
++		g_kc.on = false;
++		g_kf.on = false;
++		mod_stage_picture(0, 0);
 +		memset(&g_ride, 0, sizeof(g_ride));
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
 +			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
@@ -12222,6 +13790,8 @@ index 0000000..12a5180
 +	last_frame = tmnt_board.frame;
 +	mod_springfield_floor();
 +	springfield_closing();
++	krusty_closing();
++	krusty_cliff();
 +	mod_simpsons_spawns();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
@@ -12301,6 +13871,8 @@ index 0000000..12a5180
 +			run_teacup_man(object, g);
 +		else if (g->hat == 13u)
 +			run_kb_shot(object, g);
++		else if (g->hat == 14u)
++			run_krusty_thing(object, g);
 +		else if (g->hat == 8u)
 +			run_piece(object, g);
 +		else if (g->hat == 9u)
@@ -12467,10 +14039,10 @@ index 0000000..12a5180
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..23ceb39
+index 0000000..a0a81ac
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,809 @@
+@@ -0,0 +1,835 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -12634,15 +14206,17 @@ index 0000000..23ceb39
 +   extra character in the game one in three is a weapon; the rest are food, three in four the food that jumps out.
 +   (For tests, TMNT_PICKUPS names the one thing every beaten enemy leaves: a food's number, or 64 to 66 for the mop,
 +   the hammer and the slingshot.) */
-+/* a food jumps out of a thing of the stage's that is hit (the other game's tree, the girl's burger) */
-+void mod_food_jumps_out(uint32_t object)
++/* a food jumps out of a thing of the stage's that is hit (the other game's tree, the girl's burger): one of those that
++   jump out at random, or the one named (mod_food_jumps_out_as: 0 the apple, 1 the orange) */
++static void food_jumps_out(uint32_t object, int which)
 +{
 +	const uint32_t hitter = 0x60000u | OBJECT(object)->attacker;
 +	uint32_t made;
 +
 +	if (mod_pickups_block() == 0u || jumping_foods() == 0u || lying() >= LYING_AT_MOST + 2u)
 +		return;
-+	if ((made = start(object, foods() + (unsigned)random_below((uint16_t)jumping_foods(), object), FALLING)) == 0u)
++	if ((made = start(object, foods() + (which >= 0 && (unsigned)which < jumping_foods() ? (unsigned)which
++		: (unsigned)random_below((uint16_t)jumping_foods(), object)), FALLING)) == 0u)
 +		return;
 +	OBJECT(made)->height = (uint16_t)(OBJECT(made)->height + 0x2000u);
 +	OBJECT(made)->height_speed = (int16_t)DATA32(mod_pickups_block() + 16u);
@@ -12650,6 +14224,16 @@ index 0000000..23ceb39
 +	if (is_seat_object(hitter) && (int16_t)OBJECT(hitter)->screen_x > (int16_t)OBJECT(object)->screen_x)
 +		OBJECT(made)->x_speed = (int16_t)-OBJECT(made)->x_speed;
 +	pickup_of(made)->bounces = 3u;
++}
++
++void mod_food_jumps_out(uint32_t object)
++{
++	food_jumps_out(object, -1);
++}
++
++void mod_food_jumps_out_as(uint32_t object, unsigned which)
++{
++	food_jumps_out(object, (int)which);
 +}
 +
 +void mod_enemy_beaten(uint32_t object)
@@ -12858,6 +14442,20 @@ index 0000000..23ceb39
 +	OBJECT(object)->shadow = 0u;
 +	p->timer = 0x30u;
 +	OBJECT(object)->routine = TAKEN;
++}
++
++/* A thing given to a player at once (Krustyland's people: the girl's hot dog, the eating man's cake, Milhouse's hammer:
++   a food's number, or a weapon's, 64 to 66), 'up' above where 'at' stands: as if the player had touched it, it is
++   theirs, and it shows going up with its balloon and is gone. 0 when there was no free object (nothing given) */
++uint32_t mod_give_thing(uint32_t at, unsigned what, unsigned player, unsigned up)
++{
++	uint32_t object;
++
++	if (mod_pickups_block() == 0u || (object = start(at, what, LYING)) == 0u)
++		return 0u;
++	OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + (up << 8));
++	taken(object, pickup_of(object), player & 7u);
++	return object;
 +}
 +
 +static bool reaches(uint32_t object, uint32_t turtle)
@@ -16158,10 +17756,10 @@ index 0000000..493f01d
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..3640d6c
+index 0000000..b26dee4
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,806 @@
+@@ -0,0 +1,819 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -16267,6 +17865,7 @@ index 0000000..3640d6c
 +	memset(&g_cam, 0, sizeof(g_cam));
 +	list_reset();
 +	end_reset();
++	mod_stage_pit(0);       /* (Krustyland's stage whole again, its pit after its boss gone) */
 +	if (!mod_springfield() || !camera)
 +		return;
 +	g_cam.on = true;
@@ -16811,6 +18410,7 @@ index 0000000..3640d6c
 +static struct
 +{
 +	unsigned state, frames;
++	bool stop;              /* (a boss asked the players to stop before the stage is won: players_stop_request) */
 +} g_end;
 +
 +static void end_reset(void)
@@ -16856,10 +18456,21 @@ index 0000000..3640d6c
 +	return g_end.state == STAGE_DONE;
 +}
 +
-+/* the players' controls are cut from the stage's end on */
++/* the players' controls are cut from the stage's end on, or from when its boss asks (Krustyland's, before it falls
++   beaten: that game's players_stop_request), and whether they all stand still then (players_all_idle) */
 +bool mod_simpsons_controls_cut(void)
 +{
-+	return g_cam.on && mod_springfield() && g_end.state != STAGE_PLAY;
++	return g_cam.on && mod_springfield() && (g_end.state != STAGE_PLAY || g_end.stop);
++}
++
++void mod_simpsons_players_stop(void)
++{
++	g_end.stop = true;
++}
++
++bool mod_simpsons_players_idle(void)
++{
++	return all_idle();
 +}
 +
 +/* each frame of the stage, after its list: whether it is won (with no boss), and its end's steps */

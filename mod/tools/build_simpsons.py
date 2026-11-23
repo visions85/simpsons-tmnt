@@ -38,7 +38,8 @@ from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
-BANK_CELLS = 0x8000         # (the sprite's colour byte has two bits free for the code: twice the sprite ROM's cells)
+BANK_CELLS = 0xC000         # (the sprite's colour byte has two bits free for the code, past the turtle game's own bit 4
+                            # of it: codes up to FFFF, three times the sprite ROM's 4000 cells past it)
 XO = (0, 1, 4, 5, 16, 17, 20, 21)
 YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}

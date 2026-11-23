@@ -250,6 +250,16 @@ KRUSTYLAND_ENEMIES = {0x00: (0, PLAIN), 0x01: (1, PLAIN), 0x03: (32, PLAIN), 0x0
                       0x26: (0, RUN), 0x29: (3, CHARGE), 0x2A: (2, RUN), 0x2B: (0, BALLOON), 0x2D: (5, PLAIN),
                       0x34: (33, RUN), 0x35: (5, FAT_BALLOON), 0x3B: (4, PLAIN), 0x3F: (0, PLAIN), 0xEB: (34, PLAIN)}
 KRUSTYLAND_SCENE = 1
+# its things to throw, lying, by their animation: the newspaper box (05's 02), a ball (05's 32) and a soda can (04's 04)
+KRUSTYLAND_OBSTACLES = {0x02: 42, 0x32: 53}
+KRUSTYLAND_THROWABLES = {0x04: 54}
+# its things (src/objects/mod_goon.c, Krustyland's things: a record of type THING, its 'way' which, its number that
+# game's param), by their type in its list 1: the entrance's props, the orange tree, the ice-cream cart, the caged
+# gorilla, the bear's cage (with the bear), the Show Hall's shutters, the drink stall, the man eating, the one who
+# carries a thing (Milhouse with the hammer), the girl with her food, and the scripted ones (2 the man crawling at
+# the back, 3 the bluebird swooping past)
+THING = 0xFA
+KRUSTYLAND_THINGS = {0x3D: 0, 0x06: 1, 0x1B: 2, 0x3C: 3, 0x3E: 4, 0xFD: 5, 0xF8: 6, 0xF7: 7, 0xF9: 8, 0x30: 9, 0xE9: 10}
 # its stage event of type 01 (enemy_waves: stages/stage_events.c) holds the scroll and puts in waves from a list of
 # its own (object_15_spawn_lists, bank 15): 8 bytes each, read here as time (the wave), x, y, z (in eights), players
 # (more than that must be in the game), flags, param and type; FF ends it
@@ -318,6 +328,16 @@ def krustyland_spawns(rom_dir):
             kind = prog[arrival + 3]                                 # its frames after it is due
             add(due, x - (64 if kind == 0xC4 else 40), map_y, 0, PROP, STAGE1_PROPS.index((kind, 0x01)), 0, 0, 1, PLACED)
             add(due, x, 0, 0, CAR_STOPS, 0, 0, 0, 1, 0, prog[arrival + 2])
+        elif record['list'] == 1 and record['type'] == 0x00 and record.get('animation') in KRUSTYLAND_OBSTACLES:   # a thing
+            add(due, x, map_y, 0, KRUSTYLAND_OBSTACLES[record['animation']], PLAIN, 0, 0, 1, PLACED)    # to throw, lying
+        elif record['list'] == 1 and record['type'] == 0x01 and record.get('animation') in KRUSTYLAND_THROWABLES:
+            add(due, x, map_y, 0, KRUSTYLAND_THROWABLES[record['animation']], PLAIN, 0, 0, 1, PLACED)
+        elif record['list'] == 1 and record['type'] == 0x03:        # a running animal (its param: 0 the kind 86, 1 the
+            add(due, x, map_y, 0, 37 + record['param'], PLAIN)        # 89, 2 the C5: the mod's types 37 to 39)
+        elif record['list'] == 1 and record['type'] == 0x09:        # the rabbit that stands about: where the list has it
+            add(due, x, map_y, 0, 41, PLAIN, 0, 0, 1, PLACED)
+        elif record['list'] == 1 and record['type'] in KRUSTYLAND_THINGS:
+            add(due, x, map_y, z, THING, KRUSTYLAND_THINGS[record['type']], record['param'] or 0, 0, 1, PLACED)
         elif record['list'] == 0 and record['type'] in KRUSTYLAND_ENEMIES:
             kind, way = KRUSTYLAND_ENEMIES[record['type']]
             add(due, x, map_y, z if way in (BALLOON, FAT_BALLOON) else 0, kind, way, timing.get('run_in_frames', 0),
@@ -385,15 +405,19 @@ def main():
     write(sys.argv[1], sys.argv[2])
 
 
-def layers_block(layers, graphics):
-    """'STG1' and the backdrop: its size, its colours, its tiles and its two layers' cells"""
+def layers_block(layers, graphics, more=(), extra_rows=()):
+    """'STG1' and the backdrop: its size, its colours (and those of 'extra_rows', after them: rows of 16 colours of
+    other pictures'), its tiles (with those of the layers 'more' names, drawn over it later or in its place: their
+    cells' own blocks) and its two layers' cells"""
     rows = graphics['layer_rows']['a'] + graphics['layer_rows']['b']
-    used = sorted(set(layers['a']['code'].flatten().tolist()) | set(layers['b']['code'].flatten().tolist()))
+    used = sorted(set(layers['a']['code'].flatten().tolist()) | set(layers['b']['code'].flatten().tolist())
+                  | set(code for layer in more for code in layer['code'].flatten().tolist()))
     index = {code: number for number, code in enumerate(used)}
-    assert len(used) < 4096 and len(rows) <= 16
-    out = bytearray(b'STG1' + struct.pack('>HHHH', layers['a']['width'], layers['a']['height'], len(used), len(rows)))
-    for row in rows:
-        for colour in graphics['rows'][row]:
+    assert len(used) < 4096 and len(rows) + len(extra_rows) <= 16
+    out = bytearray(b'STG1' + struct.pack('>HHHH', layers['a']['width'], layers['a']['height'], len(used),
+                                          len(rows) + len(extra_rows)))
+    for colours in [graphics['rows'][row] for row in rows] + list(extra_rows):
+        for colour in colours:
             out += bytes(int(part) for part in colour)
     for code in used:
         out += graphics['tiles'][code].astype(np.uint8).tobytes()
@@ -411,11 +435,54 @@ def write(rom_dir, out_dir):
     write_stage2(rom_dir, out_dir)
 
 
+# Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
+# drawn again from its map scene's area 1, a pit with splintered edges where the floor was. As 'PIT1': the first
+# column, how many, how many rows, then their cells (as the layers', column after column)
+PIT_AREA, PIT_FIRST, PIT_COLUMNS = 1, 0x680 // 8, 0x3C
+
+
+def pit_block(pit, rows, used):
+    index = {code: number for number, code in enumerate(used)}
+    out = bytearray(struct.pack('>HHH', PIT_FIRST, PIT_COLUMNS, pit['height']))
+    for x in range(PIT_FIRST, PIT_FIRST + PIT_COLUMNS):
+        for y in range(pit['height']):
+            out += struct.pack('>H', rows.index(int(pit['palette_row'][y][x])) << 12 | index[int(pit['code'][y][x])])
+    return block(b'PIT1', out)
+
+
+# ... and the cliff scene after its closing scene (stage_2_end): its map scene's areas 2 (the cliff's top, the stage on
+# its rock) and 3 (the cliff's face), drawn on layer A in the colours of palette set 89's (its request 0E89: layer A's
+# rows 64 to 67, here the stage's rows 8 to 11). As 'CLF1': how many pictures, then each: its width and height in
+# cells of 8, then its cells as the layers' (a row after another)
+CLIFF_AREAS, CLIFF_REQUEST, CLIFF_ROW = (2, 3), 0x0E89, 8
+
+
+def cliff_block(pictures, used):
+    index = {code: number for number, code in enumerate(used)}
+    out = bytearray(struct.pack('>H', len(pictures)))
+    for picture in pictures:
+        out += struct.pack('>HH', picture['width'], picture['height'])
+        for y in range(picture['height']):
+            for x in range(picture['width']):
+                out += struct.pack('>H', (CLIFF_ROW + int(picture['palette_row'][y][x]) - 64) << 12 | index[int(picture['code'][y][x])])
+    return block(b'CLF1', out)
+
+
 def write_stage2(rom_dir, out_dir):
-    """stage2.bin: Krustyland's backdrop, its enemies, its boss's colours and its floor"""
+    """stage2.bin: Krustyland's backdrop, its enemies, its boss's colours, its floor, its pit after the boss and its
+    cliff scene's pictures"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
     layers = simpstage.decode_stage(rom_dir, 2)
-    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 2))
+    pit = simpstage.decode_layer(prog, 1, 2, PIT_AREA)
+    pit['code'] = pit['code'][:, :PIT_FIRST + PIT_COLUMNS]
+    cliff = [simpstage.decode_layer(prog, 0, 2, area) for area in CLIFF_AREAS]
+    cliff_colours = simpstage.stage_palette(rom_dir, 2, CLIFF_REQUEST)
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 2), [pit] + cliff,
+                                   [cliff_colours[row] for row in range(64, 68)])
     out += krustyland_spawns(rom_dir)
+    out += pit_block(pit, rows, used)
+    out += cliff_block(cliff, used)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0x9D, BALLOON_HURT_ROW, BALLOON_EFFECTS)[4:])
     out += floor_block(rom_dir, layers['b'])
     out += camera_block(rom_dir, 2)

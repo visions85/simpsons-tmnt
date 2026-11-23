@@ -202,12 +202,36 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   drop what they held (a player struck by it is hurt; a blow pops a balloon). Its colours flash when it is hit and
   pulse, then flicker, as its life goes. Its life is 160 (16 more a player past four); the hit that leaves it at
   64, 32, 16 or 0 or under (for 1 to 4 players) sends it up beaten: it swells to twice its size at the screen's
-  middle, falls, and the stage is over.
+  middle, the players stop where they are, and once they all stand still it falls, and the stage is over.
 
-Not yet: its other things (its rides' other parts, its doors, the girl with the burger, its food and things to
-throw) and its closing scene. After its boss the players stop and the next stage follows at once. Two things of
-the boss's there are left out: the players standing still before it falls, and the backdrop's part redrawn after
-it lands.
+- **Its things,** that game's, where its list has them and doing what they do there:
+  - at the entrance two little heads and the toy train's smoke; newspaper boxes, a ball and a soda can to pick up
+    and throw; a dog and a quieter one that run through and stand now and then (pick one up and throw it), and the
+    rabbit that stands by the path until a blow sends it running
+  - the drink stall: touch or hit it and the man hands a drink out, a thing to throw, three times (once each is
+    taken); the man eating at his stand: walk into his food (not striking) and eat it
+  - Milhouse walks in with a hammer, stands a while and walks off: an extra character with nothing in hand that
+    touches him and presses attack takes it. The girl with a hot dog (with three players or more, two) walks in,
+    stands and walks off; walk into her food to eat it
+  - the orange tree: each blow shakes it and, by the players, an orange jumps out (one to four of its five blows;
+    the others drop a leaf); after that a rabbit pops out of it with a sign, "all gone, beat it!"
+  - the Krusty ice-cream cart: stand on it; once a player is in front of it and to its left it charges down the
+    screen and off it, striking players and enemies, and one or two goons with hats rise from behind it to fight
+  - the gorilla in its cage calls out as the screen comes to it; touch or hit it and it swipes through the bars
+  - the bear's cage: at 1056 the bear wakes, roars and comes forward; its bars fly off and crash down, squashing who
+    is under them, and the bear runs off to the right, bouncing away whoever it touches
+  - the Show Hall's three shutters roll up now and then from 1248, by that game's timetable, each letting out a
+    one-eared rabbit (by the players: two to five in all) that stands in the doorway, then steps out to fight
+  - at the back a man crawls by, and later a bluebird swoops past
+
+- **Its end,** as that game's: the beaten balloon lands, the stage breaks open into a pit where it fell (that game's
+  map of it broken, over the backdrop), and its closing scene plays: Smithers leaps up out of it with Maggie, opens
+  his umbrella and drops in, dust rises, broken planks and bits fly up and fall, and the players hop after him and
+  drop in too. Then its cliff scene, full screen, to its tune and without the panels: the stage on its rock at the
+  cliff's top, and Smithers dropping off it, then each player's family member in turn (Marge, Homer, Bart and Lisa
+  by the seat, or the extra character the player is), screaming and falling into the distance; then the cliff's
+  face scrolling up past the family, and all of it growing dark. Attack or jump skips it after its first four
+  seconds. Then the turtle game's stages follow.
 
 ### The other game's stage engine
 
