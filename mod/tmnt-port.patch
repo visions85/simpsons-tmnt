@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 29895b3..47f0d4d 100644
+index 811de28..adce7f2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -36,9 +36,34 @@ add_library(tmnt_runtime STATIC
+@@ -79,9 +79,34 @@ add_library(tmnt_runtime STATIC
  	runtime/src/assets.c
  	runtime/src/music.c
  	runtime/src/png.c
@@ -34,14 +34,1259 @@ index 29895b3..47f0d4d 100644
 +	set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 +endif()
 +
- # The reader of the player's ROM set: for the tools that run the original code, never for the game
+ # The reader of the player's ROM set: for the tools that run the original code, and for the game's first run,
+ # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
- target_link_libraries(tmnt_rom_set PUBLIC tmnt_runtime)
+diff --git a/console/console.c b/console/console.c
+index 0149c2b..3eab29f 100644
+--- a/console/console.c
++++ b/console/console.c
+@@ -26,6 +26,7 @@
+ #include "tmnt/machine.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #define JOIN_COIN_FRAMES    2      /* the coin held this long */
+@@ -43,12 +44,12 @@
+ #define SOUND_SILENCE       0xFFu
+ 
+ console_state console = { .last_presser = 0 };
+-int console_slot_of[CONSOLE_PLAYERS] = { -1, -1, -1, -1 };
++int console_slot_of[CONSOLE_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+ int console_same_turtle = -1;
+ int console_coins_put[CONSOLE_PLAYERS];
+ 
+ console_settings_t console_settings = { .window_scale = 3, .pixels = PIXELS_SHARP, .volume = 5, .vsync = true,
+-	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT } };
++	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT }, .cross_enemies = true };
+ 
+ const char *const console_pixel_names[PIXELS_KINDS] = { "sharp", "smooth", "bilinear", "crt" };
+ const char *const console_wide_names[WIDE_KINDS] = { "off", "16:9", "20:9", "16:10" };
+@@ -59,15 +60,24 @@ static struct
+ {
+ 	int frames;
+ 	bool coin;
+-} joins[CONSOLE_PLAYERS] = { { -1, false }, { -1, false }, { -1, false }, { -1, false } };
++} joins[CONSOLE_PLAYERS] = { { -1, false }, { -1, false }, { -1, false }, { -1, false }, { -1, false }, { -1, false }, { -1, false },
++	{ -1, false } };
+ 
+ static uint8_t controls_last[CONSOLE_PLAYERS];    /* each player's controls at the last frame */
+ static void level_select_frame(void);
+ static bool arcade_test;                          /* console_arcade_test */
+ 
++void console_mod_settings(void)
++{
++	mod_set_cross_enemies(console_settings.cross_enemies);
++	if (!getenv("TMNT_STAGE"))
++		mod_stage_choose((unsigned)console_settings.mod_stage);
++}
++
+ void console_arcade_test(void)
+ {
+ 	arcade_test = true;
++	mod_select_fixed(false);    /* (MOD: the arcade's own choice on its coin's screen) */
+ 	console.powered_on = true;
+ }
+ 
+@@ -96,6 +106,8 @@ void console_power_on(bool lan_game)
+ 	wide_turtles_power_on();
+ 	modes_power_on();
+ 	draw_power_on();
++	mod_select_fixed(true);    /* MOD: the characters from the choice, the stage from OPTIONS > MOD */
++	console_mod_settings();
+ }
+ 
+ /* ---- the DIP switches and the lives ---- */
+@@ -138,7 +150,7 @@ static bool start_open(int slot)
+ {
+ 	if (console.ronin && console.page == PAGE_GAME && console_slot_of[console.chooser] != slot)
+ 		return false;    /* (RONIN: its one player alone, the other boxes' lines cleared) */
+-	if (PLAYER(PLAYER_ADDRESS(slot))->lives != 0u)
++	if (PLAYER(SEAT_RECORD(slot))->lives != 0u)
+ 		return true;
+ 	return console.mode != MODE_SPLINTER_WAY
+ 		|| console_coins_put[slot] <= (console.boss_rush ? BOSS_RUSH_CONTINUES : SPLINTER_WAY_CONTINUES);
+@@ -147,7 +159,7 @@ static bool start_open(int slot)
+ /* ---- COINS (players' issue 17) ---- */
+ 
+ static bool coin_starts[CONSOLE_PLAYERS];    /* this frame's coins (console_coin): their players' START, with a credit */
+-static int coin_frames[CONSOLE_PLAYERS] = { -1, -1, -1, -1 };    /* a playing turtle's coin going in: its lives more */
++static int coin_frames[CONSOLE_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1 };    /* a playing turtle's coin going in: its lives more */
+ 
+ bool console_coins_on(void)
+ {
+@@ -162,7 +174,7 @@ void console_coin(int player)
+ 		return;
+ 	slot = console_slot_of[player];
+ 	if (console.page == PAGE_GAME && slot >= 0 && (players_in_play & (1u << slot)) != 0u
+-		&& PLAYER(PLAYER_ADDRESS(slot))->lives != 0u)
++		&& PLAYER(SEAT_RECORD(slot))->lives != 0u)
+ 	{
+ 		if (coin_frames[slot] < 0)
+ 			coin_frames[slot] = 0;    /* (his turtle playing: the coin's lives, as at the cabinet) */
+@@ -184,7 +196,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+ 		if (coin_starts[player])
+ 			starts |= (uint8_t)(1u << player);
+ 		else if (console_coins_on() && console.page == PAGE_GAME && (starts & (1u << player))
+-			&& (slot < 0 || PLAYER(PLAYER_ADDRESS(slot))->lives == 0u))
++			&& (slot < 0 || PLAYER(SEAT_RECORD(slot))->lives == 0u))
+ 			starts &= (uint8_t)~(1u << player);
+ 	}
+ 	return starts;
+@@ -192,7 +204,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+ 
+ void console_join(int slot)
+ {
+-	const bool coin = PLAYER(PLAYER_ADDRESS(slot))->lives == 0u;
++	const bool coin = PLAYER(SEAT_RECORD(slot))->lives == 0u;
+ 
+ 	if (slot < 0 || slot >= CONSOLE_PLAYERS || joins[slot].frames >= 0 || !start_open(slot))
+ 		return;
+@@ -218,30 +230,35 @@ static bool turtle_change_allowed(void)
+ 	return !console.ronin && !console.boss_rush && console_same_turtle < 0;
+ }
+ 
+-/* Whether 'player' may move to 'slot' */
+-static bool slot_free_for(int player, int slot)
++/* MOD: whether 'player' may take 'character' (of the mod's eight: its turtles and the other game's family): no other
++   player plays it, comes in on it, or waits with lives on it */
++static bool character_free_for(int player, int character)
+ {
+-	if (((players_in_play | players_joining) & (1u << slot)) != 0u || joins[slot].frames >= 0)
+-		return false;
+ 	for (int other = 0; other < CONSOLE_PLAYERS; other++)
+-		if (other != player && console_slot_of[other] == slot)
++		if (other != player && mod_player_character[other] == character
++			&& (((players_in_play | players_joining) & (1u << other)) != 0u || joins[other].frames >= 0
++				|| PLAYER(SEAT_RECORD(other))->lives != 0u))
+ 			return false;
+ 	return true;
+ }
+ 
+-/* 'slot', or the next free one for 'player' in the direction 'by' (+1, -1); -1 for none */
+-static int free_slot_for(int player, int slot, int by)
++/* 'character', or the next free one for 'player' in the direction 'by' (+1, -1); -1 for none */
++static int free_character_for(int player, int character, int by)
+ {
+-	for (int tries = 0; tries < CONSOLE_PLAYERS; tries++, slot = (slot + by + CONSOLE_PLAYERS) % CONSOLE_PLAYERS)
+-		if (slot_free_for(player, slot))
+-			return slot;
++	const int count = mod_character_count();
++
++	for (int tries = 0; tries < count; tries++, character = (character + by + count) % count)
++		if (character_free_for(player, character))
++			return character;
+ 	return -1;
+ }
+ 
+-/* A frame of 'player''s turtle change: his controls newly pressed ('fresh') and his START */
++/* A frame of 'player''s change (MOD: of his character, on his own seat): his controls newly pressed ('fresh') and his
++   START */
+ static void turtle_change_frame(int player, uint8_t fresh, bool start)
+ {
+-	int turtle = console.turtle_change[player] - 1;
++	const int count = mod_character_count();
++	int character = console.turtle_change[player] - 1;
+ 
+ 	if (fresh & TMNT_JUMP)
+ 	{
+@@ -252,65 +269,54 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
+ 	{
+ 		const int by = (fresh & TMNT_LEFT) ? -1 : 1;
+ 
+-		turtle = free_slot_for(player, (turtle + by + CONSOLE_PLAYERS) % CONSOLE_PLAYERS, by);
++		character = free_character_for(player, (character + by + count) % count, by);
+ 	}
+-	else if (!slot_free_for(player, turtle))
+-		turtle = free_slot_for(player, turtle, 1);    /* (another player came in on it meanwhile) */
+-	if (turtle < 0)
++	else if (!character_free_for(player, character))
++		character = free_character_for(player, character, 1);    /* (another player came in on it meanwhile) */
++	if (character < 0)
+ 	{
+ 		console.turtle_change[player] = 0;
+ 		return;
+ 	}
+ 	if ((fresh & TMNT_ATTACK) || start)
+ 	{
+-		const int old = console_slot_of[player];
+-
+ 		console.turtle_change[player] = 0;
+-		if (turtle != old)
+-		{
+-			console_coins_put[turtle] = console_coins_put[old];    /* (his continues go with him) */
+-			console_coins_put[old] = 0;
+-			console_slot_of[player] = turtle;
+-		}
+-		console_join(turtle);
++		mod_set_player_character((unsigned)player, (unsigned)character);
++		console_slot_of[player] = player;
++		console_join(player);
+ 		return;
+ 	}
+-	console.turtle_change[player] = turtle + 1;
++	console.turtle_change[player] = character + 1;
+ }
+ 
+-/* A START in a game: the player on his slot (the first free one when he has none), unless his turtle plays; with
+-   no lives left, his turtle chosen again first (turtle_change_frame) */
++/* A START in a game: the player on his own seat (MOD: the mod's seats are the players'), unless he plays; with no
++   lives left, his character chosen again first (turtle_change_frame) */
+ static void start_pressed(int player)
+ {
+ 	int slot = console_slot_of[player];
+ 
+ 	if (game_state != GAME_STATE_GAME || (console.ronin && slot < 0))
+ 		return;    /* (RONIN: its one player alone) */
+-	if (slot >= 0 && PLAYER(PLAYER_ADDRESS(slot))->lives == 0u && turtle_change_allowed() && start_open(slot)
++	if (slot >= 0 && PLAYER(SEAT_RECORD(slot))->lives == 0u && turtle_change_allowed() && start_open(slot)
+ 		&& (players_in_play & (1u << slot)) == 0u && (players_joining & (1u << slot)) == 0u && joins[slot].frames < 0)
+ 	{
+-		const int first = free_slot_for(player, slot, 1);
++		const int first = free_character_for(player, (int)mod_player_character[player], 1);
+ 
+ 		if (first >= 0)
+ 		{
+-			console.turtle_change[player] = first + 1;    /* (a continue: his turtle chosen again) */
++			console.turtle_change[player] = first + 1;    /* (a continue: his character chosen again) */
+ 			return;
+ 		}
+ 	}
+ 	if (slot < 0)
+ 	{
+-		for (int free_slot = 0; free_slot < CONSOLE_PLAYERS && slot < 0; free_slot++)
+-		{
+-			bool taken = (players_in_play & (1u << free_slot)) != 0u || joins[free_slot].frames >= 0;
++		const int character = free_character_for(player, (int)mod_player_character[player], 1);
+ 
+-			for (int other = 0; other < CONSOLE_PLAYERS; other++)
+-				taken = taken || console_slot_of[other] == free_slot;
+-			if (!taken)
+-				slot = free_slot;
+-		}
+-		if (slot < 0)
+-			return;
++		if (character < 0)
++			return;    /* (every character played) */
++		slot = player;
+ 		console_slot_of[player] = slot;
++		mod_set_player_character((unsigned)player, (unsigned)character);    /* (MOD: his last, or the next free one) */
+ 	}
+ 	if ((players_in_play & (1u << slot)) != 0u || (players_joining & (1u << slot)) != 0u)
+ 		return;
+@@ -319,8 +325,8 @@ static void start_pressed(int player)
+ 
+ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+ {
+-	uint8_t slots[CONSOLE_PLAYERS] = { 0, 0, 0, 0 };
+-	uint8_t coins = 0;
++	uint8_t slots[CONSOLE_PLAYERS] = { 0 };
++	uint8_t coins = 0, coins_2 = 0;    /* (MOD: 1 to 4's coins, and 5 to 8's: tmnt_board.coins_2) */
+ 
+ 	console_keep_sprites();
+ 	level_select_frame();
+@@ -387,7 +393,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+ 		if (frame < 0)
+ 			continue;
+ 		if (joins[slot].coin && frame < JOIN_COIN_FRAMES)
+-			coins |= (uint8_t)(TMNT_COIN1 << slot);
++			*(slot < 4 ? &coins : &coins_2) |= (uint8_t)(TMNT_COIN1 << (slot & 3));
+ 		if (frame < JOIN_ATTACK_FROM)
+ 			slots[slot] &= (uint8_t)~(TMNT_ATTACK | TMNT_JUMP);    /* (let go, for the attack's press to be new) */
+ 		else if (frame < JOIN_ATTACK_FROM + JOIN_ATTACK_FRAMES)
+@@ -400,7 +406,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+ 		if (coin_frames[slot] < 0)
+ 			continue;
+ 		if (coin_frames[slot] < JOIN_COIN_FRAMES)
+-			coins |= (uint8_t)(TMNT_COIN1 << slot);
++			*(slot < 4 ? &coins : &coins_2) |= (uint8_t)(TMNT_COIN1 << (slot & 3));
+ 		if (++coin_frames[slot] >= JOIN_FRAMES)
+ 			coin_frames[slot] = -1;
+ 	}
+@@ -408,6 +414,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+ 	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
+ 		tmnt_board.players[slot] = (uint8_t)~slots[slot];
+ 	tmnt_board.coins = (uint8_t)~coins;
++	tmnt_board.coins_2 = (uint8_t)~coins_2;
+ 	boss_rush_frame();    /* (BOSS RUSH's crossing: its turtles' controls over the players') */
+ }
+ 
+@@ -435,6 +442,7 @@ void console_back_to_lan_page(void)
+ 		console.player_pressed[slot] = 0;
+ 	}
+ 	tmnt_board.coins = 0xFFu;
++	tmnt_board.coins_2 = 0xFFu;
+ 	console.pressed = 0;
+ 	if (console.page == PAGE_GAME)
+ 	{
+@@ -536,9 +544,9 @@ static void level_select_frame(void)
+ 		console.level_pending = false;
+ 	}
+ 	for (int slot = 0; slot < CONSOLE_PLAYERS && console.infinite_lives && console.level_select; slot++)
+-		if ((players_in_play & (1u << slot)) != 0u && PLAYER(PLAYER_ADDRESS(slot))->lives < SPLINTER_WAY_LIVES)
++		if ((players_in_play & (1u << slot)) != 0u && PLAYER(SEAT_RECORD(slot))->lives < SPLINTER_WAY_LIVES)
+ 		{
+-			PLAYER(PLAYER_ADDRESS(slot))->lives = SPLINTER_WAY_LIVES;
++			PLAYER(SEAT_RECORD(slot))->lives = SPLINTER_WAY_LIVES;
+ 			players_credited |= (uint8_t)(1u << slot);
+ 		}
+ 	/* HEALTH INFINITE: each turtle in play with its health full before every frame, as turtle_refill_health leaves it.
+@@ -594,6 +602,17 @@ void run_attract(void)
+ 		pressed = 0;
+ 		memset(player_pressed, 0, sizeof(player_pressed));
+ 	}
++	{
++		static bool mod_applied;    /* MOD: the characters from the choice, the stage from OPTIONS > MOD (not in
++		                               the arcade's own test, console_arcade_test) */
++
++		if (!mod_applied)
++		{
++			mod_applied = true;
++			mod_select_fixed(!arcade_test);
++			console_mod_settings();
++		}
++	}
+ 	if (!console.powered_on)
+ 	{
+ 		if (presentation_frame(pressed))
+@@ -712,7 +731,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
+    game's play as OPTIONS > VIDEO > PRESS START says (a LAN game's, the game's own: the devices' boards the same) */
+ void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_colour, uint32_t *p_text_number)
+ {
+-	const int slot = (int)((player - PLAYER_ADDRESS(0)) / 8u) & 3;
++	/* (MOD: 5 to 8's records in the second bank) */
++	const int slot = (int)((((player - PLAYER_ADDRESS(0)) & ~SEAT_BANK) / 8u) & 3u) + (player >= PLAYER_ADDRESS(0) + SEAT_BANK ? 4 : 0);
+ 	const int kind = console.page != PAGE_GAME || scene == SCENE_CONTINUE || console_lan_playing()
+ 		? PRESS_START_BLINK : console_settings.press_start;
+ 
+@@ -833,7 +853,8 @@ void console_restart_game(void)
+ {
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+ 	{
+-		console.choice_turtle[player] = console_slot_of[player];
++		/* (MOD: the character he plays) */
++		console.choice_turtle[player] = console_slot_of[player] >= 0 ? (int)mod_player_character[console_slot_of[player]] : -1;
+ 		console.choice_picked[player] = console_slot_of[player] >= 0;
+ 	}
+ 	console_quit_game();
+@@ -849,7 +870,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+ void console_describe(char *text, size_t size)
+ {
+ 	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
+-		"video", "sound test", "controls", "lan", "lan name", "lan rooms", "lan room", "choice", "starting", "game" };
++		"video", "mod", "sound test", "controls", "lan", "lan name", "lan rooms", "lan room", "choice", "starting", "game" };
++
++	size_t length;
+ 
+ 	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
+ 		pages[console.page],
+@@ -859,4 +882,9 @@ void console_describe(char *text, size_t size)
+ 		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
+ 		console.level_select && console.infinite_health ? ", infinite health" : "",
+ 		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
++	length = strlen(text);
++	if (length < size)    /* (MOD: its settings, and players 5 to 8's slots) */
++		snprintf(text + length, size - length, ", slots 5-8 %d %d %d %d, stage %u, cross-game enemies %s", console_slot_of[4],
++			console_slot_of[5], console_slot_of[6], console_slot_of[7], mod_stage_chosen(), mod_goons_wanted() ? "on"
++			: mod_foot_wanted() ? "foot only" : "off");
+ }
+diff --git a/console/console.h b/console/console.h
+index 9ae7dd1..bc3e0c5 100644
+--- a/console/console.h
++++ b/console/console.h
+@@ -26,7 +26,10 @@
+ extern "C" {
+ #endif
+ 
+-#define CONSOLE_PLAYERS 4
++/* MOD: eight players, each on a seat of his own (seats 5 to 8 the mod's: src/system/mod_seats.c); the board's four
++   turtles and boxes as before */
++#define CONSOLE_PLAYERS 8
++#define CONSOLE_TURTLES 4
+ 
+ /* Sets the console up, after game_reset and before the program runs: the DIP switches of the settings on the
+    board, and the overlay's letters (Kenney Mini, font.bmp in 'folder', with its separator; NULL: the current
+@@ -151,7 +154,7 @@ enum
+ 	CONTROL_START,
+ 	CONTROLS
+ };
+-#define CONTROL_PLAYERS 4
++#define CONTROL_PLAYERS 8    /* (MOD: eight players; 5 to 8 with no keys of their own, their game controllers) */
+ 
+ /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
+    left; false when the page is not shown): the first key's there, the second's and the game controller button's
+@@ -212,6 +215,11 @@ typedef struct
+ 	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
+ 	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
+ 	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
++	int mod_stage;         /* MOD: OPTIONS > MOD > STAGE: 0 the turtles' stages, 1 Springfield, 2 Krustyland */
++	bool cross_enemies;    /* MOD: OPTIONS > MOD > CROSS-GAME ENEMIES: the other game's enemies on the turtles'
++	                          stages, the Foot soldiers on the other game's */
++	bool minimal_hud;      /* MOD: OPTIONS > MOD > HUD MINIMAL: eight players' boxes the compact row in WIDE too (FULL:
++	                          the compact row in 4:3 alone; in WIDE one row across the window, with their icons) */
+ 	bool changed;
+ } console_settings_t;
+ 
+@@ -229,6 +237,9 @@ int console_wide_hidden_right(void);
+ /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
+ void console_wide_frame(void);
+ 
++/* MOD: OPTIONS > MOD's settings onto the game (the stage unless TMNT_STAGE chooses it, for tests) */
++void console_mod_settings(void);
++
+ /* The names the settings file gives the pixels' kinds and WIDE's */
+ extern const char *const console_pixel_names[PIXELS_KINDS];
+ extern const char *const console_wide_names[WIDE_KINDS];
+diff --git a/console/console_internal.h b/console/console_internal.h
+index 6132a82..36e9e3d 100644
+--- a/console/console_internal.h
++++ b/console/console_internal.h
+@@ -38,6 +38,7 @@ enum
+ 	                          the area to start in, infinite lives */
+ 	PAGE_OPTIONS,          /* over BEST 10 PLAYERS' picture: the DIP switches, the region, the volume, its pages */
+ 	PAGE_VIDEO,            /* OPTIONS > VIDEO: the window's size, full screen, the pixels, WIDE */
++	PAGE_MOD,              /* MOD: OPTIONS > MOD: the stage, the cross-game enemies */
+ 	PAGE_SOUND_TEST,       /* OPTIONS > SOUND TEST: the songs by name, the effects, the voices */
+ 	PAGE_CONTROLS,         /* OPTIONS > CONTROLS: each player's keys and game controller buttons */
+ 	PAGE_LAN,              /* the menu's LAN (guideline 20, lan.c): HOST, JOIN, NAME, BACK, over the same picture */
+diff --git a/console/lan.c b/console/lan.c
+index 460c9cd..0635766 100644
+--- a/console/lan.c
++++ b/console/lan.c
+@@ -35,7 +35,8 @@
+ #define LAN_BEACON_PORT     27740
+ #define LAN_DELAY           3          /* frames: a player's controls play 3 frames after they are given */
+ #define LAN_BYTES           2          /* a player's input: his stick and buttons (TMNT_* bits), and START */
+-#define SETTINGS_BYTES      6          /* the host's: the DIP switches, the region, WIDE */
++#define SETTINGS_BYTES      8          /* the host's: the DIP switches, the region, WIDE (MOD: the stage, the
++                                          cross-game enemies) */
+ 
+ static struct
+ {
+@@ -51,6 +52,8 @@ static struct
+ 	int first_slot;
+ 	uint8_t own_dsw[3];        /* this device's settings, back after the game */
+ 	int own_region, own_wide;
++	int own_mod_stage;          /* (MOD: OPTIONS > MOD's, back after the game) */
++	bool own_cross_enemies;
+ 	char waiting[LAN_NAME_LENGTH + 1];
+ } lan;
+ 
+@@ -198,6 +201,8 @@ void console_lan_start(void)
+ 	settings[3] = (uint8_t)console_settings.region;
+ 	settings[4] = (uint8_t)console_settings.wide;
+ 	settings[5] = 0;    /* (the mode: Splinter Way's NORMAL) */
++	settings[6] = (uint8_t)console_settings.mod_stage;    /* MOD */
++	settings[7] = console_settings.cross_enemies;
+ 	if (console_lan_can_start())
+ 		lan_start(lan.device, settings, sizeof(settings));
+ }
+@@ -245,6 +250,10 @@ void console_lan_begin(void)
+ 	memcpy(lan.own_dsw, console_settings.dsw, sizeof(lan.own_dsw));
+ 	lan.own_region = console_settings.region;
+ 	lan.own_wide = console_settings.wide;
++	lan.own_mod_stage = console_settings.mod_stage;
++	lan.own_cross_enemies = console_settings.cross_enemies;
++	for (unsigned seat = 0; seat < 8u; seat++)
++		mod_set_player_character(seat, seat & 3u);    /* (MOD: every device the same; LAN's players are turtles) */
+ 	if (lan.settings_size >= SETTINGS_BYTES)
+ 	{
+ 		console_settings.dsw[0] = lan.settings[0];
+@@ -252,6 +261,8 @@ void console_lan_begin(void)
+ 		console_settings.dsw[2] = lan.settings[2];
+ 		console_settings.region = lan.settings[3] < CONSOLE_REGIONS ? lan.settings[3] : 0;
+ 		console_settings.wide = lan.settings[4] < WIDE_KINDS ? lan.settings[4] : WIDE_OFF;
++		console_settings.mod_stage = lan.settings[6] <= 2 ? lan.settings[6] : 0;
++		console_settings.cross_enemies = lan.settings[7] != 0;
+ 	}
+ 	console_power_on(true);
+ }
+@@ -266,6 +277,9 @@ static void end_game(const char *problem)
+ 	memcpy(console_settings.dsw, lan.own_dsw, sizeof(lan.own_dsw));
+ 	console_settings.region = lan.own_region;
+ 	console_settings.wide = lan.own_wide;
++	console_settings.mod_stage = lan.own_mod_stage;
++	console_settings.cross_enemies = lan.own_cross_enemies;
++	console_mod_settings();
+ 	console_apply_dip_switches();    /* (onto the board and into the game's copies, which the boot took from the
+ 	                                    host's: DEMO SOUND, the lives, the difficulty, the coins) */
+ 	if (problem)
+@@ -286,7 +300,7 @@ void console_lan_quit(void)
+ 
+ bool console_lan_frame(uint8_t pressed, bool start)
+ {
+-	uint8_t own[LAN_BYTES], all[LAN_PLAYERS * LAN_BYTES], players[CONSOLE_PLAYERS], starts = 0;
++	uint8_t own[LAN_BYTES], all[LAN_PLAYERS * LAN_BYTES], players[CONSOLE_PLAYERS] = { 0 }, starts = 0;
+ 	const char *problem;
+ 
+ 	if (!lan.playing)
+@@ -319,7 +333,7 @@ bool console_lan_frame(uint8_t pressed, bool start)
+ 	lan.waiting[0] = '\0';
+ 	lan.frame = lan_frame_number(lan.device) - 1u;
+ 	lan.frame_given = true;
+-	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
++	for (int slot = 0; slot < LAN_PLAYERS && slot < CONSOLE_PLAYERS; slot++)    /* (MOD: a LAN game's four; the others none) */
+ 	{
+ 		players[slot] = all[slot * LAN_BYTES];
+ 		if (all[slot * LAN_BYTES + 1])
+diff --git a/console/menu.c b/console/menu.c
+index 99fde07..7b1bfd0 100644
+--- a/console/menu.c
++++ b/console/menu.c
+@@ -83,6 +83,18 @@ static const int wide_crops[WIDE_KINDS] = { 0, 9, 0, 13 };
+ #define CHOICE_HEADING_Y    44
+ #define CHOICE_NAME_Y       188
+ #define CHOICE_JOIN_Y       206          /* PRESS START TO JOIN, under the pictures */
++/* MOD: with the mod's eight characters, eight pictures half their size, 38 pixels a character across, in the middle
++   of what the window shows (the picture's first 6 columns left out)
++   (src/system/mod_select.c, mod_choice_pictures); their short names under them, a row lower every other one, and
++   the players' tags under those, two to a row */
++#define EIGHT_LEFT          14
++#define EIGHT_STEP          38
++#define EIGHT_TOP           88
++#define EIGHT_WIDTH         32
++#define EIGHT_HEIGHT        64
++#define EIGHT_NAME_Y        160
++#define EIGHT_TAGS_Y        182
++#define EIGHT_TAGS_STEP     10
+ #define PAUSE_Y             76           /* the pause's PAUSE, and its lines under it */
+ #define PAUSE_LINES_Y       108
+ #define PAUSE_LINE_STEP     14
+@@ -99,17 +111,18 @@ enum { MENU_ARCADE, MENU_SPLINTER_WAY, MENU_LAN, MENU_OPTIONS, MENU_EXIT, MENU_I
+ enum { WAY_NORMAL, WAY_BOSS_RUSH, WAY_RONIN, WAY_BACK, WAY_ITEMS };
+ enum { LEVEL_AREA, LEVEL_LIVES, LEVEL_HEALTH, LEVEL_ORIGINAL, LEVEL_SAME, LEVEL_START, LEVEL_BACK, LEVEL_ITEMS };
+ #ifdef TMNT_HANDHELD
+-enum { OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO, OPTION_VOLUME,
+-	OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS, OPTION_CONTROLS = 100 };
++enum { OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO, OPTION_MOD,
++	OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS, OPTION_CONTROLS = 100 };
+ enum { VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_PRESS_START, VIDEO_FPS, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
+ 	VIDEO_FULL_SCREEN, VIDEO_WIDE, VIDEO_VSYNC };
+ #else
+ enum { OPTION_CONTROLS, OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO,
+-	OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS };
++	OPTION_MOD, OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS };
+ enum { VIDEO_WINDOW, VIDEO_FULL_SCREEN, VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_WIDE, VIDEO_VSYNC, VIDEO_FPS,
+ 	VIDEO_PRESS_START, VIDEO_BACK, VIDEO_ITEMS };
+ #endif
+ enum { SOUND_MUSIC, SOUND_EFFECT, SOUND_VOICE, SOUND_STOP, SOUND_BACK, SOUND_ITEMS };
++enum { MOD_STAGE, MOD_CROSS_ENEMIES, MOD_HUD, MOD_BACK, MOD_ITEMS };    /* (MOD: OPTIONS > MOD) */
+ 
+ #ifdef TMNT_SYSTEM_EXIT
+ static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "SPLINTER WAY", "MULTIPLAYER", "OPTIONS" };
+@@ -126,11 +139,11 @@ static const char *const area_names[AREAS] = { "BUILDING", "APARTMENT", "STREET"
+    no coins at home, so no COIN1 (Sebas): COINS, off by default, the ARCADE game with them (players' issue 17) */
+ #ifdef TMNT_HANDHELD
+ static const char *const option_items[OPTION_ITEMS] = { "DIFFICULTY", "LIVES", "COINS", "DEMO SOUND", "REGION",
+-	"VIDEO", "VOLUME", "SOUND TEST", "BACK" };
++	"VIDEO", "MOD", "VOLUME", "SOUND TEST", "BACK" };
+ static const char *const video_items[VIDEO_ITEMS] = { "PIXELS", "INTEGER SCALE", "PRESS START", "FPS", "BACK" };
+ #else
+ static const char *const option_items[OPTION_ITEMS] = { "CONTROLS", "DIFFICULTY", "LIVES", "COINS", "DEMO SOUND",
+-	"REGION", "VIDEO", "VOLUME", "SOUND TEST", "BACK" };
++	"REGION", "VIDEO", "MOD", "VOLUME", "SOUND TEST", "BACK" };
+ static const char *const video_items[VIDEO_ITEMS] = { "WINDOW", "FULL SCREEN", "PIXELS", "INTEGER SCALE", "WIDE",
+ 	"VSYNC", "FPS", "PRESS START", "BACK" };
+ #endif
+@@ -171,7 +184,9 @@ static const char *const press_start_kinds[PRESS_START_KINDS] = { "BLINK", "ON",
+    (the World and US sets'), HERO (the UK's), NINJA with its Japanese subtitle under TURTLES (the Japanese set's,
+    the banner a little higher), and HERO with the subtitle (no set's) */
+ static const char *const regions[CONSOLE_REGIONS] = { "NINJA", "HERO", "JAPAN", "HERO JAPAN" };
+-static const char *const turtle_names[4] = { "LEONARDO", "MICHELANGELO", "DONATELLO", "RAPHAEL" };
++static const char *const turtle_names[8] = { "LEONARDO", "MICHELANGELO", "DONATELLO", "RAPHAEL", "LISA", "BART",
++	"MARGE", "HOMER" };    /* (MOD: the other game's family after the turtles, the mod's characters 4 to 7) */
++static const char *const short_names[8] = { "LEO", "MIKE", "DON", "RAPH", "LISA", "BART", "MARGE", "HOMER" };
+ 
+ static uint8_t song;           /* the song the menus asked for, or the coin's screen started (0: none) */
+ static int sound_song, sound_effect, sound_voice;    /* SOUND TEST's: a song (songs[]), an effect, a voice */
+@@ -308,6 +323,8 @@ static int change(uint32_t pressed)
+ 	return (pressed & ACTION_BIT(ACTION_LEFT)) ? -1 : ((pressed & ACTION_BIT(ACTION_RIGHT)) ? 1 : 0);
+ }
+ 
++static int free_turtle(int player, int turtle, int by);
++
+ static bool picked(uint32_t pressed)
+ {
+ 	return (pressed & (ACTION_BIT(ACTION_ACCEPT) | ACTION_BIT(ACTION_START))) != 0;
+@@ -320,10 +337,10 @@ static void choose_turtle(int mode)
+ 	console.turtle = 0;
+ 	console.chooser = console.last_presser;
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+-	{
+-		console.choice_turtle[player] = player == console.chooser ? 0 : -1;
+ 		console.choice_picked[player] = false;
+-	}
++	for (int player = 0; player < CONSOLE_PLAYERS; player++)
++		console.choice_turtle[player] = player == console.chooser ? free_turtle(player, (int)mod_player_character[player], 1)
++			: -1;    /* (MOD: the character he played last) */
+ 	open_page(PAGE_CHOICE, 0);
+ }
+ 
+@@ -657,6 +674,9 @@ static void options_page(uint32_t pressed)
+ 			case OPTION_VIDEO:
+ 				open_page(PAGE_VIDEO, 0);
+ 				return;
++			case OPTION_MOD:
++				open_page(PAGE_MOD, 0);
++				return;
+ 			case OPTION_SOUND_TEST:
+ 				open_page(PAGE_SOUND_TEST, 0);
+ 				return;
+@@ -747,6 +767,43 @@ static void video_page(uint32_t pressed)
+ 	settings->changed = true;
+ }
+ 
++/* MOD: OPTIONS > MOD: the stage the games start on (the turtles', Springfield, Krustyland: those whose data is
++   there), the cross-game enemies, and eight players' boxes in WIDE (FULL: one row across the window, each box with
++   its character's icon; MINIMAL: the compact row of eight, as in 4:3 always); onto the game at once (console_mod_settings, console_wide_frame), kept by
++   the port */
++static const char *const mod_items[MOD_ITEMS] = { "STAGE", "CROSS-GAME ENEMIES", "HUD", "BACK" };
++static const char *const mod_stages[3] = { "TURTLES", "SPRINGFIELD", "KRUSTYLAND" };
++
++static void mod_page(uint32_t pressed)
++{
++	const int by = change(pressed) ? change(pressed) : (picked(pressed) ? 1 : 0);
++	console_settings_t *settings = &console_settings;
++
++	if ((pressed & ACTION_BIT(ACTION_BACK)) || (picked(pressed) && console.choice == MOD_BACK))
++	{
++		open_page(PAGE_OPTIONS, OPTION_MOD);
++		return;
++	}
++	if (!by)
++		return;
++	switch (console.choice)
++	{
++		case MOD_STAGE:
++			settings->mod_stage = (settings->mod_stage + by + (int)mod_stage_count()) % (int)mod_stage_count();
++			break;
++		case MOD_CROSS_ENEMIES:
++			settings->cross_enemies = !settings->cross_enemies;
++			break;
++		case MOD_HUD:
++			settings->minimal_hud = !settings->minimal_hud;
++			break;
++		default:
++			return;
++	}
++	settings->changed = true;
++	console_mod_settings();
++}
++
+ /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
+    silences it all; leaving it, the menus' song again if another sounded */
+ static void sound_test_options_page(uint32_t pressed)
+@@ -912,6 +969,38 @@ bool console_controls_defaults(void)
+ 	return chosen;
+ }
+ 
++/* MOD: the characters to choose from (the mod's eight, or the four turtles without the other game's), and where
++   each one's picture is on the coin's screen */
++static int characters(void)
++{
++	return mod_character_count();
++}
++
++static bool eight_characters(void)
++{
++	return characters() > 4;
++}
++
++static int character_x(int character)
++{
++	return eight_characters() ? EIGHT_LEFT + character * EIGHT_STEP : PICTURE_LEFT + character * PICTURE_STEP;
++}
++
++static int character_top(void)
++{
++	return eight_characters() ? EIGHT_TOP : PICTURE_TOP;
++}
++
++static int character_width(void)
++{
++	return eight_characters() ? EIGHT_WIDTH : PICTURE_WIDTH;
++}
++
++static int character_height(void)
++{
++	return eight_characters() ? EIGHT_HEIGHT : PICTURE_HEIGHT;
++}
++
+ /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
+    choice_overlay), then the picked ones' */
+ static void draw_pictures(void)
+@@ -923,13 +1012,25 @@ static void draw_pictures(void)
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+ 		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
+ 			shown |= 1u << console.choice_turtle[player];
++	if (eight_characters())
++	{
++		mod_choice_pictures(console.page == PAGE_CHOICE ? 0xFFu : shown, EIGHT_LEFT + EIGHT_WIDTH / 2, EIGHT_STEP,
++			EIGHT_TOP + EIGHT_HEIGHT / 2);    /* MOD */
++		return;
++	}
++	mod_pictures_plain(true);    /* (MOD: the turtles' own pictures, a turtle's each, whatever the seats play) */
+ 	draw_turtle_pictures(PICTURES_SLOTS, console.page == PAGE_CHOICE ? 0xFu : shown);
++	mod_pictures_plain(false);
+ }
+ 
+-/* A turtle no other player has picked: 'turtle', or the next one in the direction 'by' (+1, -1); -1 for none */
++/* A turtle (MOD: a character) no other player has picked: 'turtle', or the next one in the direction 'by' (+1, -1);
++   -1 for none */
+ static int free_turtle(int player, int turtle, int by)
+ {
+-	for (int tries = 0; tries < 4; tries++, turtle = (turtle + by + 4) % 4)
++	const int count = characters();
++
++	turtle = ((turtle % count) + count) % count;
++	for (int tries = 0; tries < count; tries++, turtle = (turtle + by + count) % count)
+ 	{
+ 		bool taken = false;
+ 
+@@ -941,11 +1042,13 @@ static int free_turtle(int player, int turtle, int by)
+ 	return -1;
+ }
+ 
+-/* Every player who picked a turtle on its slot, with its coin and attack: the game starts */
++/* Every player who picked a turtle on its slot, with its coin and attack: the game starts (MOD: each player on his
++   own seat, the mod's, with the character he picked) */
+ static void start_chosen_game(void)
+ {
+ 	console.restarting = false;
+ 	console_set_mode_lives(console.mode);
++	console_mod_settings();    /* MOD */
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+ 	{
+ 		console_slot_of[player] = -1;
+@@ -954,12 +1057,16 @@ static void start_chosen_game(void)
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+ 		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
+ 		{
+-			console_slot_of[player] = console.choice_turtle[player];
+-			console_join(console.choice_turtle[player]);
++			const int slot = console.ronin ? 0 : player;    /* (RONIN: its one player on the first seat, its box) */
++
++			mod_set_player_character((unsigned)slot, (unsigned)console.choice_turtle[player]);
++			console_slot_of[player] = slot;
++			console_join(slot);
+ 		}
+ 	console.level_pending = console.level_select || console.boss_rush;    /* (its area, once the game has started) */
+ 	console_same_turtle = console.level_select && console.same_turtle && console.choice_turtle[console.chooser] >= 0
+-		? console.choice_turtle[console.chooser] : -1;    /* (everyone the turtle the first player picked) */
++		&& console.choice_turtle[console.chooser] < 4 ? console.choice_turtle[console.chooser] : -1;    /* (everyone the
++		turtle the first player picked; MOD: not with one of the other game's) */
+ 	open_page(PAGE_STARTING, 0);
+ }
+ 
+@@ -988,7 +1095,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 		{
+ 			if (console.ronin)
+ 				continue;    /* (RONIN: its one player alone) */
+-			if (shown && picked(pressed) && (*turtle = free_turtle(player, 0, 1)) >= 0)
++			if (shown && picked(pressed) && (*turtle = free_turtle(player, (int)mod_player_character[player], 1)) >= 0)
+ 				queue_sound_command(MOVE_SOUND);
+ 			continue;
+ 		}
+@@ -1015,7 +1122,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 			continue;
+ 		if (change(pressed))
+ 		{
+-			const int other = free_turtle(player, (*turtle + change(pressed) + 4) % 4, change(pressed));
++			const int other = free_turtle(player, *turtle + change(pressed), change(pressed));
+ 
+ 			*turtle = other >= 0 ? other : *turtle;
+ 		}
+@@ -1118,6 +1225,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+ 		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
+ 		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
+ 		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
++		case PAGE_MOD: lines = MOD_ITEMS; break;
+ 		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
+ 		case PAGE_LAN: lines = LAN_ITEMS; break;
+ 		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
+@@ -1132,7 +1240,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+ 			console.choice = step(console.choice, 1, 0, lines - 1);
+ 	}
+ 	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
+-		|| ((page == PAGE_OPTIONS || page == PAGE_VIDEO || page == PAGE_CHOICE || page == PAGE_LEVEL_SELECT)
++		|| ((page == PAGE_OPTIONS || page == PAGE_VIDEO || page == PAGE_MOD || page == PAGE_CHOICE
++			|| page == PAGE_LEVEL_SELECT)
+ 			&& change(pressed))
+ 		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
+ 			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
+@@ -1162,6 +1271,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+ 		case PAGE_VIDEO:
+ 			video_page(pressed);
+ 			break;
++		case PAGE_MOD:
++			mod_page(pressed);
++			break;
+ 		case PAGE_SOUND_TEST:
+ 			sound_test_options_page(pressed);
+ 			break;
+@@ -1196,6 +1308,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+ 			break;
+ 		case PAGE_OPTIONS:
+ 		case PAGE_VIDEO:
++		case PAGE_MOD:
+ 		case PAGE_SOUND_TEST:
+ 		case PAGE_CONTROLS:
+ 		case PAGE_LAN:
+@@ -1301,6 +1414,7 @@ static void options_overlay(void)
+ 	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
+ 	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
+ 	option_line(option_items, OPTION_VIDEO, NULL);
++	option_line(option_items, OPTION_MOD, NULL);
+ 	snprintf(value, sizeof(value), "%d", console_settings.volume);
+ 	option_line(option_items, OPTION_VOLUME, value);
+ 	option_line(option_items, OPTION_SOUND_TEST, NULL);
+@@ -1332,6 +1446,15 @@ static void video_overlay(void)
+ 	option_line(video_items, VIDEO_BACK, NULL);
+ }
+ 
++static void mod_overlay(void)
++{
++	page_box("MOD", MOD_ITEMS);
++	option_line(mod_items, MOD_STAGE, mod_stages[console_settings.mod_stage % 3]);
++	option_line(mod_items, MOD_CROSS_ENEMIES, console_settings.cross_enemies ? "ON" : "OFF");
++	option_line(mod_items, MOD_HUD, console_settings.minimal_hud ? "MINIMAL" : "FULL");
++	option_line(mod_items, MOD_BACK, NULL);
++}
++
+ static void sound_test_options_overlay(void)
+ {
+ 	char value[16];
+@@ -1441,7 +1564,7 @@ static void controls_overlay(void)
+ 		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
+ 		return;
+ 	}
+-	snprintf(value, sizeof(value), "< PLAYER %d >", controls_player + 1);    /* (LEFT and RIGHT: players 1-4) */
++	snprintf(value, sizeof(value), "< PLAYER %d >", controls_player + 1);    /* (LEFT and RIGHT: players 1-8) */
+ 	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
+ 		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
+ 	for (int control = 0; control < CONTROLS; control++)
+@@ -1459,8 +1582,8 @@ static void controls_overlay(void)
+ /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
+ static void picture_frame(int x, int out, uint32_t colour)
+ {
+-	const int left = x - 2 - out, top = PICTURE_TOP - 2 - out;
+-	const int width = PICTURE_WIDTH + 4 + 2 * out, height = PICTURE_HEIGHT + 4 + 2 * out;
++	const int left = x - 2 - out, top = character_top() - 2 - out;
++	const int width = character_width() + 4 + 2 * out, height = character_height() + 4 + 2 * out;
+ 
+ 	draw_fill(target, left, top, width, 1, colour);
+ 	draw_fill(target, left, top + height - 1, width, 1, colour);
+@@ -1492,8 +1615,9 @@ static void level_select_overlay(void)
+ }
+ 
+ /* Each player's colour and tag where the menus show whose a choice is */
+-static const uint32_t player_colours[CONSOLE_PLAYERS] = { 0x58A8FFu, 0xFFD840u, 0xC878FFu, 0xFF5868u };
+-static const char *const tags[CONSOLE_PLAYERS] = { "1P", "2P", "3P", "4P" };
++static const uint32_t player_colours[CONSOLE_PLAYERS] = { 0x58A8FFu, 0xFFD840u, 0xC878FFu, 0xFF5868u,
++	0x82E400u, 0xD6D6E2u, 0x00E494u, 0xFF80C2u };    /* (MOD: 5P to 8P as their boxes, runtime/src/video.c) */
++static const char *const tags[CONSOLE_PLAYERS] = { "1P", "2P", "3P", "4P", "5P", "6P", "7P", "8P" };
+ 
+ /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
+    over the game's lower part */
+@@ -1525,18 +1649,21 @@ void turtle_change_overlay(console_picture *frame)
+ 
+ static void choice_overlay(void)
+ {
++	const bool eight = eight_characters();
+ 	const char *heading = console.mode == MODE_SPLINTER_WAY ? "SPLINTER WAY - CHOOSE YOUR TURTLE" : "CHOOSE YOUR TURTLE";
+-	int in = 0, on[4] = { 0, 0, 0, 0 }, drawn[4] = { 0, 0, 0, 0 };
++	int in = 0, on[8] = { 0 }, drawn[8] = { 0 };
+ 	char level_heading[48];
+ 
++	if (eight)
++		heading = console.mode == MODE_SPLINTER_WAY ? "SPLINTER WAY - CHOOSE YOUR FIGHTER" : "CHOOSE YOUR FIGHTER";
+ 	if (console.ronin)
+-		heading = "RONIN - CHOOSE YOUR TURTLE";
++		heading = eight ? "RONIN - CHOOSE YOUR FIGHTER" : "RONIN - CHOOSE YOUR TURTLE";
+ 	if (console.boss_rush)
+-		heading = "BOSS RUSH - CHOOSE YOUR TURTLE";
++		heading = eight ? "BOSS RUSH - CHOOSE YOUR FIGHTER" : "BOSS RUSH - CHOOSE YOUR TURTLE";
+ 	if (console.level_select)
+ 	{
+ 		snprintf(level_heading, sizeof(level_heading), console.same_turtle ? "AREA %d - EVERYONE THE SAME TURTLE"
+-			: "AREA %d - CHOOSE YOUR TURTLE", console.level_area + 1);
++			: eight ? "AREA %d - CHOOSE YOUR FIGHTER" : "AREA %d - CHOOSE YOUR TURTLE", console.level_area + 1);
+ 		heading = level_heading;
+ 	}
+ 
+@@ -1551,15 +1678,19 @@ static void choice_overlay(void)
+ 	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
+ 	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
+ 		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
+-	for (int turtle = 0; turtle < 4 && console.page == PAGE_CHOICE; turtle++)
++	for (int turtle = 0; turtle < characters() && console.page == PAGE_CHOICE; turtle++)
+ 		if (!on[turtle])
+-			draw_shade(target, PICTURE_LEFT + turtle * PICTURE_STEP, PICTURE_TOP, PICTURE_WIDTH, PICTURE_HEIGHT,
++			draw_shade(target, character_x(turtle), character_top(), character_width(), character_height(),
+ 				PICTURE_DIMMED);
+ 	draw_game_letters_centred(target, CHOICE_HEADING_Y, 1, GAME_LETTERS_OWN, heading);
++	if (eight)
++		for (int turtle = 0; turtle < characters(); turtle++)    /* (MOD: every one's short name, a row lower by turns) */
++			draw_game_letters(target, character_x(turtle) + (EIGHT_WIDTH - draw_game_letters_width(short_names[turtle], 1)) / 2,
++				EIGHT_NAME_Y + (turtle & 1) * 10, 1, on[turtle] ? CHOSEN_COLOUR : GAME_LETTERS_OWN, short_names[turtle]);
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+ 	{
+ 		const int turtle = console.choice_turtle[player];
+-		const int x = PICTURE_LEFT + turtle * PICTURE_STEP;
++		const int x = turtle >= 0 ? character_x(turtle) : 0;
+ 		uint32_t colour;
+ 
+ 		if (turtle < 0)
+@@ -1567,15 +1698,24 @@ static void choice_overlay(void)
+ 		if (in == 1)
+ 		{
+ 			picture_frame(x, 0, CHOSEN_COLOUR);
+-			draw_game_letters(target, x + (PICTURE_WIDTH - draw_game_letters_width(turtle_names[turtle], 1)) / 2,
+-				CHOICE_NAME_Y, 1, CHOSEN_COLOUR, turtle_names[turtle]);
++			if (!eight)
++				draw_game_letters(target, x + (PICTURE_WIDTH - draw_game_letters_width(turtle_names[turtle], 1)) / 2,
++					CHOICE_NAME_Y, 1, CHOSEN_COLOUR, turtle_names[turtle]);
++			else
++				draw_game_letters_centred(target, EIGHT_TAGS_Y, 1, CHOSEN_COLOUR, turtle_names[turtle]);
+ 			continue;
+ 		}
+ 		colour = player_colours[player];
+ 		picture_frame(x, -drawn[turtle], colour);    /* (nested inwards, a pixel apart: clear of the heading) */
+ 		if (console.choice_picked[player] || (console.page_frames & 16) == 0)
+-			draw_game_letters(target, x + (PICTURE_WIDTH - on[turtle] * 24) / 2 + drawn[turtle] * 24 + 4, CHOICE_NAME_Y, 1,
+-				colour, tags[player]);
++		{
++			if (!eight)
++				draw_game_letters(target, x + (PICTURE_WIDTH - on[turtle] * 24) / 2 + drawn[turtle] * 24 + 4, CHOICE_NAME_Y,
++					1, colour, tags[player]);
++			else    /* (MOD: two to a row under the names) */
++				draw_game_letters(target, x + (EIGHT_WIDTH - (on[turtle] > 1 ? 36 : 16)) / 2 + (drawn[turtle] & 1) * 20,
++					EIGHT_TAGS_Y + drawn[turtle] / 2 * EIGHT_TAGS_STEP, 1, colour, tags[player]);
++		}
+ 		drawn[turtle]++;
+ 	}
+ 	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
+@@ -1635,6 +1775,9 @@ void menu_overlay(console_picture *frame)
+ 		case PAGE_VIDEO:
+ 			video_overlay();
+ 			break;
++		case PAGE_MOD:
++			mod_overlay();
++			break;
+ 		case PAGE_SOUND_TEST:
+ 			sound_test_options_overlay();
+ 			break;
+diff --git a/console/modes.c b/console/modes.c
+index 8a55d0f..c2bdc37 100644
+--- a/console/modes.c
++++ b/console/modes.c
+@@ -80,7 +80,7 @@ void ronin_frame(void)
+ 
+ 	if (!console.ronin || console.page != PAGE_GAME || game_state != GAME_STATE_GAME || slot < 0)
+ 		return;
+-	for (int box = 0; box < CONSOLE_PLAYERS; box++)
++	for (int box = 0; box < CONSOLE_TURTLES; box++)
+ 		for (int row = 0; row < BOX_ROWS && box != slot; row++)
+ 			for (int column = 0; column < BOX_COLUMNS; column++)
+ 			{
+@@ -144,7 +144,7 @@ void ronin_frame(void)
+ static uint8_t rush_area = 0xFFu;
+ static uint32_t rush_place, rush_still, rush_frames;    /* (the layers' place at the last frame, the frames it stayed) */
+ static uint8_t rush_music;    /* (the music at the last frame: a boss's coming is the music changing to his) */
+-static uint16_t rush_blocked[CONSOLE_PLAYERS];    /* (the frames each turtle has been against a wall at its right) */
++static uint16_t rush_blocked[CONSOLE_TURTLES];    /* (the frames each turtle has been against a wall at its right) */
+ static bool rush_lift_set;    /* (the Technodrome's ride set on its diagonal) */
+ static uint16_t rush_announced;    /* (the frames Krang's set-up has waited on his name: rush_announcing) */
+ static uint16_t rush_time;    /* (the play's time without a knock-out as the area's crossing started) */
+@@ -279,7 +279,7 @@ void boss_rush_frame(void)
+ 			                                           turtle's right at the floor's front edge; Leonardo, walking
+ 			                                           more, held there) */
+ 	}
+-	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
++	for (int slot = 0; slot < CONSOLE_TURTLES; slot++)
+ 	{
+ 		uint8_t controls = crossing_way();
+ 
+diff --git a/console/wide.c b/console/wide.c
+index f461e84..597f9de 100644
+--- a/console/wide.c
++++ b/console/wide.c
+@@ -259,6 +259,19 @@ static void wide_sides_target(int *left, int *right)
+ 		|| (scene != SCENE_PLAY && scene != SCENE_EXIT && scene != SCENE_CONTINUE) || !area_started)
+ 		return;    /* (the board's 320 until the area has drawn its layers: Sebas, "no arranca bien del borde") */
+ 	lift_bar_left = lift_bar_right = 0;
++	if (mod_stage_room(&room_left, &room_right))
++	{
++		/* MOD: the other game's stage, its backdrop's map in place of the area's layers: as far as it goes at each
++		   side (a scene's picture, none) */
++		*left = LEAST(side, room_left);
++		*right = LEAST(side, room_right);
++		more = 2 * side - *left - *right;
++		*right += LEAST(more, room_right - *right);
++		more = 2 * side - *left - *right;
++		*left += LEAST(more, LEAST(room_left, TMNT_VIDEO_MAX_LEFT) - *left);
++		wide_hidden = 0;
++		return;
++	}
+ 	if (exit_picture())
+ 	{
+ 		*left = picture_place == PICTURE_AT_LEFT ? 0 : picture_place == PICTURE_AT_RIGHT ? 2 * side : side;
+@@ -611,6 +624,31 @@ static bool highway_car_window(int x, int *first, int *last)
+ 	return true;
+ }
+ 
++/* MOD: eight players' boxes (src/system/mod_select.c, compact_boxes; runtime/src/video.c, draw_compact_seat): in
++   WIDE with its sides out, one row across the window, each box with its character's icon, 48 pixels (16:9, 20:9) or,
++   where eight of those do not fit (16:10), 40 with the label's number alone before the icon, the room left shared
++   out between them and the window's edges; else (4:3, OPTIONS > MOD > HUD MINIMAL, the sides not out) the compact row
++   of eight of the board's 320 */
++#define ROW_BOX             48
++#define ROW_NARROW_BOX      40
++
++static void wide_hud_row(int left, int right)
++{
++	static const int sides[WIDE_KINDS] = { 0, 48, 88, 32 };
++	static const int crops[WIDE_KINDS] = { 0, 9, 0, 13 };    /* (the columns the window leaves out: menu.c's wide_crops) */
++	const int kind = console_settings.wide > 0 && console_settings.wide < WIDE_KINDS ? console_settings.wide : 0;
++	const int shown = TMNT_VIDEO_WIDTH + 2 * sides[kind] - 2 * crops[kind];
++	const int box = shown >= 8 * ROW_BOX + 7 ? ROW_BOX : ROW_NARROW_BOX, gap = (shown - 8 * box) / 9;
++	const int middle = TMNT_VIDEO_WIDTH / 2 + (right - left) / 2;    /* (the picture's, and the window's) */
++
++	if (!kind || console_settings.minimal_hud || left + right != 2 * sides[kind] || shown < 8 * box)
++	{
++		mod_set_wide_row(0, 0, 0, 0);
++		return;
++	}
++	mod_set_wide_row(1, middle - (8 * box + 7 * gap) / 2, box + gap, box == ROW_NARROW_BOX);
++}
++
+ void console_wide_frame(void)
+ {
+ 	static const uint32_t records[2] = { LAYER_A, LAYER_B };
+@@ -632,6 +670,8 @@ void console_wide_frame(void)
+ 	console_wide_sides(&left, &right);
+ 	rebuild_layers(left, right);
+ 	tmnt_video_set_wide(left, right);
++	mod_set_wide_sides(left, right);    /* (MOD: the other game's stages' edges, src/objects/mod_goon.c) */
++	wide_hud_row(left, right);    /* MOD */
+ 	/* the boxes in the picture's middle, and in a play the line under them; the continue's whole fixed layer, its
+ 	   CONTINUE and its count over the play too (an exit's picture: the boxes alone, its texts its own) */
+ 	tmnt_video_set_fixed_band((right - left) / 2, exit_picture() ? BOXES_ROWS
+@@ -745,19 +785,56 @@ uint32_t draw_sprites(uint32_t object)
+ 			do
+ 			{
+ 				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
++				/* MOD: the other game's zoom of the object, as the game's draw_sprites has it (engine/sprites.c): the
++				   middle of a sprite, or of the whole sprite it is a piece of, that much further from the object's
++				   place; its zoom, its piece and whether it is behind the front layer go with the sprite in the
++				   video's side table (mod_sprite_wide), the sprite's x taking its tenth bit */
++				static const uint8_t mod_heights[8] = { 16, 16, 32, 32, 32, 64, 64, 128 };
++				const int mod_zoom = (int)mod_object_zoom(object), mod_step = mod_zoom ? (int)mod_zoom_step((unsigned)mod_zoom) : 0;
++				const int mod_zoom_y = mod_zoom ? (int)mod_object_zoom_y(object) : 0;
++				const int mod_step_y = mod_zoom_y ? (int)mod_zoom_step((unsigned)mod_zoom_y) : mod_step;
++				const int mod_height = mod_heights[(SPRITE(sprite)->size_code & 0xE0u) >> 5];
++				const unsigned mod_piece = mod_zoom ? SPRITE(sprite)->flips & 0x0Fu : 0u;
++				const int mod_count = !mod_piece ? 1 : (mod_piece & 7u) >= 3u ? 4 : 2;
++				const bool mod_down = (mod_piece & 8u) != 0u;
++				int mod_index = !mod_piece ? 0 : (int)(mod_piece & 7u) - (mod_count == 4 ? 3 : 1);
++
+ 				left = (uint16_t)SPRITE(sprite)->x;
+ 				t1 = (uint8_t)((uint32_t)OBJECT(object)->flags << 1);
+ 				flip = t1;
+ 				if ((int8_t)t1 < 0)
++				{
+ 					left = (uint16_t)(0u - left - SPRITE_SIZE(size)->width);
++					if (!mod_down)
++						mod_index = mod_count - 1 - mod_index;
++				}
++				if (mod_zoom)
++				{
++					const int middle = (int16_t)left + (mod_down ? SPRITE_SIZE(size)->width
++						: (mod_count - 2 * mod_index) * SPRITE_SIZE(size)->width) / 2;
++
++					left = (uint16_t)((middle < 0 ? -((mod_step * -middle) >> 8) : (mod_step * middle) >> 8)
++						- SPRITE_SIZE(size)->width / 2);
++				}
+ 				left += OBJECT(object)->screen_x;
+ 				screen_x_high = left;
+-				if ((int16_t)left < SCREEN_RIGHT + side_right && SPRITE_SIZE(size)->left - side_left < (int16_t)left)
++				if (mod_zoom ? (int16_t)left + SPRITE_SIZE(size)->width / 2 > -side_left
++						&& (int16_t)left + SPRITE_SIZE(size)->width / 2 < 0x200 + side_right
++					: (int16_t)left < SCREEN_RIGHT + side_right && SPRITE_SIZE(size)->left - side_left < (int16_t)left)
+ 				{
+ 					const bool on_board = (int16_t)left < SCREEN_RIGHT && SPRITE_SIZE(size)->left < (int16_t)left;
+ 
+ 					bottom = (uint16_t)(OBJECT(object)->height_whole + SPRITE(sprite)->y + OBJECT(object)->screen_y);
+-					if ((int16_t)bottom >= 0 && (int16_t)bottom < SPRITE_SIZE(size)->bottom)
++					if (mod_zoom)
++					{
++						const int middle = SPRITE(sprite)->y - (mod_down ? (mod_count - 2 * mod_index) * mod_height
++							: mod_height) / 2;
++
++						bottom = (uint16_t)(OBJECT(object)->height_whole + (middle < 0 ? -((mod_step_y * -middle) >> 8)
++							: (mod_step_y * middle) >> 8) + mod_height / 2 + OBJECT(object)->screen_y);
++					}
++					if (mod_zoom ? (int16_t)bottom - mod_height / 2 > -0x80 && (int16_t)bottom - mod_height / 2 < 0x180
++						: (int16_t)bottom >= 0 && (int16_t)bottom < SPRITE_SIZE(size)->bottom)
+ 					{
+ 						uint16_t x;
+ 
+@@ -771,10 +848,18 @@ uint32_t draw_sprites(uint32_t object)
+ 							bottom |= 0x200u;
+ 						colour = OBJECT(object)->colour;
+ 						colour = (int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu ? SPRITE(sprite)->colour
+-							: (uint8_t)(colour | (SPRITE(sprite)->colour & 0x90u));
++							: (uint8_t)(colour | (SPRITE(sprite)->colour & 0xF0u));    /* (MOD: bits 5 and 6, the
++							                                                             extra bank) */
+ 						if (!piece_bank_lent(object, colour) || mostly_on_board(left, SPRITE_SIZE(size)->width))
+-							write_sprite(&sprite_place, SPRITE(sprite)->size_code, SPRITE(sprite)->code, colour, x,
+-								bottom);
++						{
++							const uint32_t index = (sprite_place - SPRITE_RAM) / 8u;
++							const bool behind = mod_object_behind(object) != 0;
++
++							if (write_sprite(&sprite_place, SPRITE(sprite)->size_code, SPRITE(sprite)->code, colour, x,
++								bottom))    /* MOD: (every one: none left from a sprite before it) */
++								mod_sprite_wide(index, (unsigned)mod_zoom, (unsigned)mod_zoom_y, mod_piece ? (mod_down ? 8u : 0u)
++									| (unsigned)(1 + (mod_count == 4 ? 2 + mod_index : mod_index)) : 0u, behind);
++						}
+ 					}
+ 				}
+ 				t3 = count - 1u;
+@@ -793,8 +878,10 @@ uint32_t draw_sprites(uint32_t object)
+ 				shadow_y &= 0x1FFu;
+ 				if ((SPRITE(sprite)->flips & 0x40u) != 0u)
+ 					shadow_y |= 0x200u;
+-				write_sprite(&sprite_place, SPRITE(sprite)->size_code, SPRITE(sprite)->code, SPRITE(sprite)->colour,
+-					sprite_x, shadow_y);
++				if (write_sprite(&sprite_place, SPRITE(sprite)->size_code, SPRITE(sprite)->code, SPRITE(sprite)->colour,
++					sprite_x, shadow_y))
++					mod_sprite_wide((sprite_place - SPRITE_RAM) / 8u - 1u, 0u, 0u, 0u, 0);    /* (MOD: none of a sprite
++					                                                                              before it) */
+ 			}
+ 			if (OBJECT(object)->frame_time != 0u)
+ 			{
+@@ -1488,6 +1575,12 @@ void spawn_enemies(void)
+ 	int side_left, side_right;
+ 
+ 	boss_rush_spawns();    /* (BOSS RUSH's crossing: the Foot soldiers passed, modes.c) */
++	if (mod_springfield())
++	{
++		original_spawn_enemies();    /* (MOD: the other game's stage, its own enemies past WIDE's sides, none of the
++		                                area's list nor its scenery put in early) */
++		return;
++	}
+ 	record = spawn_next;
+ 	if (area != spawn_list_area || record < scenery_list_next)
+ 		spawn_list_frames = 0;
+diff --git a/console/wide_turtles.c b/console/wide_turtles.c
+index 717085f..4974f8f 100644
+--- a/console/wide_turtles.c
++++ b/console/wide_turtles.c
+@@ -52,7 +52,8 @@ static bool turtle_limits(void)
+ 	return turtle_left || turtle_right;
+ }
+ 
+-/* every turtle in play a frame: controls, move, the screen's limits, the scroll, floor and walls */
++/* every turtle in play a frame: controls, move, the screen's limits, the scroll, floor and walls (MOD: as the
++   mod's objects/turtles.c has it, with the eight seats, the other game's stage's camera and its raised floors) */
+ void turtle_run_all(void)
+ {
+ 	uint8_t routine_past_walk = 0, segment_end_axis = 0;
+@@ -88,9 +89,14 @@ void turtle_run_all(void)
+ 		LAYER(WORKING_LAYER)->x_speed = (uint16_t)(no_scroll >> 16u);
+ 		LAYER(WORKING_LAYER)->y_speed = (uint16_t)no_scroll;
+ 	}
+-	object = OBJECT_ADDRESS(0);
+-	inputs = turtle_inputs_ADDRESS;
+-	presses = turtle_presses_ADDRESS;
++	mod_simpsons_camera_before();   /* MOD: the other game's stage's camera: where the players are before they move */
++	/* (MOD: the eight seats: players 5 to 8's in the second bank, their inputs there too, then the four's, last, so
++	   that the game's places are left as it leaves them) */
++	for (uint32_t bank = SEAT_BANK; bank != SEAT_BANK * 2u; bank = bank == SEAT_BANK ? 0u : SEAT_BANK * 2u)
++	{
++	object = OBJECT_ADDRESS(0) + bank;
++	inputs = turtle_inputs_ADDRESS + bank;
++	presses = turtle_presses_ADDRESS + bank;
+ 	do
+ 	{
+ 		if ((OBJECT(object)->flags & 1u) != 0u)
+@@ -145,12 +151,16 @@ void turtle_run_all(void)
+ 		presses++;
+ 		object += 0x50u;
+ 		inputs++;
+-	} while (object < OBJECT_ADDRESS(4));
++	} while (object < OBJECT_ADDRESS(4) + bank);
++	}
+ 	if (stage == 6u)
+ 		object = turtle_skateboard_shadow();
+ 	auto_scroll(object);
+-	object = OBJECT_ADDRESS(0);
+-	inputs = turtle_inputs_ADDRESS;
++	mod_simpsons_camera();          /* MOD: ... and its move, the layer's, which the players follow below */
++	for (uint32_t bank = SEAT_BANK; bank != SEAT_BANK * 2u; bank = bank == SEAT_BANK ? 0u : SEAT_BANK * 2u)
++	{
++	object = OBJECT_ADDRESS(0) + bank;
++	inputs = turtle_inputs_ADDRESS + bank;
+ 	do
+ 	{
+ 		if ((OBJECT(object)->flags & 1u) != 0u)
+@@ -187,7 +197,11 @@ void turtle_run_all(void)
+ 				load_layer_b();
+ 			}
+ 			else
++			{
++				mod_simpsons_floor_before(object);      /* MOD: (the raised floors it is as high as, open to it) */
+ 				turtle_collide(object, inputs);
++			}
++			mod_simpsons_floor_rule(object);        /* MOD: the other game's stage's raised floors, as there */
+ 		}
+ 		if (TURTLE_KIND(object) == 3u && OBJECT(object)->state == 7u)
+ 			OBJECT(object)->contacts |= 0x80u;
+@@ -197,7 +211,8 @@ void turtle_run_all(void)
+ 		OBJECT(object)->screen_y = (OBJECT(object)->screen_y & 0xFF00u) | ((uint8_t)(OBJECT(object)->y >> 8u) & 0xFFu);
+ 		object += 0x50u;
+ 		inputs++;
+-	} while (object < OBJECT_ADDRESS(4));
++	} while (object < OBJECT_ADDRESS(4) + bank);
++	}
+ 	if (last_segment != 0u)
+ 	{
+ 		check_area_cleared();
+@@ -209,7 +224,7 @@ void turtle_run_all(void)
+ 	scroll_stage = stage;
+ 	scroll_stage = (uint8_t)((uint32_t)scroll_stage << 2);
+ 	scroll_setting = SCROLL_SETTING_LIST(area_scroll_segments[scroll_stage / 4u] + (int16_t)scroll_segment);
+-	if (SCROLL_SETTING(scroll_setting)->mode == 0u)
++	if (mod_scroll_mode(SCROLL_SETTING(scroll_setting)->mode) == 0u)   /* MOD */
+ 	{
+ 		object_loop_slot = inputs;
+ 		return;
+@@ -221,7 +236,7 @@ void turtle_run_all(void)
+ 		end = LAYER(WORKING_LAYER)->y;
+ 	if ((segment_end_axis & 0x7Fu) != 0u)
+ 	{
+-		if (SCROLL_SETTING(scroll_setting)->end <= end)
++		if (mod_scroll_end(SCROLL_SETTING(scroll_setting)->end) <= end)
+ 		{
+ 			object_loop_slot = inputs;
+ 			return;
+@@ -231,7 +246,7 @@ void turtle_run_all(void)
+ 		start_scroll_segment();
+ 		return;
+ 	}
+-	if (SCROLL_SETTING(scroll_setting)->end <= end)
++	if (mod_scroll_end(SCROLL_SETTING(scroll_setting)->end) <= end)
+ 	{
+ 		scroll_segment += 4u;
+ 		object_loop_slot = inputs;
 diff --git a/ports/headless/main.c b/ports/headless/main.c
-index d4aeadf..f7ba5e5 100644
+index af84f3e..2bf4aba 100644
 --- a/ports/headless/main.c
 +++ b/ports/headless/main.c
-@@ -89,7 +89,7 @@ static void write_frame_bmp(const tmnt_frame *frame)
+@@ -341,7 +341,7 @@ static void dump_video(void)
  /* The board's memories into dump_dir, a file each, as kref --dump writes them */
  static void dump_memories(void)
  {
@@ -50,7 +1295,7 @@ index d4aeadf..f7ba5e5 100644
  	const struct { const char *name; const uint8_t *data; size_t size; } memories[] = {
  		{ "work_ram", work_ram, sizeof(work_ram) },
  		{ "palette", tmnt_board.palette, sizeof(tmnt_board.palette) },
-@@ -97,7 +97,7 @@ static void dump_memories(void)
+@@ -349,7 +349,7 @@ static void dump_memories(void)
  		{ "sprite_ram", tmnt_board.sprite_ram, sizeof(tmnt_board.sprite_ram) },
  	};
  
@@ -59,61 +1304,109 @@ index d4aeadf..f7ba5e5 100644
  		work_ram[offset] = *tmnt_work_ram_byte(TMNT_WORK_RAM + offset);
  	for (size_t index = 0; index < sizeof(memories) / sizeof(memories[0]); index++)
  	{
-diff --git a/ports/sdl2/main.c b/ports/sdl2/main.c
-index d6a0cfc..b7370ef 100644
---- a/ports/sdl2/main.c
-+++ b/ports/sdl2/main.c
-@@ -31,8 +31,8 @@
+diff --git a/ports/sdl/controls.c b/ports/sdl/controls.c
+index ceee5a7..0318247 100644
+--- a/ports/sdl/controls.c
++++ b/ports/sdl/controls.c
+@@ -32,7 +32,8 @@ static const char *const control_names[CONTROLS] = {
+ 
+ /* MAME's keys for the four players: player 1 the arrows, Z or Left Ctrl attack, X or Left Alt jump, Enter or 1;
+    player 2 R F D G, A, S, 2; player 3 I K J L, Right Ctrl, Right Shift, 3; player 4 the keypad's 8 2 4 6, 0 and its
+-   point, 4. SPECIAL (attack and jump at once) beside them: C for player 1, Q for player 2 */
++   point, 4. SPECIAL (attack and jump at once) beside them: C for player 1, Q for player 2. (MOD: players 5 to 8 no
++   keys, their game controllers alone) */
+ static const SDL_Scancode default_keys[CONTROL_PLAYERS][CONTROLS][CONTROL_KEYS] = {
+ 	{
+ 		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
+diff --git a/ports/sdl/main.c b/ports/sdl/main.c
+index a549029..795ae6b 100644
+--- a/ports/sdl/main.c
++++ b/ports/sdl/main.c
+@@ -44,8 +44,8 @@
   *      5, 6, 7, 8                     coins 1-4      9                 service 1
   *      Escape                         quit           F11 or Alt+Enter  full screen
   *      F3                             smooth or sharp pixels
 - *    Game controllers, players 1 to 4 in the order they are plugged: the pad or the left stick moves, A
-- *    attacks, B jumps, Back is the coin.
+- *    attacks, B jumps, X does both at once, Back is the coin.
 + *    Game controllers, players 1 to 8 in the order they are plugged (MOD: eight players; the cabinet's four
-+ *    and four more): the pad or the left stick moves, A attacks, B jumps, Back is the coin.
++ *    and four more): the pad or the left stick moves, A attacks, B jumps, X does both at once, Back is the coin.
+  *    TMNT: no coins; Enter (player 1) and a controller's Start are START, which brings a player in; in the
+  *    menus the arrows move, attack (Z, A) picks, jump (X, B) or Escape goes back; F3 the next kind of pixels.
   */
- #include "game/game.h"
- #include "tmnt/machine.h"
-@@ -50,7 +50,7 @@
- #include <string.h>
- 
- #define TITLE               "Teenage Mutant Ninja Turtles"
+@@ -113,7 +113,7 @@
+ #define SHOWN_LEFT          0
+ #endif
+ #define SHOWN_WIDTH         (TMNT_VIDEO_WIDTH - SHOWN_LEFT)
 -#define PLAYERS             4
 +#define PLAYERS             8          /* (MOD: eight players; the cabinet has four) */
  #define WINDOW_SCALE        3
  #define STICK_DEAD_ZONE     8000
  #define QUEUE_FRAMES_MAX    6          /* sound queued beyond this many frames is dropped */
-@@ -194,7 +194,7 @@ static bool stick(SDL_GameController *pad, SDL_GameControllerAxis axis, int sign
+@@ -1255,7 +1255,7 @@ static void read_coins(void)
+ 	for (int player = 0; player < PLAYERS; player++)
+ 	{
+ 		SDL_Gamepad *pad = controllers[player];
+-		const bool coin = keys[SDL_SCANCODE_5 + player]
++		const bool coin = (player < 4 && keys[SDL_SCANCODE_5 + player])    /* (MOD: 5 to 8, their controllers' alone) */
+ 			|| (pad && !is_remote(pad) && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK));
+ 
+ 		if (coin && !held[player] && console_coins_on())
+@@ -1455,7 +1455,7 @@ static bool button(SDL_Gamepad *pad, SDL_GamepadButton which)
  static void read_controls(void)
  {
- 	const Uint8 *keys = SDL_GetKeyboardState(NULL);
+ 	const bool *keys = SDL_GetKeyboardState(NULL);
 -	uint8_t coins = 0xFF;
 +	uint8_t coins = 0xFF, coins_2 = 0xFF;
  
  	for (int player = 0; player < PLAYERS; player++)
  	{
-@@ -224,12 +224,15 @@ static void read_controls(void)
- 		pressed |= attack ? TMNT_ATTACK : 0;
- 		pressed |= jump ? TMNT_JUMP : 0;
+@@ -1493,8 +1493,10 @@ static void read_controls(void)
+ 			pressed |= touch_controls();
+ #endif
  		tmnt_board.players[player] = (uint8_t)~pressed;
--		if (keys[SDL_SCANCODE_5 + player] || button(pad, SDL_CONTROLLER_BUTTON_BACK))
-+		if (player < 4 && (keys[SDL_SCANCODE_5 + player] || button(pad, SDL_CONTROLLER_BUTTON_BACK)))
+-		if (keys[SDL_SCANCODE_5 + player] || button(pad, SDL_GAMEPAD_BUTTON_BACK))
++		if (player < 4 && (keys[SDL_SCANCODE_5 + player] || button(pad, SDL_GAMEPAD_BUTTON_BACK)))
  			coins &= (uint8_t)~(TMNT_COIN1 << player);
-+		if (player >= 4 && button(pad, SDL_CONTROLLER_BUTTON_BACK))  /* (MOD: players 5 to 8's coins, the mod's port) */
++		if (player >= 4 && button(pad, SDL_GAMEPAD_BUTTON_BACK))    /* (MOD: players 5 to 8's coins, the mod's port) */
 +			coins_2 &= (uint8_t)~(TMNT_COIN1 << (player - 4));
- 	}
+ #ifdef TMNT_TOUCH
+ 		if (player == 0 && touch_start())
+ 			coins &= (uint8_t)~TMNT_COIN1;    /* (TMNT Arcade's touch screen: COIN) */
+@@ -1503,6 +1505,7 @@ static void read_controls(void)
  	if (keys[SDL_SCANCODE_9])
  		coins &= (uint8_t)~TMNT_SERVICE1;
  	tmnt_board.coins = coins;
 +	tmnt_board.coins_2 = coins_2;
  }
+ #endif
  
- /* ---- the frames ---- */
+@@ -1524,6 +1527,8 @@ static void save_settings(void)
+ 		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
+ 		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
+ 		settings->dsw[1], settings->dsw[2], settings->name);
++	fprintf(output, "mod_stage=%d\ncross_game_enemies=%d\nmod_hud=%s\n", settings->mod_stage, settings->cross_enemies,
++		settings->minimal_hud ? "minimal" : "full");    /* MOD */
+ 	fclose(output);
+ }
+ 
+@@ -1553,6 +1558,12 @@ static void load_settings(void)
+ 			settings->fps = number != 0;
+ 		else if (sscanf(line, "coins=%d", &number) == 1)
+ 			settings->coins = number != 0;
++		else if (sscanf(line, "mod_stage=%d", &number) == 1 && number >= 0 && number <= 2)    /* MOD */
++			settings->mod_stage = number;
++		else if (sscanf(line, "cross_game_enemies=%d", &number) == 1)
++			settings->cross_enemies = number != 0;
++		else if (sscanf(line, "mod_hud=%31s", text) == 1)
++			settings->minimal_hud = strcmp(text, "minimal") == 0;
+ 		else if (sscanf(line, "vsync=%d", &number) == 1)
+ 			settings->vsync = number != 0;
+ 		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..4e4cc4a 100644
+index a0895c2..bd28877 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,210 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,224 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -154,6 +1447,7 @@ index a0895c2..4e4cc4a 100644
 +uint32_t mod_zoom_step(unsigned zoom);
 +/* (a zoomed sprite's extras: its zoom up and down when not its zoom across, 0 the same; behind the front layer) */
 +void mod_sprite_extra(unsigned index, unsigned zoom_y, int behind);
++void mod_sprite_wide(unsigned index, unsigned zoom, unsigned zoom_y, unsigned piece, int behind);    /* (console/wide.c) */
 +uint32_t mod_seat_marker(unsigned seat);    /* (players 5 to 8's markers' animations; 0 without them) */
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
@@ -174,6 +1468,8 @@ index a0895c2..4e4cc4a 100644
 +                                                   round sign, flower pot and bowling ball to throw; 49 its parked car's
 +                                                   top; 50 its boss, the wrestler) */
 +int mod_goons_wanted(void);
++int mod_foot_wanted(void);
++void mod_set_cross_enemies(int on);
 +void mod_set_held_by_goon(uint32_t player, int held);
 +/* the things to pick up: their block of data.bin (mod/tools/build_simpsons.py, pickups_block), where in it the
 +   weapons, the characters' sets with them and the foods are, and the weapon a player has in hand */
@@ -196,15 +1492,20 @@ index a0895c2..4e4cc4a 100644
 +   players 5 to 8 are about: a seat's box 5 cells across and 6 down, every 40 pixels from the screen's left. A cell is
 +   empty (0), a copy of a cell of the fixed layer (its place in the map), a tile of the fixed layer by its attribute
 +   and code, or a cell of the other game's panels as above */
-+#define MOD_COMPACT_COLUMNS 5
++#define MOD_COMPACT_COLUMNS 6       /* (the compact row's boxes 5 of them; the console's WIDE row 6: its icons) */
 +#define MOD_COMPACT_ROWS 6
 +#define MOD_COMPACT_EMPTY 0u
 +#define MOD_COMPACT_COPY(index) (0x1000000u | (uint32_t)(index))
 +#define MOD_COMPACT_TILE(attribute, code) (0x2000000u | (uint32_t)(attribute) << 8 | (uint32_t)(code))
 +#define MOD_COMPACT_HUD(cell) (0x3000000u | (uint32_t)(cell))
 +#define MOD_COMPACT_HALF 0x800000u      /* (with a cell: drawn half a cell, 4 pixels, to the right) */
++#define MOD_COMPACT_OWN 0x400000u       /* (with a tile: in its own colours, never the seat's: a turtle's head) */
++#define MOD_COMPACT_ICON(character) (0x4000000u | (uint32_t)(character))    /* (an extra character's icon, 2 cells of 16) */
 +void mod_hud_compact(int on, unsigned seat, const uint32_t *cells);
 +int mod_hud_compact_on(void);
++void mod_set_wide_row(int on, int first_x, int step, int narrow);    /* (console/wide.c) */
++int mod_wide_row(void);
++void mod_wide_row_place(int *first_x, int *step, int *narrow);
 +const uint32_t *mod_hud_compact_cells(unsigned seat);
 +enum { MOD_HUD_FOOT, MOD_HUD_TAB, MOD_HUD_CONTINUE, MOD_HUD_INSERT_COIN, MOD_HUD_GAME_OVER, MOD_HUD_PRESS_START,
 +	MOD_HUD_MARGE, MOD_HUD_HOMER, MOD_HUD_BART, MOD_HUD_LISA, MOD_HUD_EMPTY_FOOT };
@@ -252,6 +1553,7 @@ index a0895c2..4e4cc4a 100644
 +	int picture_width[2], picture_height[2];
 +	int picture_on, picture_y, fade;
 +} mod_stage_view;
++int mod_stage_scroll_x(const mod_stage_view *stage);
 +/* a record of a stage's list, and the camera block's head and its entries (mod/tools/build_stage.py) */
 +#define MOD_STAGE_RECORD 14u
 +#define MOD_CAMERA_HEAD 24u
@@ -260,6 +1562,11 @@ index a0895c2..4e4cc4a 100644
 +unsigned mod_stage_chosen(void);        /* (the stage the players chose to play: 0 the turtle game's own, 1 Springfield, 2 Krustyland) */
 +int mod_stage_floor(int column, int row);
 +void mod_stage_choose(unsigned which);
++int mod_simpsons_camera_most(void);    /* (src/system/mod_simpsons_stage.c) */
++int mod_stage_room(int *left, int *right);    /* (WIDE: the backdrop's map past the board's 320 at each side) */
++void mod_set_wide_sides(int left, int right);    /* (WIDE's sides now, console/wide.c) */
++int mod_wide_left(void);
++int mod_wide_right(void);
 +unsigned mod_stage_count(void);
 +int mod_springfield(void);              /* (the first area is being played as one of the other game's stages: objects/mod_goon.c) */
 +int mod_krustyland(void);               /* (... as its second, Krustyland) */
@@ -392,10 +1699,10 @@ index db3c4fe..1c339f3 100644
  #ifdef __cplusplus
  }
 diff --git a/runtime/src/assets.c b/runtime/src/assets.c
-index ec2045b..1ac8a52 100644
+index c5dccdd..6221f75 100644
 --- a/runtime/src/assets.c
 +++ b/runtime/src/assets.c
-@@ -474,6 +474,54 @@ static int read_program_data(const char *folder)
+@@ -476,6 +476,54 @@ static int read_program_data(const char *folder)
  		ok = read_sections(&g_program, text, path);
  		free(text);
  	}
@@ -451,7 +1758,7 @@ index ec2045b..1ac8a52 100644
  	/* the pieces the other way round: a big-endian value of the program's is a value of the host's there */
  	for (size_t index = 0; index < g_program.count && ok; index++)
 diff --git a/runtime/src/game.c b/runtime/src/game.c
-index a384dbc..78e8b43 100644
+index 726414e..6659269 100644
 --- a/runtime/src/game.c
 +++ b/runtime/src/game.c
 @@ -12,6 +12,7 @@
@@ -462,13 +1769,20 @@ index a384dbc..78e8b43 100644
  #include "tmnt/machine.h"
  #include "tmnt/program.h"
  #include "tmnt/sound_board.h"
-@@ -45,7 +46,11 @@ static void vblank_start(void)
- 
- const char *game_load(const char *folder)
+@@ -48,10 +49,16 @@ const char *game_load(const char *place)
  {
--	return assets_load(folder);
-+	const char *problem = assets_load(folder);
+ 	const size_t length = strlen(place), tail = sizeof(GAME_PACK_EXTENSION) - 1;
+ 
+-	/* (a pack, tmnt.assets, or a folder of assets) */
++	const char *problem;
 +
++	/* (a pack, tmnt.assets, or a folder of assets; MOD: the extra characters' data only from a folder's simpsons/) */
+ 	if (length > tail && !strcmp(place + length - tail, GAME_PACK_EXTENSION))
+-		return assets_load_pack(place);
+-	return assets_load(place);
++		problem = assets_load_pack(place);
++	else
++		problem = assets_load(place);
 +	if (!problem)
 +		mod_characters_from_environment();    /* MOD */
 +	return problem;
@@ -553,10 +1867,10 @@ index 35c62f2..8b5475e 100644
  			*tmnt_work_ram_byte(address) = (uint8_t)(data >> 8);
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..c161f83
+index 0000000..2cd42ae
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,445 @@
+@@ -0,0 +1,458 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -976,18 +2290,31 @@ index 0000000..c161f83
 +	return mod_characters_available() && type < MOD_GOON_TYPES ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
 +}
 +
-+/* Whether plain Foot soldiers come as goons: asked for in the environment (TMNT_GOONS=1), for now */
++/* The other game's enemies on the turtles' stages and the Foot soldiers on the other game's: the console version's
++   OPTIONS > MOD > CROSS-GAME ENEMIES (mod_set_cross_enemies: 1 on, 0 off), -1 till it says (TMNT Arcade: the
++   other game's enemies off, the Foot soldiers on, as before the console had the switch). The environment still
++   forces either, for tests: TMNT_GOONS=1 or 0, TMNT_NO_FOOT=1 */
++static int g_cross_enemies = -1;
++
++void mod_set_cross_enemies(int on)
++{
++	g_cross_enemies = on != 0;
++}
++
++/* Whether the other game's enemies come in on the turtles' stages (objects/mod_goon.c) */
 +int mod_goons_wanted(void)
 +{
-+	static int wanted = -1;
++	const char *text = getenv("TMNT_GOONS");
 +
-+	if (wanted < 0)
-+	{
-+		const char *text = getenv("TMNT_GOONS");
++	if (text && *text)
++		return *text != '0';
++	return g_cross_enemies > 0;
++}
 +
-+		wanted = text && *text && *text != '0';
-+	}
-+	return wanted;
++/* Whether Foot soldiers come in on the other game's stages (objects/mod_goon.c, foot_arrivals) */
++int mod_foot_wanted(void)
++{
++	return !getenv("TMNT_NO_FOOT") && g_cross_enemies != 0;
 +}
 +
 +/* The characters the players start with, from the environment (TMNT_CHARACTERS=4,5,6,7): for tests */
@@ -1004,10 +2331,10 @@ index 0000000..c161f83
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
-index 0000000..2d2cd3a
+index 0000000..78a0b22
 --- /dev/null
 +++ b/runtime/src/mod_hud.c
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,150 @@
 +/**
 + *    Name:        mod_hud.c
 + *    Description: MOD: the other game's players' panels, for the players whose characters are that game's
@@ -1125,6 +2452,33 @@ index 0000000..2d2cd3a
 +int mod_hud_compact_on(void)
 +{
 +	return g_compact;
++}
++
++/* The console version's WIDE row: eight players' boxes one row across the wider screen, each with its character's
++   icon (the turtle's head, or the other game's character's), in place of the compact row of the board's 320; set
++   each frame by console/wide.c (in WIDE, unless OPTIONS > MOD > HUD is MINIMAL), never in TMNT Arcade: the first box's
++   left (the board's columns), the next ones' 'step' further, and 'narrow' boxes of 40 pixels (the label's number
++   alone before the icon) rather than 48 */
++static int g_wide_row, g_row_first, g_row_step, g_row_narrow;
++
++void mod_set_wide_row(int on, int first_x, int step, int narrow)
++{
++	g_wide_row = on != 0;
++	g_row_first = first_x;
++	g_row_step = step;
++	g_row_narrow = narrow != 0;
++}
++
++int mod_wide_row(void)
++{
++	return g_wide_row;
++}
++
++void mod_wide_row_place(int *first_x, int *step, int *narrow)
++{
++	*first_x = g_row_first;
++	*step = g_row_step;
++	*narrow = g_row_narrow;
 +}
 +
 +const uint32_t *mod_hud_compact_cells(unsigned seat)
@@ -1496,10 +2850,10 @@ index 0000000..c49ab04
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..c3a56db
+index 0000000..2807b28
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,524 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1962,6 +3316,56 @@ index 0000000..c3a56db
 +	return g_files[which] ? &g_views[which] : NULL;
 +}
 +
++/* The backdrop's map's column at the board's screen's first (runtime/src/video.c, draw_stage_layer): the area's back
++   layer's place less 32, kept within the map */
++int mod_stage_scroll_x(const mod_stage_view *stage)
++{
++	const int wide = 8 * stage->width;
++
++	return stage->x - 32 < 0 ? 0 : stage->x - 32 > wide - 320 ? wide - 320 : stage->x - 32;
++}
++
++/* WIDE (the console version's): how far the backdrop's map goes past the board's 320 columns at its left and its
++   right now, for the sides the console shows (console/wide.c); 0 when not on the backdrop's map (a scene's picture:
++   the board's 320) */
++int mod_stage_room(int *left, int *right)
++{
++	const mod_stage_view *stage = mod_stage();
++
++	*left = *right = 0;
++	if (!stage || !stage->on)
++		return 0;
++	if (!stage->picture_on)
++	{
++		const int most = mod_simpsons_camera_most();    /* (the camera's furthest: past it, nothing of the stage) */
++		const int end = most >= 0 && most < 8 * stage->width - 320 ? most : 8 * stage->width - 320;
++
++		*left = mod_stage_scroll_x(stage);
++		*right = end - *left > 0 ? end - *left : 0;
++	}
++	return 1;
++}
++
++/* WIDE's sides now (console/wide.c sets them each frame; TMNT Arcade none): where the screen's edges are for what
++   comes in and goes off on the other game's stages */
++static int g_wide_left, g_wide_right;
++
++void mod_set_wide_sides(int left, int right)
++{
++	g_wide_left = left > 0 ? left : 0;
++	g_wide_right = right > 0 ? right : 0;
++}
++
++int mod_wide_left(void)
++{
++	return g_wide_left;
++}
++
++int mod_wide_right(void)
++{
++	return g_wide_right;
++}
++
 +/* the floor of the stage being played: the cell 'row' rows below its floor's top line (the map's line 128) of the
 +   column of 8 pixels 'column' across its map: 0xFF a wall, else the floor's height in eights; -1 where the stage
 +   gives none */
@@ -2061,10 +3465,10 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..fe767ac 100644
+index 990b23e..5d4d9ae 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
-@@ -44,7 +44,21 @@
+@@ -45,7 +45,21 @@
  #define CLIP_BOTTOM     239
  #define MAP_WIDTH       512
  #define MAP_HEIGHT      256
@@ -2087,7 +3491,7 @@ index 7f83bcc..fe767ac 100644
  #define TILES           (GAME_TILES_SIZE / 32)
  #define SPRITES         (GAME_SPRITES_SIZE / 128)
  #define SHADOW_FACTOR   0.75f           /* tmnt.cpp's video_start */
-@@ -73,6 +87,14 @@ typedef struct
+@@ -74,6 +88,14 @@ typedef struct
  static const int k_colour_base[3] = { 0, 32, 40 };     /* tmnt.cpp's layer_colorbase */
  static const int k_sprite_colour_base = 16;
  
@@ -2102,7 +3506,7 @@ index 7f83bcc..fe767ac 100644
  /* A bit plane's byte of a row (its leftmost pixel in bit 7) with its bits a nibble apart, the leftmost pixel's the
     lowest: the four planes' put together are the row's 8 pens, pixel n's in bits 4n to 4n + 3 (row_pens) */
  #define SPREAD(byte)    ((uint32_t)(((byte) >> 7 & 1) | ((byte) >> 6 & 1) << 4 | ((byte) >> 5 & 1) << 8 \
-@@ -86,8 +108,34 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
+@@ -87,14 +109,58 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
  
  static layer g_layers[3];
  static uint8_t g_sprite_buffer[TMNT_SPRITE_RAM_SIZE];  /* the K051960's DMA copy */
@@ -2112,6 +3516,8 @@ index 7f83bcc..fe767ac 100644
 +typedef struct
 +{
 +	uint8_t zoom_y, behind;
++	uint8_t wide, zoom, piece;    /* (WIDE's: the console writes the sprite's x with a tenth bit where the zoom's would
++	                                 be, so its zoom and piece are here, mod_sprite_wide; 0 none) */
 +	uint8_t bytes[8];
 +} sprite_extra;
 +static sprite_extra g_sprite_extras[TMNT_SPRITE_RAM_SIZE / 8], g_sprite_extras_buffer[TMNT_SPRITE_RAM_SIZE / 8];
@@ -2122,6 +3528,21 @@ index 7f83bcc..fe767ac 100644
 +		return;
 +	g_sprite_extras[index].zoom_y = (uint8_t)zoom_y;
 +	g_sprite_extras[index].behind = behind ? 1u : 0u;
++	g_sprite_extras[index].wide = 0u;
++	memcpy(g_sprite_extras[index].bytes, &tmnt_board.sprite_ram[8u * index], 8u);
++}
++
++/* MOD: a sprite the console's WIDE wrote (console/wide.c, draw_sprites): its x with the tenth bit in byte 6's bit 2,
++   its zoom (0: its own size), zoom up and down (0: as across), piece and being behind the front layer here */
++void mod_sprite_wide(unsigned index, unsigned zoom, unsigned zoom_y, unsigned piece, int behind)
++{
++	if (index >= TMNT_SPRITE_RAM_SIZE / 8u)
++		return;
++	g_sprite_extras[index].zoom_y = (uint8_t)zoom_y;
++	g_sprite_extras[index].behind = behind ? 1u : 0u;
++	g_sprite_extras[index].wide = 1u;
++	g_sprite_extras[index].zoom = (uint8_t)zoom;
++	g_sprite_extras[index].piece = (uint8_t)piece;
 +	memcpy(g_sprite_extras[index].bytes, &tmnt_board.sprite_ram[8u * index], 8u);
 +}
 +
@@ -2133,12 +3554,20 @@ index 7f83bcc..fe767ac 100644
 +	return memcmp(extra->bytes + 1, &g_sprite_buffer[offset + 1], 7u) == 0 ? extra : NULL;
 +}
  static uint16_t g_bitmap[BITMAP_HEIGHT * BITMAP_WIDTH];
--static uint32_t g_colours[2 * PENS];                   /* the pens' colours, the shaded ones' after them */
-+static uint32_t g_colours[2 * ALL_PENS];               /* the pens' colours, the shaded ones' after them */
+-static uint32_t g_colours[2 * PENS + 1];               /* the pens' colours, the shaded ones' after them, and black */
++static uint32_t g_colours[2 * ALL_PENS + 1];           /* the pens' colours, the shaded ones' after them, and black
++                                                          (MOD: all the pens', the extra ones' too) */
  static uint8_t g_palette_seen[TMNT_PALETTE_SIZE];      /* the palette RAM g_colours was made from */
- 
- uint8_t *tmnt_video_tiles_shown = NULL;
-@@ -104,6 +152,8 @@ void tmnt_video_reset(void)
+ static int g_left, g_right, g_left_next, g_right_next;    /* WIDE: the columns drawn more at each side */
+ static int g_first[3] = { -0x10000, -0x10000, -0x10000 }, g_last[3] = { 0x10000, 0x10000, 0x10000 };
+ static int g_first_next[3] = { -0x10000, -0x10000, -0x10000 }, g_last_next[3] = { 0x10000, 0x10000, 0x10000 };
+                                         /* WIDE: the maps' ends on the screen (the fixed layer's never set) */
+-#define BLACK_PEN       (2 * PENS)      /* (WIDE: past a map's end on layer B; black, after the shaded pens) */
++#define BLACK_PEN       (2 * ALL_PENS)  /* (WIDE: past a map's end on layer B; black, after the shaded pens) */
+ static uint32_t g_wide[TMNT_VIDEO_MAX_WIDTH * TMNT_VIDEO_HEIGHT];
+ static int g_wide_width = TMNT_VIDEO_WIDTH;
+ static int g_wide_left;    /* (g_left when g_wide was drawn) */
+@@ -114,6 +180,8 @@ void tmnt_video_reset(void)
  	for (int index = 0; index < 3; index++)
  		g_layers[index].rows = g_layers[index].cols = 1;
  	memset(g_sprite_buffer, 0, sizeof(g_sprite_buffer));
@@ -2147,7 +3576,7 @@ index 7f83bcc..fe767ac 100644
  }
  
  /* k052109.cpp's update_scroll, for layers A and B */
-@@ -226,14 +276,107 @@ typedef struct
+@@ -236,14 +304,107 @@ typedef struct
  	bool empty;             /* all its pixels pen 0 */
  } tile;
  
@@ -2257,7 +3686,7 @@ index 7f83bcc..fe767ac 100644
  	if (!(ram[REG_ADDRESS_MAP] & 0x40))
  		attribute = (attribute & 0xF3) | ((bank & 3) << 2);
  	bank >>= 2;
-@@ -243,6 +386,14 @@ static void take_tile(int map, int index, tile *into)
+@@ -253,6 +414,14 @@ static void take_tile(int map, int index, tile *into)
  	into->colour = k_colour_base[map] + ((attribute & 0xE0) >> 5);
  	into->flip_y = (attribute & 0x02) && (ram[REG_FLIP] & 0x04);
  	into->data = &game_tiles[(size_t)into->code * 32u];
@@ -2272,7 +3701,7 @@ index 7f83bcc..fe767ac 100644
  	memcpy(rows, into->data, sizeof(rows));
  	into->empty = !(rows[0] | rows[1] | rows[2] | rows[3]);
  }
-@@ -411,7 +562,9 @@ static void draw_layer(int map, bool opaque)
+@@ -469,7 +638,9 @@ static void draw_layer(int map, bool opaque)
     left out, pen 15 a shadow when the sprite casts one; a row at a time, its 16 pens in one number */
  static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, int top, bool shadow)
  {
@@ -2281,9 +3710,9 @@ index 7f83bcc..fe767ac 100644
 +	const uint8_t *data = code >= SPRITES ? &mod_sprites[(size_t)((code - SPRITES) % (3 * SPRITES)) * 128u]
 +		: &game_sprites[(size_t)code * 128u];
  	/* (the cell's columns on the screen) */
- 	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
- 	const int last = CLIP_RIGHT - left < 15 ? CLIP_RIGHT - left : 15;
-@@ -449,14 +602,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+ 	const int first = CLIP_LEFT - g_left - left > 0 ? CLIP_LEFT - g_left - left : 0;
+ 	const int last = CLIP_RIGHT + g_right - left < 15 ? CLIP_RIGHT + g_right - left : 15;
+@@ -507,14 +678,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  				continue;
  			if (pen == 15 && shadow)
  			{
@@ -2301,7 +3730,7 @@ index 7f83bcc..fe767ac 100644
  	{
  		tmnt_video_sprites_shown[code % SPRITES] = 1;
  		if (tmnt_video_sprite_palettes)
-@@ -464,11 +617,120 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -522,11 +693,121 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  	}
  }
  
@@ -2327,15 +3756,16 @@ index 7f83bcc..fe767ac 100644
 +	dx = (16 << 16) / wide;
 +	dy = (16 << 16) / high;
 +	right = left + wide - 1;
-+	if (left > CLIP_RIGHT || right < CLIP_LEFT)
++	/* (the picture's columns: the board's, and WIDE's sides) */
++	if (left > CLIP_RIGHT + g_right || right < CLIP_LEFT - g_left)
 +		return;
-+	if (left < CLIP_LEFT)
++	if (left < CLIP_LEFT - g_left)
 +	{
-+		source_x = (CLIP_LEFT - left) * dx;
-+		left = CLIP_LEFT;
++		source_x = (CLIP_LEFT - g_left - left) * dx;
++		left = CLIP_LEFT - g_left;
 +	}
-+	if (right > CLIP_RIGHT)
-+		right = CLIP_RIGHT;
++	if (right > CLIP_RIGHT + g_right)
++		right = CLIP_RIGHT + g_right;
 +	bottom = top + high - 1;
 +	if (top > CLIP_BOTTOM || bottom < CLIP_TOP)
 +		return;
@@ -2361,7 +3791,7 @@ index 7f83bcc..fe767ac 100644
 +		const int row = (source_y >> 16) & 15;
 +		const uint8_t *halves = cells + (row & 8) * 8 + (row & 7) * 4;
 +		const uint64_t pens = row_pens(halves) | (uint64_t)row_pens(halves + 32) << 32;
-+		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH + left];
++		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH + BITMAP_LEFT + left];
 +		int32_t sx = source_x;
 +
 +		if (!pens)
@@ -2424,7 +3854,7 @@ index 7f83bcc..fe767ac 100644
  	static const int width[8] = { 1, 2, 1, 2, 4, 2, 4, 8 };
  	static const int height[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
  	int sorted[128];
-@@ -482,18 +744,37 @@ static void draw_sprites(void)
+@@ -540,18 +821,47 @@ static void draw_sprites(void)
  	for (int priority = 0; priority < 128; priority++)
  	{
  		const uint8_t *sprite;
@@ -2435,8 +3865,18 @@ index 7f83bcc..fe767ac 100644
  		if (sorted[priority] < 0)
  			continue;
  		sprite = &g_sprite_buffer[sorted[priority]];
-+		extra = (sprite[6] & 0xFC) != 0 ? extra_of(sorted[priority]) : NULL;
-+		if (g_sprite_pass && (g_sprite_pass == 1) != (((sprite[6] & 0xFC) == 0 && (sprite[4] & 0x80) != 0) || (extra && extra->behind)))
++		/* (MOD: WIDE's sprites have the x's tenth bit in byte 6's bit 2, a zoom's bits 3 to 7 clear: the console's
++		   zoomed ones have theirs in the side table) */
++		const bool wide_now = g_left || g_right;
++		const uint8_t zoom_bits = wide_now ? sprite[6] & 0xF8 : sprite[6] & 0xFC;
++
++		extra = zoom_bits != 0 || wide_now ? extra_of(sorted[priority]) : NULL;
++		const bool wide_extra = extra && extra->wide;
++		const int zoom_value = wide_extra ? extra->zoom : zoom_bits ? (sprite[6] & 0xFC) | ((sprite[4] >> 2) & 3) : 0;
++		const bool behind = wide_extra ? extra->behind != 0
++			: (zoom_bits == 0 && !wide_now && (sprite[4] & 0x80) != 0) || (extra && extra->behind);
++
++		if (g_sprite_pass && (g_sprite_pass == 1) != behind)
 +			continue;
  		code = sprite[2] + ((sprite[1] & 0x1F) << 8);
  		colour = sprite[3];
@@ -2463,23 +3903,32 @@ index 7f83bcc..fe767ac 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -515,6 +796,15 @@ static void draw_sprites(void)
+@@ -562,7 +872,7 @@ static void draw_sprites(void)
+ 		if (w >= 8) code &= ~0x10;
+ 		if (h >= 8) code &= ~0x20;
+ 		ox = (256 * sprite[6] + sprite[7]) & 0x1FF;
+-		if (g_left || g_right)
++		if (wide_now && (wide_extra || !zoom_bits))
+ 		{
+ 			/* (WIDE: the tenth bit, x from -256 to 767, no wrap at 512) */
+ 			ox |= (sprite[6] & 0x04) << 7;
+@@ -580,6 +890,15 @@ static void draw_sprites(void)
  			flip_x = !flip_x;
  			flip_y = !flip_y;
  		}
-+		if ((sprite[6] & 0xFC) != 0)    /* MOD: bigger or smaller: one of the extra bank's, or a picture of eight (src/system/mod_select.c) */
++		if (zoom_value != 0)    /* MOD: bigger or smaller: one of the extra bank's, or a picture of eight (src/system/mod_select.c) */
 +		{
 +			/* (the zoom: its top six bits in byte 6's, its low two in byte 4's, whose top four say which piece of a
 +			   sprite this is; the place is the sprite's as if it were its own size about its middle, or about the
-+			   middle of the sprite it is a piece of) */
-+			draw_zoomed(code, colour, flip_x, flip_y, w, h, ((ox + 8 * w) & 0x1FF) - 96, oy + 8 * h, shadow,
-+				(sprite[6] & 0xFC) | ((sprite[4] >> 2) & 3), sprite[4] >> 4, extra ? extra->zoom_y : 0);
++			   middle of the sprite it is a piece of. WIDE's: all in the side table, the x of ten bits) */
++			draw_zoomed(code, colour, flip_x, flip_y, w, h, (wide_extra ? ox + 8 * w : (ox + 8 * w) & 0x1FF) - 96, oy + 8 * h,
++				shadow, zoom_value, wide_extra ? extra->piece : sprite[4] >> 4, extra ? extra->zoom_y : 0);
 +			continue;
 +		}
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,16 +843,259 @@ static void update_colours(void)
+@@ -619,11 +938,249 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -2561,7 +4010,7 @@ index 7f83bcc..fe767ac 100644
 +static void draw_stage_layer(const mod_stage_view *stage, int which, bool opaque)
 +{
 +	const int wide = 8 * stage->width, high = 8 * stage->height;
-+	const int scroll_x = stage->x - 32 < 0 ? 0 : stage->x - 32 > wide - 320 ? wide - 320 : stage->x - 32;
++	const int scroll_x = mod_stage_scroll_x(stage);
 +	/* (the camera's y, as the layer's is 272 less it: src/system/mod_simpsons_stage.c) */
 +	const int camera_y = 272 - stage->y < 0 ? 0 : 272 - stage->y > high - 224 ? high - 224 : 272 - stage->y;
 +	const int scroll_y = camera_y + stage->shake;
@@ -2570,11 +4019,18 @@ index 7f83bcc..fe767ac 100644
 +	{
 +		const int map_y = y - 16 + scroll_y < 0 ? 0 : y - 16 + scroll_y >= high ? high - 1 : y - 16 + scroll_y;
 +		const uint8_t *cells = stage->layer[which] + 2 * (map_y >> 3) * stage->width;
-+		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH];
++		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH + BITMAP_LEFT];
 +
-+		for (int x = CLIP_LEFT; x <= CLIP_RIGHT; x++)
++		for (int x = CLIP_LEFT - g_left; x <= CLIP_RIGHT + g_right; x++)    /* (WIDE's sides too) */
 +		{
 +			const int map_x = x + scroll_x;
++
++			if (map_x < 0 || map_x >= wide)
++			{
++				if (opaque)
++					line[x] = STAGE_PEN;    /* (past the map's ends: black) */
++				continue;
++			}
 +			const int cell = cells[2 * (map_x >> 3)] << 8 | cells[2 * (map_x >> 3) + 1];
 +			const int pen = (cell & 0xFFF) < stage->tiles ? stage->cells[64 * (cell & 0xFFF) + 8 * (map_y & 7) + (map_x & 7)] & 15 : 0;
 +
@@ -2596,11 +4052,17 @@ index 7f83bcc..fe767ac 100644
 +	{
 +		const int map_y = ((y - 16 + stage->picture_y) % high + high) % high;
 +		const uint8_t *cells = stage->picture[which] + 2 * (map_y >> 3) * stage->picture_width[which];
-+		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH];
++		uint16_t *line = &g_bitmap[y * BITMAP_WIDTH + BITMAP_LEFT];
 +
-+		for (int x = CLIP_LEFT; x <= CLIP_RIGHT; x++)
++		for (int x = CLIP_LEFT - g_left; x <= CLIP_RIGHT + g_right; x++)
 +		{
 +			const int map_x = x % wide;
++
++			if (x < 0 || x >= wide)
++			{
++				line[x] = STAGE_PEN;    /* (WIDE: black at its sides) */
++				continue;
++			}
 +			const int cell = cells[2 * (map_x >> 3)] << 8 | cells[2 * (map_x >> 3) + 1];
 +			const int pen = (cell & 0xFFF) < stage->tiles ? stage->cells[64 * (cell & 0xFFF) + 8 * (map_y & 7) + (map_x & 7)] & 15 : 0;
 +
@@ -2619,7 +4081,7 @@ index 7f83bcc..fe767ac 100644
 +		{
 +			const uint16_t cell = cells[row * MOD_HUD_COLUMNS + column];
 +			/* (players 5 to 8's under the four's, 6 rows down: system/mod_seats.c) */
-+			const int x = (HUD_COLUMN + 9 * (int)(seat & 3u) + column) * 8 - 96, y = (HUD_ROW + (seat >= 4u ? 6 : 0) + row) * 8;
++			const int x = (HUD_COLUMN + 9 * (int)(seat & 3u) + column) * 8 - 96 + g_band_dx, y = (HUD_ROW + (seat >= 4u ? 6 : 0) + row) * 8;
 +
 +			if (cell == MOD_HUD_EMPTY || (cell & 0xFFF) >= hud->tiles)
 +				continue;
@@ -2630,8 +4092,8 @@ index 7f83bcc..fe767ac 100644
 +				if (y + dy < CLIP_TOP || y + dy > CLIP_BOTTOM)
 +					continue;
 +				for (int dx = 0; dx < 8; dx++)
-+					if (pens[dx] && x + dx >= CLIP_LEFT && x + dx <= CLIP_RIGHT)
-+						g_bitmap[(y + dy) * BITMAP_WIDTH + x + dx] = (uint16_t)(HUD_PEN + 16 * (cell >> 12) + (pens[dx] & 15));
++					if (pens[dx] && x + dx >= CLIP_LEFT - g_left && x + dx <= CLIP_RIGHT + g_right)
++						g_bitmap[(y + dy) * BITMAP_WIDTH + BITMAP_LEFT + x + dx] = (uint16_t)(HUD_PEN + 16 * (cell >> 12) + (pens[dx] & 15));
 +			}
 +		}
 +}
@@ -2642,13 +4104,44 @@ index 7f83bcc..fe767ac 100644
 +{
 +	const uint32_t *cells = mod_hud_compact_cells(seat);
 +	const uint8_t *ram = tmnt_board.tile_ram;
++	/* (the console's WIDE row: each box at its place across the wider screen, 48 pixels, the label, then the icon,
++	   and under them the rest in the middle; or 40, the label's number alone before the icon. Else the compact row,
++	   40 pixels a box from the band's left: WIDE's on the fixed layer's band) */
++	int first = 0, step = 40, narrow = 0;
++	const bool wide_row = mod_wide_row() != 0;
++
++	if (wide_row)
++		mod_wide_row_place(&first, &step, &narrow);
++	const int box_x = wide_row ? first + (int)seat * step : 40 * (int)seat + g_band_dx;
 +
 +	for (int row = 0; row < MOD_COMPACT_ROWS; row++)
 +		for (int column = 0; column < MOD_COMPACT_COLUMNS; column++)
 +		{
 +			const uint32_t cell = cells[row * MOD_COMPACT_COLUMNS + column], kind = cell >> 24, value = cell & 0x7FFFFFu;
-+			const int x = 40 * (int)seat + 8 * column + (cell & MOD_COMPACT_HALF ? 4 : 0), y = CLIP_TOP + 8 * row;
++			int shown_column = column, centred = 0;
 +
++			if (wide_row && narrow && row < 2)
++			{
++				if (column == 1)
++					continue;    /* (the label's UP) */
++				shown_column = column >= 2 ? column - 1 : column;
++			}
++			else if (wide_row && !narrow && row >= 2)
++				centred = 4;    /* (the 40 pixels under the label and the icon in the middle of 48) */
++			const int x = box_x + 8 * shown_column + (cell & MOD_COMPACT_HALF ? 4 : 0) + centred, y = CLIP_TOP + 8 * row;
++
++			if (kind == 4u)    /* (an extra character's icon: its two cells of 16, its palette row) */
++			{
++				unsigned icon_row = 0;
++				const uint32_t icon = mod_icon(value & 7u, &icon_row);
++
++				if (icon)
++				{
++					draw_cell((int)icon, MOD_PALETTE_ROW + (int)icon_row, false, false, x, y, false);
++					draw_cell((int)icon + 1, MOD_PALETTE_ROW + (int)icon_row, false, false, x + 16, y, false);
++				}
++				continue;
++			}
 +			if (kind == 1u || kind == 2u)
 +			{
 +				tile into;
@@ -2659,7 +4152,7 @@ index 7f83bcc..fe767ac 100644
 +				else
 +					tile_of(0, -1, (int)(value >> 8) & 0xFF, (int)(value & 0xFF), &into);
 +				/* (players 5 to 8's in their own colours, where the box's are its column's: update_seat_colours) */
-+				const int base = seat >= 4u && into.colour == k_colour_base[0] + 1 + (int)(seat & 3u)
++				const int base = seat >= 4u && !(cell & MOD_COMPACT_OWN) && into.colour == k_colour_base[0] + 1 + (int)(seat & 3u)
 +					? SEAT_PEN + 16 * (int)(seat & 3u) : into.colour * 16;
 +
 +				for (int dy = 0; dy < 8; dy++)
@@ -2667,8 +4160,8 @@ index 7f83bcc..fe767ac 100644
 +					uint32_t pens = row_pens(into.data + dy * 4);
 +
 +					for (int dx = 0; dx < 8; dx++, pens >>= 4)
-+						if ((pens & 15) && x + dx <= CLIP_RIGHT)
-+							g_bitmap[(y + dy) * BITMAP_WIDTH + x + dx] = (uint16_t)(base + (int)(pens & 15));
++						if ((pens & 15) && x + dx <= CLIP_RIGHT + g_right && x + dx >= CLIP_LEFT - g_left)
++							g_bitmap[(y + dy) * BITMAP_WIDTH + BITMAP_LEFT + x + dx] = (uint16_t)(base + (int)(pens & 15));
 +				}
 +			}
 +			else if (kind == 3u && hud && (value & 0xFFF) < (uint32_t)hud->tiles)
@@ -2677,20 +4170,18 @@ index 7f83bcc..fe767ac 100644
 +					const uint8_t *pens = hud->cells + 64 * (value & 0xFFF) + 8 * dy;
 +
 +					for (int dx = 0; dx < 8; dx++)
-+						if (pens[dx] && x + dx <= CLIP_RIGHT)
-+							g_bitmap[(y + dy) * BITMAP_WIDTH + x + dx] = (uint16_t)(HUD_PEN + 16 * ((value >> 12) & 15) + (pens[dx] & 15));
++						if (pens[dx] && x + dx <= CLIP_RIGHT + g_right && x + dx >= CLIP_LEFT - g_left)
++							g_bitmap[(y + dy) * BITMAP_WIDTH + BITMAP_LEFT + x + dx] = (uint16_t)(HUD_PEN + 16 * ((value >> 12) & 15) + (pens[dx] & 15));
 +				}
 +		}
 +}
 +
- void tmnt_video_vblank_start(tmnt_frame *frame)
+ void tmnt_video_set_layer_window(int map, int first, int last)
  {
-+	{
-+		{
-+		}
-+	}
- 	if (frame)
- 	{
+ 	if (map >= 1 && map <= 2)
+@@ -674,6 +1231,51 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+ 		const bool wide = width > TMNT_VIDEO_WIDTH;
+ 
  		update_colours();
 +		update_marker_colours();
 +		update_seat_colours();
@@ -2705,8 +4196,8 @@ index 7f83bcc..fe767ac 100644
 +			g_colours[pen] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
 +			g_colours[ALL_PENS + pen] = (uint32_t)shade(red) << 16 | (uint32_t)shade(green) << 8 | shade(blue);
 +		}
-+		/* MOD, A TRIAL: the other game's stage's backdrop's colours, and its two layers in place of the area's own,
-+		   both behind the sprites */
++		/* MOD: the other game's stage's backdrop's colours, and its two layers in place of the area's own, both
++		   behind the sprites */
 +		const mod_stage_view *stage = mod_stage();
 +
 +		if (stage && stage->on)
@@ -2740,7 +4231,7 @@ index 7f83bcc..fe767ac 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -570,7 +1103,77 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1283,78 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -2813,22 +4304,23 @@ index 7f83bcc..fe767ac 100644
 +				continue;
 +			if (sad)
 +				row = MOD_GREY_ROW;
-+			draw_cell((int)icon, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8, MOD_HEAD_ROW * 8, false);
-+			draw_cell((int)icon + 1, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8 + 16, MOD_HEAD_ROW * 8, false);
++			draw_cell((int)icon, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8 + g_band_dx, MOD_HEAD_ROW * 8, false);
++			draw_cell((int)icon + 1, MOD_PALETTE_ROW + (int)row, false, false, (column - 12) * 8 + 16 + g_band_dx, MOD_HEAD_ROW * 8, false);
 +		}
- 		/* the pens into colours, a line at a time */
- 		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
- 		{
-@@ -579,11 +1182,27 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
++
+ 		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
+ 		   320 columns out of it */
+ 		g_wide_width = width;
+@@ -694,13 +1367,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
- 			for (int x = 0; x < TMNT_VIDEO_WIDTH; x++)
+ 			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
 +			/* (MOD: everything darker by the scene's fade, each of its colour's parts a step of 8 less a step) */
 +			if (stage && stage->on && stage->fade)
 +			{
 +				const uint32_t less = (uint32_t)(8 * stage->fade);
 +
-+				for (int x = 0; x < TMNT_VIDEO_WIDTH; x++)
++				for (int x = 0; x < width; x++)
 +				{
 +					const uint32_t c = colours[x];
 +					const uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
@@ -2836,6 +4328,8 @@ index 7f83bcc..fe767ac 100644
 +					colours[x] = (r > less ? r - less : 0) << 16 | (g > less ? g - less : 0) << 8 | (b > less ? b - less : 0);
 +				}
 +			}
+ 			if (wide)
+ 				memcpy(board, colours + left, TMNT_VIDEO_WIDTH * sizeof(uint32_t));
  		}
  	}
  	/* the K051960's DMA, unless the 051937 has the sprites off */
@@ -2872,7 +4366,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index ae4773a..0753668 100644
+index e60bb44..0db523f 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -3006,7 +4500,7 @@ index ae4773a..0753668 100644
  		t1 = count - 1u;
  		count = t1;
  		object += 0x50u;
-@@ -128,18 +150,57 @@ uint32_t draw_sprites(uint32_t object)
+@@ -128,18 +150,57 @@ uint32_t CONSOLE_ORIGINAL(draw_sprites)(uint32_t object)
  			do
  			{
  				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
@@ -3066,7 +4560,7 @@ index ae4773a..0753668 100644
  					{
  						left &= 0x1FFu;
  						screen_x_high = left;
-@@ -160,11 +221,18 @@ uint32_t draw_sprites(uint32_t object)
+@@ -160,11 +221,18 @@ uint32_t CONSOLE_ORIGINAL(draw_sprites)(uint32_t object)
  						if ((int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu)
  							io_write8(sprite_place + 3u, SPRITE(sprite)->colour);
  						else
@@ -3255,7 +4749,7 @@ index ae4773a..0753668 100644
  	if ((uint8_t)turtle_count == 0u)
  	{
  		enemies_per_turtle = per_turtle;
-@@ -2157,7 +2272,8 @@ void update_object_screen_place(uint32_t object)
+@@ -2157,7 +2272,8 @@ void CONSOLE_ORIGINAL(update_object_screen_place)(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -3265,7 +4759,7 @@ index ae4773a..0753668 100644
  		edge_x = (uint16_t)screen_x;
  		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= 0x1C0 || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < 0x40 || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2287,9 @@ void update_object_screen_place(uint32_t object)
+@@ -2171,6 +2287,9 @@ void CONSOLE_ORIGINAL(update_object_screen_place)(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -3276,14 +4770,20 @@ index ae4773a..0753668 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..c0ed078 100644
+index 83e666c..606ab96 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,93 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,99 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
 +void mod_choose_characters(void);    /* MOD: system/mod_select.c */
++/* MOD: the screen's edges as the objects' screen_x has them (the board's 320 from 0x60 to 0x1A0), past WIDE's sides
++   in the console version (runtime/src/mod_stage.c, mod_wide_left/right: 0 in TMNT Arcade) */
++#define MOD_SCREEN_LEFT     (0x60 - mod_wide_left())
++#define MOD_SCREEN_RIGHT    (0x1A0 + mod_wide_right())
++void mod_select_fixed(bool fixed);    /* MOD: system/mod_select.c, for console/console.c */
++void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y);    /* MOD: system/mod_select.c, for console/menu.c */
 +/* MOD: eight players. The board's four have their places in its work RAM; players 5 to 8 (seats 4 to 7) have
 +   theirs at the same places 4000 higher, in the work RAM the mod adds above the board's (runtime/include/tmnt/
 +   machine.h): their objects at 066000 on, their records at 064100 on, their inputs, presses and histories at
@@ -3375,10 +4875,10 @@ index 886f6e7..c0ed078 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..7b38f97
+index 0000000..ff02bf0
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10769 @@
+@@ -0,0 +1,10771 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -7493,7 +8993,7 @@ index 0000000..7b38f97
 +	{
 +	case 0:         /* (put where it runs in from: its place on the screen is known now) */
 +		{
-+			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			const int to_x = right ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +			int to_y = (int16_t)OBJECT(object)->screen_y;
 +
 +			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
@@ -7534,7 +9034,7 @@ index 0000000..7b38f97
 +		break;
 +	case 3:         /* (running off) */
 +		move_object(object);
-+		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 32)
++		if ((int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 32 || (int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 32)
 +		{
 +			g->zoom = 0u;
 +			remove_object(object);
@@ -7546,7 +9046,7 @@ index 0000000..7b38f97
 +	   to the right, rising, faster each frame up to 2 a frame. */
 +	case 10:
 +		{
-+			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			const int to_x = right ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +			int to_y = (int16_t)OBJECT(object)->screen_y;
 +
 +			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
@@ -7671,7 +9171,7 @@ index 0000000..7b38f97
 +			OBJECT(object)->x_speed = (int16_t)(OBJECT(object)->x_speed + 8);
 +		OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
 +		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x80u);
-+		if ((int16_t)OBJECT(object)->screen_x > 0x1A0 + 32 || OBJECT(object)->height_whole > 200u)
++		if ((int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 32 || OBJECT(object)->height_whole > 200u)
 +			remove_object(object);
 +		break;
 +	/* The rabbit that stands about (its objects/rabbit.c): there it stands in its scene; here (but where a stage's
@@ -7679,7 +9179,7 @@ index 0000000..7b38f97
 +	   left at 2 a frame. Left alone for 8 seconds it runs off too. */
 +	case 20:
 +		{
-+			const int to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			const int to_x = right ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +			int to_y = (int16_t)OBJECT(object)->screen_y;
 +
 +			to_y = to_y < 0x10 ? 0x10 : to_y > floor_back() ? floor_back() : to_y;
@@ -7718,7 +9218,7 @@ index 0000000..7b38f97
 +		break;
 +	case 22:
 +		move_object(object);
-+		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 32)
++		if ((int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 32 || (int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 32)
 +			remove_object(object);
 +		break;
 +	/* (... and the one a stage's list puts at its place, Krustyland's, as there: it stands there for good, until a
@@ -7732,7 +9232,7 @@ index 0000000..7b38f97
 +		g->step = 25u;
 +		break;
 +	case 25:
-+		if ((int16_t)OBJECT(object)->screen_x < 0x60 - 32)
++		if ((int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 32)
 +			remove_object(object);
 +		break;
 +	/* A thing to pick up and throw (that game's objects/obstacles.c, its throwables): there it stands in its scene;
@@ -7788,7 +9288,7 @@ index 0000000..7b38f97
 +			remove_object(object);
 +		break;
 +	case 40:        /* (the parked car's top: there while its car is, gone with the stage) */
-+		if (!mod_springfield() || (int16_t)OBJECT(object)->screen_x < 0x60 - 0xA0)
++		if (!mod_springfield() || (int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 0xA0)
 +			remove_object(object);
 +		break;
 +	case 6:         /* (carried over a player's head) */
@@ -7826,7 +9326,7 @@ index 0000000..7b38f97
 +			else
 +				animal_hit(object, g);
 +		}
-+		else if ((int16_t)OBJECT(object)->screen_x < 0x60 - 64 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 64)
++		else if ((int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 64 || (int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 64)
 +		{
 +			g->zoom = 0u;
 +			remove_object(object);
@@ -8790,7 +10290,7 @@ index 0000000..7b38f97
 +		{
 +		case W_RUN:
 +		case W_DASH:
-+			to_x = right ? 0x1A0 + 10 : 0x60 - 10;
++			to_x = right ? MOD_SCREEN_RIGHT + 10 : MOD_SCREEN_LEFT - 10;
 +			break;
 +		case W_RISE:
 +			to_x = 0x100 + k_rise_x[g->variant & 3u];
@@ -9257,10 +10757,10 @@ index 0000000..7b38f97
 +			up = 208;
 +			break;
 +		case E_WALK:
-+			to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			to_x = right ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +			break;
 +		case E_DROP:
-+			to_x = right ? 0x1A0 + 16 : 0x60 - 16;
++			to_x = right ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +			up = 192;
 +			break;
 +		case E_SLANT:
@@ -9277,7 +10777,7 @@ index 0000000..7b38f97
 +		case E_POSE:
 +			break;
 +		default:
-+			to_x = right ? 0x1A0 + 32 : 0x60 - 32;
++			to_x = right ? MOD_SCREEN_RIGHT + 32 : MOD_SCREEN_LEFT - 32;
 +			break;
 +		}
 +		if (g->paces == E_DROP)         /* (its flight first, from the screen's middle at its foot) */
@@ -9480,7 +10980,7 @@ index 0000000..7b38f97
 +			g->zoom--;
 +		if (--g->timer == 0u)
 +		{
-+			const int to_x = g->sweep_way ? 0x1A0 + 16 : 0x60 - 16;
++			const int to_x = g->sweep_way ? MOD_SCREEN_RIGHT + 16 : MOD_SCREEN_LEFT - 16;
 +
 +			OBJECT(object)->x += (uint32_t)((to_x - (int16_t)OBJECT(object)->screen_x) * 256);
 +			OBJECT(object)->y += (uint32_t)(((int)g->kept - (int16_t)OBJECT(object)->screen_y) * 256);
@@ -9908,7 +11408,7 @@ index 0000000..7b38f97
 +	player = seats[(tmnt_board.frame * 7u + arrivals) % playing];
 +	/* (three in four from the side it moves toward, the rest from behind; where it has only risen, by turns) */
 +	right = heading != 0 ? (arrivals % 4u != 3u) == (heading > 0) : (arrivals & 1u) != 0u;
-+	screen_x = right ? 0x1A0 + 24 : 0x60 - 24;
++	screen_x = right ? MOD_SCREEN_RIGHT + 24 : MOD_SCREEN_LEFT - 24;
 +	if (arrivals++ % 3u == 2u && (!getenv("TMNT_GOONS_TYPE") || getenv("TMNT_GOONS_ANIMALS")) && !getenv("TMNT_GOONS_NO_ANIMALS"))
 +		type = 37u + animals++ % 8u;
 +	else
@@ -9924,7 +11424,7 @@ index 0000000..7b38f97
 +	if (object && getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu comes in from the %s (type %u, at player %u's depth)\n",
 +			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame,
-+			screen_x >= 0x1A0 ? "right" : screen_x < 0x60 ? "left" : "ground", type, player);
++			screen_x >= MOD_SCREEN_RIGHT ? "right" : screen_x < MOD_SCREEN_LEFT ? "left" : "ground", type, player);
 +}
 +
 +/* ---- the stage's ledges ---- */
@@ -10354,7 +11854,7 @@ index 0000000..7b38f97
 +		}
 +		return;
 +	}
-+	if (!mod_springfield() || (int16_t)OBJECT(object)->screen_x < 0x60 - 0xA0 || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 0xC0)
++	if (!mod_springfield() || (int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - 0xA0 || (int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 0xC0)
 +	{
 +		p->hat = 0u;
 +		remove_object(object);
@@ -10851,6 +12351,8 @@ index 0000000..7b38f97
 +			|| foot_kind(object, true)))        /* (and the turtle game's Foot soldiers, and what they throw) */
 +			remove_object(object);
 +	}
++	enemies_on_screen = 0u;    /* (the game's count of the Foot soldiers of its kinds that keep one, taken off with them
++	                              here: one left waiting in WIDE's side kept its area from being cleared) */
 +}
 +
 +static void springfield_closing(void)
@@ -10901,7 +12403,7 @@ index 0000000..7b38f97
 +void mod_springfield_jump_in_start(uint32_t object)
 +{
 +	const unsigned seat = seat_of(object) & 7u;
-+	const int to = (int16_t)OBJECT(object)->screen_x, from = 0x60 - 24 - 16 * (int)seat;
++	const int to = (int16_t)OBJECT(object)->screen_x, from = MOD_SCREEN_LEFT - 24 - 16 * (int)seat;
 +
 +	if (!mod_springfield())
 +		return;
@@ -11230,7 +12732,7 @@ index 0000000..7b38f97
 +
 +	if ((depth >= back && OBJECT(object)->y_speed > 0) || (depth <= 0x10 && OBJECT(object)->y_speed < 0))
 +		OBJECT(object)->y_speed = (int16_t)-OBJECT(object)->y_speed;
-+	if (screen_x >= 0x60 && screen_x < 0x1A0)
++	if (screen_x >= MOD_SCREEN_LEFT && screen_x < MOD_SCREEN_RIGHT)
 +	{
 +		g->stay = 0u;
 +		return;
@@ -12604,7 +14106,7 @@ index 0000000..7b38f97
 +/* gone once the screen has passed it ('margin' past the screen's left side), or gone far off its right */
 +static bool kt_passed(uint32_t object, goon *t, int margin)
 +{
-+	if ((int16_t)OBJECT(object)->screen_x < 0x60 - margin || (int16_t)OBJECT(object)->screen_x > 0x1A0 + 0xC0)
++	if ((int16_t)OBJECT(object)->screen_x < MOD_SCREEN_LEFT - margin || (int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 0xC0)
 +	{
 +		kt_gone(object, t);
 +		return true;
@@ -12905,7 +14407,7 @@ index 0000000..7b38f97
 +			move_object(object);
 +			if (OBJECT(object)->frame_time == 0u)
 +				kt_look(object, KL_BEAR_RUN);
-+			if ((int16_t)OBJECT(object)->screen_x > 0x1A0 + 0x60)
++			if ((int16_t)OBJECT(object)->screen_x > MOD_SCREEN_RIGHT + 0x60)
 +				kt_gone(object, t);
 +			return;
 +		}
@@ -13734,7 +15236,7 @@ index 0000000..7b38f97
 +	int x_step, screen_x;
 +	bool right;
 +
-+	if (getenv("TMNT_NO_FOOT") || getenv("TMNT_STAGE_EMPTY"))      /* (none, or none on a stage played empty) */
++	if (!mod_foot_wanted() || getenv("TMNT_STAGE_EMPTY"))    /* (none: OPTIONS > MOD, TMNT_NO_FOOT; or a stage played empty) */
 +		return;
 +	if (tmnt_board.frame > last_frame + 60u)        /* (a stage starts) */
 +	{
@@ -13777,7 +15279,7 @@ index 0000000..7b38f97
 +		return;
 +	player = seats[(tmnt_board.frame * 7u + arrivals) % playing];
 +	right = heading != 0 ? (arrivals % 4u != 3u) == (heading > 0) : (arrivals & 1u) != 0u;
-+	screen_x = right ? 0x1A0 + 24 : 0x60 - 24;
++	screen_x = right ? MOD_SCREEN_RIGHT + 24 : MOD_SCREEN_LEFT - 24;
 +	memset(OBJECT(object), 0, 0x50u);
 +	memset(goon_of(object), 0, sizeof(goon));
 +	OBJECT(object)->flags = 1u;
@@ -13872,7 +15374,7 @@ index 0000000..7b38f97
 +		return object;
 +	}
 +	/* (as deep as its floor goes: Krustyland's is two rows deeper) */
-+	return springfield_put(record[6], behind ? across - scroll + 96 : (flags & 1) ? 0x50 : 0x1B0,
++	return springfield_put(record[6], behind ? across - scroll + 96 : (flags & 1) ? MOD_SCREEN_LEFT - 16 : MOD_SCREEN_RIGHT + 16,
 +		behind ? depth : depth < 0x10 ? 0x10 : depth > (mod_krustyland() ? 0x7C : 0x6C) ? (mod_krustyland() ? 0x7C : 0x6C) : depth,
 +		record[5], record[7], record[8], (unsigned)flags);
 +}
@@ -14150,7 +15652,7 @@ index 0000000..7b38f97
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..a0a81ac
+index 0000000..248756c
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
 @@ -0,0 +1,835 @@
@@ -14473,7 +15975,7 @@ index 0000000..a0a81ac
 +	if ((what = next_placed(&turn)) == NOTHING)
 +		return;
 +	player = seats[placed++ % playing];
-+	screen_x = heading < 0 ? 0x60 - 24 : 0x1A0 + 24;
++	screen_x = heading < 0 ? MOD_SCREEN_LEFT - 24 : MOD_SCREEN_RIGHT + 24;
 +	if ((made = start(SEAT_OBJECT(player), what, COMING)) == 0u)
 +		return;
 +	OBJECT(made)->x += (uint32_t)((screen_x - (int16_t)OBJECT(SEAT_OBJECT(player))->screen_x) * 256);
@@ -14961,7 +16463,7 @@ index 0000000..a0a81ac
 +			remove_object(object);
 +		break;
 +	case COMING:            /* a placed thing, lying past the screen's side until the screen comes to it */
-+		if ((int16_t)OBJECT(object)->screen_x >= 0x60 && (int16_t)OBJECT(object)->screen_x < 0x1A0)
++		if ((int16_t)OBJECT(object)->screen_x >= MOD_SCREEN_LEFT && (int16_t)OBJECT(object)->screen_x < MOD_SCREEN_RIGHT)
 +		{
 +			const bool found = floor_found(object);
 +
@@ -14980,7 +16482,7 @@ index 0000000..a0a81ac
 +	case FLYING:            /* the pellet: straight on until it hits an enemy, leaves the screen or its time is up */
 +		move_object(object);
 +		if (pellet_hits(object, p) || (OBJECT(object)->flags & 0x20u) != 0u || --p->timer == 0u
-+			|| OBJECT(object)->screen_x < 0x60u || OBJECT(object)->screen_x >= 0x1A0u)
++			|| OBJECT(object)->screen_x < MOD_SCREEN_LEFT || OBJECT(object)->screen_x >= MOD_SCREEN_RIGHT)
 +			remove_object(object);
 +		break;
 +	default:
@@ -15010,10 +16512,10 @@ index 5336a5e..35223c2 100644
  	}
  }
 diff --git a/src/objects/spawns.c b/src/objects/spawns.c
-index 5a6c9ee..277bd1b 100644
+index 1a3f150..426eeb5 100644
 --- a/src/objects/spawns.c
 +++ b/src/objects/spawns.c
-@@ -48,6 +48,15 @@ void spawn_enemies(void)
+@@ -48,6 +48,15 @@ void CONSOLE_ORIGINAL(spawn_enemies)(void)
  	if ((int8_t)SPAWN_DIRECTION(directions)->y < 0)
  		y_step = (uint16_t)(0u - y_step);
  	spawn_y += (int16_t)y_step;
@@ -15030,7 +16532,7 @@ index 5a6c9ee..277bd1b 100644
  	if (SPAWN_RECORD(spawn_record)->x == 0xFFFFu || (int16_t)(spawn_x >> 8) < (int16_t)SPAWN_RECORD(spawn_record)->x)
  		return;
 diff --git a/src/objects/states.c b/src/objects/states.c
-index acaa313..65a0797 100644
+index 81ec557..4b1751b 100644
 --- a/src/objects/states.c
 +++ b/src/objects/states.c
 @@ -1624,7 +1624,7 @@ uint32_t enemy_nearest_turtles(uint32_t object, uint32_t closest)
@@ -15087,7 +16589,7 @@ index acaa313..65a0797 100644
  	OBJECT(object)->flags &= ~6u;
  	animation = enemy_die_animation_ADDRESS;
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 949180d..ae6d01e 100644
+index 0c7da9c..f03fa2b 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -15283,7 +16785,7 @@ index 949180d..ae6d01e 100644
  	if (stage_scroll_locks[stage] != 0u)
  	{
  		load_layer_b();
-@@ -696,16 +746,21 @@ void turtle_run_all(void)
+@@ -696,16 +746,21 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  		LAYER(WORKING_LAYER)->x_speed = (uint16_t)(no_scroll >> 16u);
  		LAYER(WORKING_LAYER)->y_speed = (uint16_t)no_scroll;
  	}
@@ -15309,7 +16811,7 @@ index 949180d..ae6d01e 100644
  				OBJECT(object)->contacts |= 0x80u;
  			if (stage != 8u || scroll_mode >= 0)
  			{
-@@ -753,12 +808,16 @@ void turtle_run_all(void)
+@@ -753,12 +808,16 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  		presses++;
  		object += 0x50u;
  		inputs++;
@@ -15329,7 +16831,7 @@ index 949180d..ae6d01e 100644
  	do
  	{
  		if ((OBJECT(object)->flags & 1u) != 0u)
-@@ -795,9 +854,13 @@ void turtle_run_all(void)
+@@ -795,9 +854,13 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  				load_layer_b();
  			}
  			else
@@ -15344,7 +16846,7 @@ index 949180d..ae6d01e 100644
  			OBJECT(object)->contacts |= 0x80u;
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFFu) | (((uint8_t)(OBJECT(object)->x >> 16u) & 0xFFu) << 8u);
  		OBJECT(object)->screen_x = (OBJECT(object)->screen_x & 0xFF00u) | ((uint8_t)(OBJECT(object)->x >> 8u) & 0xFFu);
-@@ -805,7 +868,8 @@ void turtle_run_all(void)
+@@ -805,7 +868,8 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  		OBJECT(object)->screen_y = (OBJECT(object)->screen_y & 0xFF00u) | ((uint8_t)(OBJECT(object)->y >> 8u) & 0xFFu);
  		object += 0x50u;
  		inputs++;
@@ -15354,7 +16856,7 @@ index 949180d..ae6d01e 100644
  	if (last_segment != 0u)
  	{
  		check_area_cleared();
-@@ -817,7 +881,7 @@ void turtle_run_all(void)
+@@ -817,7 +881,7 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  	scroll_stage = stage;
  	scroll_stage = (uint8_t)((uint32_t)scroll_stage << 2);
  	scroll_setting = SCROLL_SETTING_LIST(area_scroll_segments[scroll_stage / 4u] + (int16_t)scroll_segment);
@@ -15363,7 +16865,7 @@ index 949180d..ae6d01e 100644
  	{
  		object_loop_slot = inputs;
  		return;
-@@ -829,7 +893,7 @@ void turtle_run_all(void)
+@@ -829,7 +893,7 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  		end = LAYER(WORKING_LAYER)->y;
  	if ((segment_end_axis & 0x7Fu) != 0u)
  	{
@@ -15372,7 +16874,7 @@ index 949180d..ae6d01e 100644
  		{
  			object_loop_slot = inputs;
  			return;
-@@ -839,7 +903,7 @@ void turtle_run_all(void)
+@@ -839,7 +903,7 @@ void CONSOLE_ORIGINAL(turtle_run_all)(void)
  		start_scroll_segment();
  		return;
  	}
@@ -15381,7 +16883,7 @@ index 949180d..ae6d01e 100644
  	{
  		scroll_segment += 4u;
  		object_loop_slot = inputs;
-@@ -866,7 +930,7 @@ void turtle_collide(uint32_t object, uint32_t inputs)
+@@ -866,7 +930,7 @@ void CONSOLE_ORIGINAL(turtle_collide)(uint32_t object, uint32_t inputs)
  			forced_input = 1u;
  		PLAYER_INPUT(inputs)->bits = forced_input;
  	}
@@ -15455,7 +16957,7 @@ index 949180d..ae6d01e 100644
  	LAYER(WORKING_LAYER)->y_direction = -0x80;
  	OBJECT(object)->turtle.scroll_push |= 0x80u;
  	turtle_walk_speed(object, inputs, &speed_offset, &walk_speeds);
-@@ -1893,8 +1994,14 @@ void turtle_walk_speed(uint32_t object, uint32_t inputs, uint32_t *p_speed_offse
+@@ -1893,8 +1994,14 @@ void CONSOLE_ORIGINAL(turtle_walk_speed)(uint32_t object, uint32_t inputs, uint3
  	if ((direction_inputs & 3u) != 0u && (direction_copy & 0xCu) != 0u)
  		diagonal_offset = 2u;
  	*p_walk_speeds = turtle_walk_speeds_ADDRESS;
@@ -15481,9 +16983,9 @@ index 949180d..ae6d01e 100644
 +#define MOD_JUMP_FALL_MOST (mod_springfield() ? 0x780u : 0x500u)
 +
  /* the jump button starts a jump, or the special attack with the attack button too */
- void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+ void CONSOLE_ORIGINAL(turtle_start_jump)(uint32_t object, uint32_t inputs, uint32_t presses)
  {
-@@ -2110,13 +2222,15 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -2110,13 +2222,15 @@ void CONSOLE_ORIGINAL(turtle_start_jump)(uint32_t object, uint32_t inputs, uint3
  		OBJECT(object)->turtle.combo_step = 0u;
  		OBJECT(object)->turtle.combo = 6u;
  		move = 7u;
@@ -15500,7 +17002,7 @@ index 949180d..ae6d01e 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.move_timer = 0u;
  		turtle_start_attack(move, object);
-@@ -2129,7 +2243,14 @@ void turtle_start_jump(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -2129,7 +2243,14 @@ void CONSOLE_ORIGINAL(turtle_start_jump)(uint32_t object, uint32_t inputs, uint3
  	OBJECT(object)->turtle.falling = 0u;
  	OBJECT(object)->turtle.move_timer = 0x10u;
  	OBJECT(object)->turtle.jump_flip = 0u;
@@ -15516,7 +17018,7 @@ index 949180d..ae6d01e 100644
  	routine_state = 0x201u;
  	turtle_set_state(routine_state, object, &held, &ignored, &ignored_2);
  	turtle_jump((uint8_t)held, object, inputs, presses);
-@@ -2162,12 +2283,24 @@ void turtle_start_combo(uint32_t object, uint32_t inputs)
+@@ -2162,12 +2283,24 @@ void CONSOLE_ORIGINAL(turtle_start_combo)(uint32_t object, uint32_t inputs)
  		turtle_set_state(routine_state, object, &ignored, &ignored_2, &ignored_3);
  		return;
  	}
@@ -15542,7 +17044,7 @@ index 949180d..ae6d01e 100644
  	if (OBJECT(object)->turtle.enemy_behind == 0u)
  	{
  		combo_step = COMBO_STEP(combo_table + (int32_t)range);
-@@ -2199,7 +2332,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2199,7 +2332,7 @@ void CONSOLE_ORIGINAL(turtle_set_attack)(uint16_t move, uint16_t attack, uint32_
  
  	OBJECT(object)->flags &= ~8u;
  	OBJECT(object)->flags |= 4u;
@@ -15551,7 +17053,7 @@ index 949180d..ae6d01e 100644
  	if ((OBJECT(object)->flags & 0x40u) != 0u)
  		attack = attack | 0x80u;
  	if (move == 3u)
-@@ -2208,6 +2341,7 @@ void turtle_set_attack(uint16_t move, uint16_t attack, uint32_t object)
+@@ -2208,6 +2341,7 @@ void CONSOLE_ORIGINAL(turtle_set_attack)(uint16_t move, uint16_t attack, uint32_
  	attack &= 0x7Fu;
  	sound = turtle_attack_sounds_by_move[attack];
  	queue_sound(sound);
@@ -15577,7 +17079,7 @@ index 949180d..ae6d01e 100644
  	OBJECT(object)->routine = (uint8_t)(routine_state >> 8u);
  	OBJECT(object)->state = (uint8_t)routine_state;
  	player_offset = turtle_set_animation(player_offset, object);
-@@ -2255,7 +2393,7 @@ uint32_t turtle_set_animation(uint32_t held, uint32_t object)
+@@ -2255,7 +2393,7 @@ uint32_t CONSOLE_ORIGINAL(turtle_set_animation)(uint32_t held, uint32_t object)
  	uint16_t table_offset = 0;
  	uint32_t animation_entry = 0, animation_set = 0;
  
@@ -15604,7 +17106,7 @@ index 949180d..ae6d01e 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2377,10 +2519,30 @@ void turtle_jump(uint8_t held, uint32_t object, uint32_t inputs, uint32_t presse
+@@ -2377,10 +2519,30 @@ void CONSOLE_ORIGINAL(turtle_jump)(uint8_t held, uint32_t object, uint32_t input
  	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
  	{
  		attack_height = 0x38u;
@@ -15701,7 +17203,7 @@ index 949180d..ae6d01e 100644
  	jump_speed = OBJECT(object)->turtle.jump_speed;
  	height = OBJECT(object)->height;
  	OBJECT(object)->height = height - jump_speed;
-@@ -2700,6 +2862,9 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2700,6 +2862,9 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  	turtles_busy--;
  	if (OBJECT(object)->state >= 8u)
  	{
@@ -15711,7 +17213,7 @@ index 949180d..ae6d01e 100644
  		PLAYER_INPUT(inputs)->bits &= 0x10u;
  		x_step = 0x400u;
  		if (OBJECT(object)->state != 9u)
-@@ -2712,6 +2877,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2712,6 +2877,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  					x_step = 0u;
  			}
  		}
@@ -15720,7 +17222,7 @@ index 949180d..ae6d01e 100644
  		wall_bit = 3u;
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  		{
-@@ -2729,7 +2896,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2729,7 +2896,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  				turtle_land(object);
  				return;
  			}
@@ -15729,7 +17231,7 @@ index 949180d..ae6d01e 100644
  			if (OBJECT(object)->turtle.jump_speed >= 0x500u)
  				OBJECT(object)->turtle.jump_speed = 0x500u;
  			jump_speed = OBJECT(object)->turtle.jump_speed;
-@@ -2745,8 +2912,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2745,8 +2912,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		if (OBJECT(object)->turtle.move_timer == 0u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -15740,7 +17242,7 @@ index 949180d..ae6d01e 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2760,8 +2927,8 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2760,8 +2927,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		if (move_timer == 1u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -15751,7 +17253,7 @@ index 949180d..ae6d01e 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2791,7 +2958,7 @@ void turtle_attack(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inpu
+@@ -2791,7 +2958,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		PLAYER_INPUT(inputs)->bits &= 0xCu;
  		return;
  	}
@@ -15760,7 +17262,7 @@ index 949180d..ae6d01e 100644
  	{
  		x_step = 0x40u;
  		input_bit = 1u;
-@@ -2847,14 +3014,14 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2847,14 +3014,14 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  	{
  		OBJECT(object)->flags |= 8u;
  		job = 0x401u;
@@ -15778,7 +17280,7 @@ index 949180d..ae6d01e 100644
  					job += 2u;
  			}
  		}
-@@ -2890,6 +3057,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2890,6 +3057,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			}
  			if ((pressed & 0x20u) != 0u)
  			{
@@ -15786,7 +17288,7 @@ index 949180d..ae6d01e 100644
  				turtle_start_combo(object, inputs);
  				return;
  			}
-@@ -2916,13 +3084,13 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2916,13 +3084,13 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  		if (OBJECT(object)->turtle.combo_step == 0u)
  		{
  			OBJECT(object)->turtle.combo_step++;
@@ -15802,7 +17304,7 @@ index 949180d..ae6d01e 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2931,6 +3099,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2931,6 +3099,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -15810,7 +17312,7 @@ index 949180d..ae6d01e 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2939,7 +3108,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2939,7 +3108,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			target = OBJECT(object)->turtle.hit_target;
  			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
  			{
@@ -15819,7 +17321,7 @@ index 949180d..ae6d01e 100644
  				kind_offset += (uint32_t)kind_offset << 1;
  				throw_move = turtle_throw_moves[kind_offset / 2u];
  				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
-@@ -2959,18 +3128,19 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2959,18 +3128,19 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  					attack = 5u;
  					OBJECT(object)->routine = 3u;
  					OBJECT(object)->state = 5u;
@@ -15842,7 +17344,7 @@ index 949180d..ae6d01e 100644
  					set_animation(attack, object, animation_entry);
  					return;
  				}
-@@ -2981,7 +3151,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2981,7 +3151,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			{
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -15851,7 +17353,7 @@ index 949180d..ae6d01e 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2990,6 +3160,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -2990,6 +3160,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -15859,7 +17361,7 @@ index 949180d..ae6d01e 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3000,7 +3171,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3000,7 +3171,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  				OBJECT(object)->flags |= 0x40u;
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -15868,7 +17370,7 @@ index 949180d..ae6d01e 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -3009,6 +3180,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3009,6 +3180,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
  				queue_sound(sound);
@@ -15876,7 +17378,7 @@ index 949180d..ae6d01e 100644
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3017,7 +3189,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3017,7 +3189,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			OBJECT(object)->flags &= 0xBFu;
  			PLAYER_INPUT(inputs)->bits = 0u;
  			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -15885,7 +17387,7 @@ index 949180d..ae6d01e 100644
  			if ((OBJECT(object)->flags & 0x40u) != 0u)
  				attack_2 = attack_2 | 0x80u;
  			if (move == 3u)
-@@ -3026,6 +3198,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3026,6 +3198,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			attack_2 &= 0x7Fu;
  			sound = turtle_attack_sounds_by_move[attack_2];
  			queue_sound(sound);
@@ -15893,7 +17395,7 @@ index 949180d..ae6d01e 100644
  			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  			move = (uint16_t)((move & 7u) + 0x300u);
  			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3050,8 +3223,8 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3050,8 +3223,8 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  		}
  		PLAYER_INPUT(inputs)->bits = 0u;
  		OBJECT(object)->turtle.combo_step++;
@@ -15904,7 +17406,7 @@ index 949180d..ae6d01e 100644
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  			attack_2 = attack_2 | 0x80u;
  		if (move == 3u)
-@@ -3060,6 +3233,7 @@ void turtle_attack_over(uint8_t held, uint8_t pressed, uint32_t object, uint32_t
+@@ -3060,6 +3233,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  		attack_2 &= 0x7Fu;
  		sound = turtle_attack_sounds_by_move[attack_2];
  		queue_sound(sound);
@@ -15912,7 +17414,7 @@ index 949180d..ae6d01e 100644
  		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  		move = (uint16_t)((move & 7u) + 0x300u);
  		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3108,7 +3282,10 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3108,7 +3282,10 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
  		hit_by = OBJECT(object)->turtle.hit_by;
  		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
  		if (x != 0xFFu)
@@ -15923,7 +17425,7 @@ index 949180d..ae6d01e 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.hit_reaction = 0u;
  		OBJECT(object)->turtle.reaction_step = 0u;
-@@ -3153,7 +3330,7 @@ void turtle_hit(uint32_t object, uint32_t inputs, uint32_t presses)
+@@ -3153,7 +3330,7 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
  				{
  					OBJECT(target)->routine = 5u;
  					OBJECT(target)->state = 0u;
@@ -16447,7 +17949,7 @@ index 93379e1..f5c08a0 100644
  		return;
  	cutscene_wait = 0x80u;
 diff --git a/src/scenes/attract.c b/src/scenes/attract.c
-index 46a3d46..be5000f 100644
+index f5f779b..0668787 100644
 --- a/src/scenes/attract.c
 +++ b/src/scenes/attract.c
 @@ -156,6 +156,8 @@ void title_logo(void)
@@ -16553,7 +18055,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index ccb9bfd..67ee0f7 100644
+index f44ea99..5750d2f 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -16608,7 +18110,7 @@ index ccb9bfd..67ee0f7 100644
  	area_cleared = 0u;
  	scene = 2u;
 diff --git a/src/stage/layers.c b/src/stage/layers.c
-index 44ea7a6..4310747 100644
+index 7ea06bc..e7454b7 100644
 --- a/src/stage/layers.c
 +++ b/src/stage/layers.c
 @@ -221,7 +221,11 @@ void start_layers_building(void)
@@ -16674,7 +18176,7 @@ index cd0295a..a9104a6 100644
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
 diff --git a/src/system/frame.c b/src/system/frame.c
-index e9ee112..36dfe45 100644
+index 74134d3..d281645 100644
 --- a/src/system/frame.c
 +++ b/src/system/frame.c
 @@ -279,6 +279,7 @@ void vblank_interrupt(void)
@@ -17059,10 +18561,10 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..493f01d
+index 0000000..7df89fa
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,802 @@
+@@ -0,0 +1,877 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -17110,6 +18612,14 @@ index 0000000..493f01d
 +static uint8_t g_stage_shown;           /* the stage's name is on the screen, plus one */
 +
 +static bool g_eight;                    /* the choice's screen laid out for eight (its pictures, names and stage) */
++static bool g_fixed;                    /* the characters and the stage chosen before (the console version's menus) */
++
++/* the console version (console/console.c): its choice and OPTIONS > MOD choose the characters and the stage, not
++   those who wait on the coin's screen */
++void mod_select_fixed(bool fixed)
++{
++	g_fixed = fixed;
++}
 +static void eight_layout(void);
 +static void eight_names(void);
 +static void eight_pictures(void);
@@ -17319,10 +18829,12 @@ index 0000000..493f01d
 +
 +/* a word in the fixed layer's font, in the middle of a row of the box (half a cell on for an even length), in the
 +   colours of the seat's box (the font's colour rows 1 to 4: the video gives players 5 to 8's theirs) */
++#define WORD_COLUMNS 5u                 /* (a box's width, 40 pixels: the WIDE row's icons past them) */
++
 +static void compact_word(uint32_t *row, const char *word, unsigned seat)
 +{
-+	const size_t length = strlen(word) < C_COLUMNS ? strlen(word) : C_COLUMNS, before = (C_COLUMNS - length) / 2u;
-+	const uint32_t half = ((C_COLUMNS - length) & 1u) ? MOD_COMPACT_HALF : 0u;
++	const size_t length = strlen(word) < WORD_COLUMNS ? strlen(word) : WORD_COLUMNS, before = (WORD_COLUMNS - length) / 2u;
++	const uint32_t half = ((WORD_COLUMNS - length) & 1u) ? MOD_COMPACT_HALF : 0u;
 +
 +	for (size_t at = 0; at < length; at++)
 +		row[before + at] = word[at] == ' ' ? MOD_COMPACT_EMPTY
@@ -17388,6 +18900,20 @@ index 0000000..493f01d
 +					row[2u + y][x] = box_cell(seat, 2u + y, 3u + x);
 +		else
 +			compact_waiting(row[2], row[3], seat);
++		if (mod_wide_row())
++		{
++			/* (the console's WIDE row: the character's icon right of the label, columns 2 to 5: a turtle's head as the
++			   game's box shows it when the seat waits, its tiles 92 on and A2 on under them, in that turtle's colours;
++			   the other game's characters' icon, the video's) */
++			const unsigned character = mod_player_character[seat];
++
++			if (character >= 4u)
++				row[0][2] = MOD_COMPACT_ICON(character);
++			else
++				for (unsigned y = 0; y < 2u; y++)
++					for (unsigned x = 0; x < 4u; x++)
++						row[y][2u + x] = MOD_COMPACT_TILE(((character + 1u) << 5) | 1u, 0x92u + 0x10u * y + x) | MOD_COMPACT_OWN;
++		}
 +		mod_hud_compact(1, seat, cells);
 +	}
 +}
@@ -17408,7 +18934,7 @@ index 0000000..493f01d
 +		bool choosing = false;
 +		unsigned choice = mod_stage_chosen();
 +
-+		if (players_in_play == 0u && mod_stage_count() > 1u)
++		if (players_in_play == 0u && mod_stage_count() > 1u && !g_fixed)
 +			for (unsigned player = 0; player < SEATS; player++)
 +				if (PLAYER(SEAT_RECORD(player))->lives != 0u)
 +				{
@@ -17439,7 +18965,7 @@ index 0000000..493f01d
 +
 +		mod_track_presses(player, seat_pressed(player) & 0x0Fu);
 +
-+		if (!waiting)
++		if (!waiting || g_fixed)
 +		{
 +			if (g_shown[player])
 +			{
@@ -17659,6 +19185,57 @@ index 0000000..493f01d
 +	}
 +}
 +
++/* MOD: the console version's choice (console/menu.c, its choice page): the eight characters' pictures, a character's
++   each, not a seat's, half their size, the first one's middle 'first_x' across the screen and the next ones' 'step'
++   further, their middles 'middle_y' down;
++   'shown' those drawn (a bit a character), the others off. A turtle's picture is its own two sprites as the game's
++   (character 0 in sprites 6 and 7, as seat 0's), an extra character's portrait in the sprites of its own number's
++   seat */
++void mod_choice_pictures(uint32_t shown, int first_x, int step, int middle_y)
++{
++	for (unsigned character = 0; character < SEATS; character++)
++	{
++		const unsigned slot = picture_slot(character), first = PORTRAIT_SLOT + PORTRAIT_SLOTS * character;
++		const int x = first_x + step * (int)character + 96, y = 240 - middle_y;
++		unsigned count = 0;
++		const uint32_t list = character >= 4u && (shown & (1u << character)) ? mod_portrait(character, &count) : 0u;
++
++		write_portrait(first, 0u, 0u, 0u, 0u, -1);      /* (off) */
++		io_write8(SPRITE_RAM + 8u * slot, (uint8_t)(2u * character));
++		io_write8(SPRITE_RAM + 8u * (slot + 1u), (uint8_t)(2u * character + 1u));
++		if (!(shown & (1u << character)))
++			continue;
++		if (character < 4u)
++		{
++			const uint32_t sprites = turtle_picture_sprites_ADDRESS + ((uint32_t)character << 4);
++
++			for (unsigned half = 0; half < 2u; half++)
++				zoomed_sprite(slot + half, 2u * character + half, PICTURE_SPRITE_BYTE(sprites + 8u * half + 1u),
++					PICTURE_SPRITE_BYTE(sprites + 8u * half + 2u), PICTURE_SPRITE_BYTE(sprites + 8u * half + 3u), 0u, x, y,
++					8u | (1u + half));
++			continue;
++		}
++		if (count > PORTRAIT_SLOTS)
++			count = PORTRAIT_SLOTS;
++		for (unsigned index = 0; index < count; index++)
++		{
++			/* (as eight_pictures: each piece's middle half as far from the picture's middle) */
++			const uint32_t entry = list + 8u * index;
++			const uint8_t size_code = (uint8_t)DATA8(entry), flips = (uint8_t)DATA8(entry + 3u);
++			const int w = 16 * k_cells_wide[size_code >> 5], h = 16 * k_cells_high[size_code >> 5];
++			const unsigned piece = flips & 0x0Fu;
++			const int pieces = !piece ? 1 : (piece & 7u) >= 3u ? 4 : 2, which = !piece ? 0 : (int)(piece & 7u) - (pieces == 4 ? 3 : 1);
++			const bool down = (piece & 8u) != 0u;
++			const int left = x + DATA16S(entry + 4u), top = y - 64 + DATA16S(entry + 6u);
++			const int middle_x = left + (down ? w : (pieces - 2 * which) * w) / 2;
++			const int middle = top - (down ? (pieces - 2 * which) * h : h) / 2;
++
++			zoomed_sprite(first + index, first + index, size_code, (uint8_t)DATA8(entry + 1u), (uint8_t)DATA8(entry + 2u),
++				flips, x + (middle_x - x) / 2, y + (middle - y) / 2, piece);
++		}
++	}
++}
++
 +/* the names of those who choose, under their pictures, short: a name in the middle of its seat's 40 pixels, every
 +   other seat's a row lower */
 +static const char k_short_names[8][6] = { "LEO", "MIKE", "DON", "RAPH", "LISA", "BART", "MARGE", "HOMER" };
@@ -17707,7 +19284,7 @@ index 0000000..493f01d
 +
 +static void eight_layout(void)
 +{
-+	const bool wanted = mod_seats_second_row() && on_coin_screen() && !g_plain;
++	const bool wanted = mod_seats_second_row() && on_coin_screen() && !g_plain && !g_fixed;    /* (the console: its own) */
 +
 +	if (wanted == g_eight)
 +		return;
@@ -17867,10 +19444,10 @@ index 0000000..493f01d
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..b26dee4
+index 0000000..4206231
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,819 @@
+@@ -0,0 +1,879 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -17945,6 +19522,24 @@ index 0000000..b26dee4
 +	if (!camera || entry >= camera[CAM_ENTRIES])
 +		return NULL;
 +	return camera + CAM_ENTRIES + 1u + MOD_CAMERA_ENTRY * entry;
++}
++
++/* WIDE (runtime/src/mod_stage.c, mod_stage_room): the furthest the camera goes across, by its record (its entries'
++   stops and the places it goes on from): the map past that and the screen is no part of the stage (Krustyland's
++   past its boss's part is empty); -1 for no record */
++int mod_simpsons_camera_most(void)
++{
++	int most = -1;
++
++	for (unsigned entry = 0; entry_of(entry); entry++)
++	{
++		const uint8_t *data = entry_of(entry);
++		const int place = data[2] == 0u ? (int)read16(data + 3) : 0, past = (int)read16(data);
++
++		most = place > most ? place : most;
++		most = past > most && past < 0xFFFF ? past : most;
++	}
++	return most;
 +}
 +
 +static bool in_play(unsigned seat)
@@ -18244,6 +19839,8 @@ index 0000000..b26dee4
 +	unsigned lock_left;
 +	const uint8_t *wave_list;       /* its spawns, how many, the one it is at */
 +	unsigned wave_spawns, wave_at, wave, wave_step, wave_next_enemies, wave_end_enemies;
++	uint8_t early[128];             /* (WIDE: the records of things on the map put in before the camera came to them, a
++	                                   bit each: put_early) */
 +} g_list;
 +
 +static void list_reset(void)
@@ -18446,6 +20043,40 @@ index 0000000..b26dee4
 +	note_made(mod_springfield_take(number), list);
 +}
 +
++/* WIDE (the console version's): what stands on the map where it is put (a thing to see or to do a little,
++   Krustyland's things, the car's top) comes when the camera has come to its record, its place then just past the
++   board's 320 columns; WIDE's right side would show it come from nothing. With WIDE it is put in that much earlier,
++   when the camera is within the right side of its record, at the same place; the list, coming to it, passes it. The
++   enemies keep their time, coming in past the wider screen's edges (objects/mod_goon.c, MOD_SCREEN_RIGHT) */
++#define EARLY_RECORDS (8u * sizeof(g_list.early))
++
++static bool put_early(unsigned number)
++{
++	return number < EARLY_RECORDS && (g_list.early[number >> 3] & (1u << (number & 7u))) != 0u;
++}
++
++static void put_in_early(const mod_stage_view *view, int scroll, unsigned level, unsigned players)
++{
++	const int side = mod_wide_right();
++
++	for (unsigned number = g_list.next; side > 0 && number < (unsigned)view->spawn_count && number < EARLY_RECORDS; number++)
++	{
++		const uint8_t *record = view->spawns + MOD_STAGE_RECORD * number;
++		const unsigned list = record[13] & 3u;
++
++		if ((record[0] << 8 | record[1]) > scroll + side)
++			break;
++		if ((record[6] != 0xFEu && record[6] != 0xFAu && record[6] != 49u) || put_early(number) || record[12] != 0u)
++			continue;
++		if (record[6] != 0xFEu && (level < record[9] || players < record[10]))
++			continue;
++		if (!list_has_room(list))
++			continue;
++		g_list.early[number >> 3] |= (uint8_t)(1u << (number & 7u));
++		take(number, record);
++	}
++}
++
 +void mod_simpsons_spawns(void)
 +{
 +	const mod_stage_view *view = mod_stage();
@@ -18482,6 +20113,11 @@ index 0000000..b26dee4
 +
 +		if ((record[0] << 8 | record[1]) > scroll)
 +			break;
++		if (put_early(number))                  /* (WIDE: put in already, put_in_early) */
++		{
++			g_list.next++;
++			continue;
++		}
 +		if (g_list.full && list != 2u)          /* (too many about: nothing comes, the camera held; a door's own come) */
 +			break;
 +		g_list.next++;
@@ -18502,6 +20138,7 @@ index 0000000..b26dee4
 +		else
 +			take(number, record);
 +	}
++	put_in_early(view, scroll, level, players);
 +	run_event();
 +	g_list.held = g_list.held || g_list.event != NO_EVENT;
 +	if (getenv("TMNT_STAGE_TRACE") && tmnt_board.frame % 40u == 0u)  /* (for comparing with that game's: frame, camera,

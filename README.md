@@ -1,31 +1,83 @@
-# Eight characters for the TMNT arcade decompilation
+# Eight characters for TMNT
 
-A mod of [tmntarcade-decomp](https://github.com/cheviman/tmntarcade-decomp), the native C decompilation of
-Konami's 1989 arcade game: the four players of Konami's 1991 *The Simpsons* arcade game join the four turtles as
-characters to choose from.
+A mod of [tmnt-port](https://github.com/cheviman/tmnt-port), the native port of Konami's 1989 *Teenage Mutant Ninja
+Turtles* arcade game built on its C decompilation: the four players of Konami's 1991 *The Simpsons* arcade game join
+the four turtles as characters to choose from, eight can play at once, and that game's first two stages,
+Springfield and Krustyland, come before the turtles' own.
 
-**This repository holds no game data.** Sprites, palettes, portraits and voices are converted on your machine
-from your own ROM sets (MAME's `tmnt` and `simpsons`), with the two decompilations' own extraction tools and the
-converter here.
+The port builds two games, and the mod is in both:
+
+- **TMNT**, the home version: a menu under the title (ARCADE, SPLINTER WAY, MULTIPLAYER, OPTIONS), its own choice of
+  characters, WIDE (16:9, 20:9, 16:10), and settings kept in `tmnt.ini`. The mod's own settings are in its OPTIONS,
+  on a page of their own: **MOD**. This is the one the mod is made for from now on.
+- **TMNT Arcade**, the cabinet's game as it was, coins and all.
+
+**This repository holds no game data.** Sprites, palettes, portraits, stages and voices are converted on your machine
+from your own ROM sets (MAME's `tmnt` and `simpsons`), with the port's and the Simpsons decompilation's own
+extraction tools and the converter here.
 
 ## Setting up (macOS or Linux)
 
 1. Put your `tmnt.zip` and `simpsons.zip` in a `roms/` folder beside `setup.sh`.
 2. Install the tools:
-   - macOS: `xcode-select --install`, then `brew install cmake ninja sdl2 numpy`
-   - Arch: `pacman -S cmake ninja sdl2 python-numpy`
-3. Run `./setup.sh`. It clones both decompilations at the commits this mod was made against, applies
-   `mod/tmntarcade-decomp.patch`, extracts both games' assets, converts the extra characters and builds the game.
-4. Play: `cd tmntarcade-decomp && build/bin/tmnt`
+   - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
+   - Arch: `pacman -S cmake ninja sdl3 python-numpy`
+3. Run `./setup.sh`. It clones tmnt-port (release 1.1.1) and the Simpsons decompilation at the commits this mod was
+   made against, applies `mod/tmnt-port.patch`, extracts both games' assets, converts the extra characters and the
+   stages, and builds both games.
+4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
 
-The macOS build has not been tried yet.
+The macOS build has not been tried yet. After changing the mod, `mod/build.sh` converts the assets and builds again.
 
-## Playing
+## Playing TMNT
 
-Insert a coin (keys 5 to 8, one a player). While a player has a credit and is not in play, left and right go
-through the eight characters; the name shows under the player's box, with the character's picture and icon. Each
-character is had by one player at a time: a choice steps past the ones the others have.
-Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way.
+**ARCADE** (or SPLINTER WAY) opens the choice: **CHOOSE YOUR FIGHTER**, the eight characters in a row, half their
+size, their short names under them (LEO, MIKE, DON, RAPH, LISA, BART, MARGE, HOMER). The player who opened it is in;
+any other comes in with START or attack. Left and right go among the characters no one has picked; attack or
+START picks (a character one picks is no other's), jump takes the pick back. The game starts once everyone in has
+picked, each player on a seat of their own: players 5 to 8 play in the mod's second bank of seats, with the compact
+row of eight boxes. In a game, START brings in another player at once, on their last character or the next free
+one; a player out of lives who presses START chooses again ("1P < LISA >", left and right, attack or START), as
+the console's continue does with turtles. Without the other game's data, the choice is the four turtles as ever.
+
+**OPTIONS > MOD**:
+
+- **STAGE**: **TURTLES** (the turtle game's own stages), **SPRINGFIELD** or **KRUSTYLAND**: where the games start.
+  Springfield is followed by Krustyland, and Krustyland by the turtle game's stages from their first.
+- **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
+  game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
+- **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
+  compact row of eight (below, *Eight players*). In WIDE, FULL spreads the eight boxes in one row across the whole
+  window, each with its character's icon beside its label (the turtle's head in its colours, as the game's box shows
+  it, or the other game's character's icon), then the lives, the bar and the score: 48 pixels a box in 16:9 and
+  20:9, and in 16:10, where eight of those do not fit, 40 with the label's number alone before the icon. MINIMAL
+  keeps the compact row there too.
+
+All three are kept in `tmnt.ini` (`mod_stage=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` or `2`, `TMNT_GOONS=1` or `0`,
+`TMNT_NO_FOOT=1`.
+
+**Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
+game controllers (the eight in the order they are plugged). OPTIONS > CONTROLS goes through all eight players
+(left and right) for their keys and buttons.
+
+**WIDE** (OPTIONS > VIDEO): the other game's stages are drawn as wide as the screen, from their own maps, as far as
+each map and the stage's camera go (black past their ends, and the board's 320 columns for the cliff scene's
+pictures); its enemies, the Foot soldiers and the goons come in and go off past the wider screen's sides, and its
+things on the map (its props, Krustyland's things, the parked car's top) are put in earlier by the side's width, so
+none of them shows up from nothing. The boxes stay in the middle as the port's do; with eight players, one row across
+the window with the characters' icons, unless OPTIONS > MOD > HUD is MINIMAL.
+
+## Playing TMNT Arcade
+
+Insert a coin (keys 5 to 8, one a player; players 5 to 8 their game controllers' Back). While a player has a credit
+and is not in play, left and right go through the eight characters; the name shows under the player's box, with the
+character's picture and icon. Each character is had by one player at a time: a choice steps past the ones the others
+have. Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way. Up and down
+choose the stage there. The cross-game enemies are as they were before TMNT had the switch: the Foot soldiers on the
+other game's stages, and the goons on the turtle game's with `TMNT_GOONS=1`.
+
+## The characters
 
 The extra characters' attacks are their own game's, from its data: each attack's frames and how long they
 show, its reach on its strike frames, the combo's order (the swing, the second swing, the third move, and
@@ -49,7 +101,8 @@ through a player's (`src/system/mod_seats.c`; the turtles' frame, the blows both
 to go after, joining, lives, the area's start).
 
 While players 5 to 8 are about (from when one has lives, on the screen where the players choose too, until the
-game is over), the boxes at the top are one compact row of eight, 40 pixels each across the screen, in place of
+game is over), the boxes at the top are one compact row of eight (in TMNT's WIDE, unless its HUD is MINIMAL, a row
+across the wider window with the characters' icons instead), 40 pixels each across the screen, in place of
 the four, all in the turtle game's style whatever the character (`src/system/mod_select.c`,
 `compact_boxes`; `runtime/src/video.c`, `draw_compact_seat`): the label (1UP to 8UP; the number of 5 to 8 drawn as
 the label's own 1 to 4 are: `label_digit`), under it the lives' digit and the bar of 10, then the score, made of
@@ -87,8 +140,8 @@ game's come on the turtle game's: in turn bare-handed, with a sword, a hammer, k
 boomerang and stars, one each 192 pixels the screen moves on or after 8 seconds while it is held, three in four from
 the side it moves toward and the rest from behind, at a player's depth; none while as many are about as the players
 allow (2 for one or two, then one a player), none from the boss's part on, and those about are gone when the stage
-is won. There a Foot soldier is as hard to beat as a plain goon there: two ordinary blows. `TMNT_NO_FOOT=1` leaves
-them out.
+is won. There a Foot soldier is as hard to beat as a plain goon there: two ordinary blows. OPTIONS > MOD >
+CROSS-GAME ENEMIES OFF (or `TMNT_NO_FOOT=1`) leaves them out.
 
 **Blows and life go by the stage.** On the other game's stages every player's blow takes what that game's blow
 for the move takes, whoever makes it: the combo's blows and the attacks from a jump 4 of an enemy's life there,
@@ -121,9 +174,9 @@ words in a panel flash white and pink as there, a round of 40 frames.
 
 ### Springfield, a stage of the other game's (a first step)
 
-On the screen where the players choose their characters, up and down choose the stage: **TURTLES**, the turtle
-game's own stages as they are; **SPRINGFIELD**, the other game's first stage, its downtown; or **KRUSTYLAND**, its
-second. Nothing of the turtle game's is taken away: Springfield is played first, then Krustyland, and after it the
+In TMNT, OPTIONS > MOD > STAGE chooses the stage; in TMNT Arcade, up and down on the screen where the players choose
+their characters: **TURTLES**, the turtle game's own stages as they are; **SPRINGFIELD**, the other game's first
+stage, its downtown; or **KRUSTYLAND**, its second. Nothing of the turtle game's is taken away: Springfield is played first, then Krustyland, and after it the
 turtle game's stages follow from their first (chosen, Krustyland starts there and the turtle game's follow).
 `TMNT_STAGE=1` or `TMNT_STAGE=2` chooses one from the start, for tests.
 
@@ -286,7 +339,8 @@ no things), for tests of the floor and the camera.
 
 ### The goons (a trial)
 
-`TMNT_GOONS=1 build/bin/tmnt` adds the other game's suited goons to the enemies: the Foot soldiers all stay, and
+In TMNT, OPTIONS > MOD > CROSS-GAME ENEMIES (on by default) adds the other game's suited goons to the enemies (in TMNT
+Arcade, `TMNT_GOONS=1 "build/bin/TMNT Arcade"`): the Foot soldiers all stay, and
 the goons come in beside them on their own timing, from the screen's sides: one each 192 pixels the screen moves
 on, or after 8 seconds without one while it is held, three in four from the side it moves toward and the rest
 from behind, at the depth of a player in play (those that come up out of the ground come up on the screen near
@@ -515,7 +569,8 @@ terminal.
 ```
 setup.sh                      a new machine, from the ROM sets to the built game
 mod/build.sh                  the extra characters' assets and the game again, after a change
-mod/tmntarcade-decomp.patch   the changes to the decompilation's runtime and game code
+mod/tmnt-port.patch           the changes to the port: its runtime, the game's code, the console version (console/),
+                              its SDL front end (ports/sdl/) and its headless tools
 mod/tools/build_simpsons.py   the converter: sprites, palettes and their pages, animation sets, portraits, icons, voices
 mod/tools/mapping.py          which animation of a character each of a turtle's animations shows
 mod/tools/sheets.py           review sheets of both games' animations (needs Pillow)
@@ -528,6 +583,10 @@ mod/tests/check_stages.sh     plays both of the other game's stages through on i
                               level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
+mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken by
+                              the game (console_mod_page.txt), eight players in on its choice playing Krustyland
+                              through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in
+                              20:9 (console_four.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -545,7 +604,7 @@ it plays, so any sound of that game's can be had by its word: the characters' vo
 come from it too. Built without that decompilation, or run without those ROMs, the game plays the voices and the
 mop from their samples (`sounds.bin`) and the turtle game's sounds in the others' place.
 
-`TMNT_CHARACTERS=7,6,5,4 build/bin/tmnt` starts the four seats on given characters (0-3 the turtles, 4 Lisa,
+`TMNT_CHARACTERS=7,6,5,4 "build/bin/TMNT Arcade"` starts the four seats on given characters (0-3 the turtles, 4 Lisa,
 5 Bart, 6 Marge, 7 Homer), for tests.
 
 ## Known gaps
@@ -567,6 +626,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 
 ## Legal
 
-The decompilations are their authors' (BSD-3-Clause); the patch here changes files of theirs under the same
-terms. The games, their characters and their data belong to their owners. Not affiliated with Konami or with
+The port and the decompilations are their authors' (BSD-3-Clause); the patch here changes files of theirs under
+the same terms. The games, their characters and their data belong to their owners. Not affiliated with Konami or with
 either game's licensors.

@@ -5,7 +5,7 @@ import tmntprog as T, tmntgfx as g, simpprog as Sp, simpgfx as G
 import build_simpsons as B
 from mapping import MAPPING, CHARACTERS
 
-TR = '../../tmntarcade-decomp/rom/x'
+TR = '../../tmnt-port/rom/x'
 SR = '../../simpsons-decomp/rom/x'
 SA = '../../simpsons-decomp/assets'
 BG = (40, 40, 60)
@@ -93,7 +93,7 @@ def converted(name, slots_wanted, out, cap=8, W=110, H=120):
     """The converted frames of a character's slots as the game draws them, from assets/simpsons: the character's
     cells in their colours, the turtle game's own sprites (an enemy it holds) in the review ramp"""
     import struct
-    assets = '../../tmntarcade-decomp/assets/simpsons/'
+    assets = '../../tmnt-port/assets/simpsons/'
     blob = open(assets + 'data.bin', 'rb').read(); bank = np.frombuffer(open(assets + 'sprites.bin', 'rb').read(), dtype=np.uint8)
     index = [c[0] for c in CHARACTERS].index(name)
     _, kind, turtle = CHARACTERS[index]

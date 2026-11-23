@@ -7,7 +7,7 @@
 #
 #   mod/tests/check_game_over.sh [frames, 16000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmntarcade-decomp
+tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 frames=${1:-16000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1

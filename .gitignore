@@ -3,8 +3,9 @@ roms/
 *.zip
 *.tar.gz
 
-# The two decompilations are cloned by setup.sh (their own repositories), with everything extracted from the ROMs
+# The port and the other game's decompilation are cloned by setup.sh (their own repositories), with everything extracted from the ROMs
 tmntarcade-decomp/
+tmnt-port/
 simpsons-decomp/
 
 # Review sheets and test output, drawn from the ROMs

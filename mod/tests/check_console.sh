@@ -1,0 +1,88 @@
+#!/bin/sh
+# Checks the mod in the port's console version, TMNT (tmnt_console_headless): its menus, its choice of eight
+# characters, OPTIONS > MOD, and the other game's stages in WIDE (20:9).
+#
+#   settings   OPTIONS > MOD through the menus (mod/tests/console_mod_page.txt): STAGE to KRUSTYLAND and CROSS-GAME
+#              ENEMIES off, then ARCADE. The game must start on Krustyland (its things come) with no Foot soldier
+#              and none of the other game's enemies on a turtle stage, and the console must say so.
+#   eight      eight players in on the choice (console_eight.txt), each on a seat of their own, Krustyland in 20:9
+#              (mod/tests/stages_eight.txt): its list's enemies, its things, its teacup ride, the Krusty balloon
+#              beaten, its closing and cliff scenes, Foot soldiers beside its own (CROSS-GAME ENEMIES on by default).
+#   wide       four players (console_four.txt) on Springfield in 20:9 (stages.txt): its closing scene, Krustyland after
+#              it, and all of Krustyland's as above.
+#
+# The control scripts are the arcade checks', from the frame the console's game has begun (their coins and jumps
+# before it would be the menus' BACK).
+#
+# Ends with 1 when a run is not so.
+#
+#   mod/tests/check_console.sh [frames, 40000 unless given]
+here=$(cd "$(dirname "$0")" && pwd)
+tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+frames=${1:-40000}
+results=$(mktemp -d) || exit 1
+cd "$tmnt" || exit 1
+
+# run NAME FRAMES ACTIONS SCRIPT FROM [OPTIONS...]: the run's whole log, the script's lines from frame FROM on
+run() {
+	name=$1 count=$2 actions=$3 script=$4 from=$5
+	shift 5
+	awk -v from="$from" '/^#/ || $1 + 0 >= from' "$here/$script" > "$results/$name.txt"
+	mkdir -p "$results/$name.pictures"    # (pictures in the game and at the end: the console says its state with each)
+	TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/$actions" \
+		--script "$results/$name.txt" --frames "$count" --video-dump 3000 $((count - 1)) --video-dir "$results/$name.pictures" \
+		"$@" > "$results/$name" 2>&1
+}
+
+run settings 8000 console_mod_page.txt stages.txt 1700 &
+TMNT_STAGE=2 run eight "$frames" console_eight.txt stages_eight.txt 900 --wide 2 &
+TMNT_STAGE=1 run wide "$frames" console_four.txt stages.txt 900 --wide 2 &
+wait
+
+awk '
+	/^frame [0-9]+: page/ { last = $0 }
+	/Krustyland.s thing [0-9]+ .* comes/ { things++ }
+	/Foot soldier of kind/ { foot++ }
+	/comes in from the (left|right)/ { goons++ }
+	END {
+		said = last ~ /stage 2, cross-game enemies off/
+		bad = !said || things < 1 || foot > 0 || goons > 0
+		printf "settings: %s %s, %d of Krustyland'"'"'s things, %d Foot soldiers, %d goons on a turtle stage\n",
+			bad ? "FAILED" : "passed", said ? "KRUSTYLAND and CROSS-GAME ENEMIES OFF taken" : "THE SETTINGS NOT TAKEN",
+			things, foot, goons
+	}' "$results/settings" > "$results/1"
+
+# stages LABEL WANT_SPRINGFIELD WANT_EIGHT RUN: the other game's stages played through
+stages() {
+	awk -v name="$1" -v springfield="$2" -v want_eight="$3" '
+		/^frame 3000: page/ { playing = $0 }
+		/comes in on the other game/ { came++ }
+		/Foot soldier of kind/ { foot++ }
+		/Krustyland.s thing [0-9]+ .* comes/ { things++ }
+		/Springfield.s closing scene is over/ { spring_over = 1 }
+		spring_over && /the camera starts at 0, 0/ { krusty_after = 1 }
+		/the teacup ride is over/ { ride = 1 }
+		/Krusty balloon lands beaten/ { beaten = 1 }
+		/Krustyland.s closing scene is over/ { closing = 1 }
+		/Krustyland.s cliff scene is over/ { cliff = 1 }
+		END {
+			eight = playing ~ /page game, .*slots 0 1 2 3, .*slots 5-8 4 5 6 7/
+			bad = came < 30 || things < 14 || !ride || !beaten || !closing || !cliff || foot < 5 \
+				|| (springfield && (!spring_over || !krusty_after)) || (want_eight && !eight)
+			printf "%s: %s %d enemies from the lists, %d of Krustyland'"'"'s things, its teacup ride %s, the Krusty balloon %s, %s, %s, %d Foot soldiers%s\n",
+				name, bad ? "FAILED" : "passed", came, things, ride ? "over" : "NOT OVER", beaten ? "beaten" : "NOT BEATEN",
+				closing ? "its closing scene over" : "NO CLOSING SCENE", cliff ? "its cliff scene over" : "NO CLIFF SCENE", foot,
+				(!springfield ? "" : sprintf(", Springfield%s, %s", spring_over ? "'"'"'s closing scene over" : " NOT OVER",
+					krusty_after ? "Krustyland after it" : "NO KRUSTYLAND AFTER IT")) \
+				(!want_eight ? "" : eight ? ", each player on a seat of their own" : ", PLAYERS 5 TO 8 NOT ON THEIR SEATS")
+		}' "$results/$4"
+}
+stages "eight players, Krustyland, 20:9" 0 1 eight > "$results/2"
+stages "four players, Springfield then Krustyland, 20:9" 1 0 wide > "$results/3"
+
+cat "$results/1" "$results/2" "$results/3"
+if grep -q FAILED "$results/1" "$results/2" "$results/3"; then
+	echo "(the runs' logs: $results)"
+	exit 1
+fi
+rm -r "$results"

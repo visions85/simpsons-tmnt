@@ -7,7 +7,7 @@
 #
 #   mod/tests/check_scroll.sh [frames, 9000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmntarcade-decomp
+tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 frames=${1:-9000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1

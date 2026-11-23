@@ -6,7 +6,7 @@
 # (0 to 88): the jump on these stages is that game's, 112 high. A turtle and one of the other game's characters.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmntarcade-decomp
+tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 cd "$tmnt" || exit 1
 
 krusty=$(TMNT_STAGE=2 TMNT_STAGE_EMPTY=1 TMNT_STAGE_LOG=1 TMNT_CHARACTERS=4 build/bin/tmnt_game_headless \

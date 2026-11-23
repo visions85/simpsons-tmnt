@@ -1,0 +1,22 @@
+# tmnt_console_headless --actions (mod/tests/check_console.sh): ARCADE by player 1, and players 2 to 8 in with START
+# on the choice of eight characters, each on their own (player 6 a step right, past the one player 7 is on), all
+# picking; player 1 goes left from Leonardo to Homer, then the picks push player 8 (on Homer too) on to Leonardo
+200 accept    # the presentation cut short: the menu at once
+520 accept
+600 left 1
+620 start 2
+622 start 3
+624 start 4
+626 start 5
+628 start 6
+630 start 7
+632 start 8
+640 right 6
+760 accept 2
+762 accept 3
+764 accept 4
+766 accept 5
+768 accept 6
+770 accept 7
+772 accept 8
+800 accept 1

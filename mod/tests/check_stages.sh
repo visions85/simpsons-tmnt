@@ -15,7 +15,7 @@
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmntarcade-decomp
+tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 frames=${1:-40000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1

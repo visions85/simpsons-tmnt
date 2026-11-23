@@ -1,0 +1,11 @@
+# tmnt_console_headless --actions (mod/tests/check_console.sh): ARCADE by player 1, players 2 to 4 in with START, each
+# picking the character they start on (their own seat's), then player 1 on Leonardo
+200 accept    # the presentation cut short: the menu at once
+520 accept
+620 start 2
+622 start 3
+624 start 4
+700 accept 2
+702 accept 3
+704 accept 4
+720 accept 1
