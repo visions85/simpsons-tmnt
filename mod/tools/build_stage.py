@@ -375,7 +375,8 @@ def floor_block(rom_dir, layer):
 # going up, and the lines the others must be past), its enemy limits by level 0 to 7 (enemy_limits_by_difficulty and
 # extra_enemies_by_scene), its tune and its boss's tune (stage_music_lists by scene), and its camera's record
 # (stage_slots: entries of an x and 19 bytes of checks, the last's x FFFF; stages/scroll.c, camera_update).
-STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)}}
+STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)},
+                  3: {'scene': 3, 'slot': 3, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -433,6 +434,7 @@ def layers_block(layers, graphics, more=(), extra_rows=()):
 def write(rom_dir, out_dir):
     write_stage1(rom_dir, out_dir)
     write_stage2(rom_dir, out_dir)
+    write_stage3(rom_dir, out_dir)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -490,6 +492,58 @@ def write_stage2(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage2.bin'), 'wb') as file:
         file.write(out)
     print(f"stage2.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# Stage 3's first part, the forest (that game's step 6: src/stages/stage_3.c, its scene 3, its camera's slot 3): its
+# enemies by their type in its list 0, as the mod's types and ways in: 00 the plain goon, 03 and 0C the goons that
+# grab close or never, 08 the one with an umbrella floating down and 0A walking in, 10 the zombie, 11 the ghost on a
+# rope, 14 the zombie that takes hold, 25 the goon that runs in, 2A the one with an umbrella running in, 2E the one
+# with bombs running in, 34 the striker running in, 3B the one with bombs, E7 the one with a hat that never throws it,
+# EB the one that keeps away. The zombies come up out of the ground where the list has them (PLACED). Its events: the
+# locks and four waves (its type 01's lists 1, 0, 2 and 10 of object_15_spawn_lists, all zombies), and at its end the
+# lightning (type 03, a story actor's script: the mod's closing of the forest)
+FOREST_SCENE = 3
+FOREST_WAVES = [1, 0, 2, 10]
+FOREST_ENEMIES = {0x00: (0, PLAIN), 0x03: (32, PLAIN), 0x08: (2, 5), 0x0A: (2, PLAIN), 0x0C: (33, PLAIN), 0x10: (9, PLAIN),
+                  0x11: (30, PLAIN), 0x14: (16, PLAIN), 0x25: (0, RUN), 0x2A: (2, RUN), 0x2E: (4, 3), 0x34: (33, RUN),
+                  0x3B: (4, PLAIN), 0xE7: (35, PLAIN), 0xEB: (34, PLAIN)}
+FOREST_RISING = (0x10, 0x14)    # (the zombies: they come up out of the ground at their place)
+
+
+def forest_spawns(rom_dir):
+    import simpspawns
+    made = []
+
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=0):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst)))
+
+    for record in simpspawns.decode_spawns(rom_dir, FOREST_SCENE):
+        left = LEFT if record.get('side') == 'left' else 0
+        due, x, map_y, z = record['trigger_value'], record['x'], record.get('map_y') or 0, record.get('z') or 0
+        level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
+        if record['list'] == 3 and record['type'] == 0x00:          # a lock
+            add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
+        elif record['list'] == 3 and record['type'] == 0x01:        # its waves
+            add(due, x, 0, 0, WAVES, 0, FOREST_WAVES.index(record['param']), lst=3)
+        elif record['list'] == 0 and record['type'] in FOREST_ENEMIES:
+            kind, way = FOREST_ENEMIES[record['type']]
+            add(due, x, map_y, 0, kind, way, timing.get('run_in_frames', 0), level, players,
+                left | (WEAK if timing.get('weak') else 0) | (PLACED if record['type'] in FOREST_RISING else 0))
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+def write_stage3(rom_dir, out_dir):
+    """stage3.bin: the forest's backdrop, its enemies, its floor, its camera and its waves"""
+    layers = simpstage.decode_stage(rom_dir, 3)
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 3))
+    out += forest_spawns(rom_dir)
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 3)
+    out += waves_block(rom_dir, FOREST_WAVES, FOREST_ENEMIES)
+    with open(os.path.join(out_dir, 'stage3.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage3.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):

@@ -7,11 +7,12 @@
 # cart, the cages, the shutters, the people) with its cart charging, its bear's bars crashing down and its Show Hall's
 # shutters rolling up, its boss, the Krusty balloon, must come in and be beaten, its closing scene and its cliff scene must play, Foot soldiers of the turtle game's must come beside its own (5 or
 # more), and then the
-# turtle game's first area must follow (the backdrop no longer
-# wanted, the layer at the area's own height, 256; a game over shows another). Springfield
+# third stage's forest must follow (its camera starting at 0, 0 again). Springfield
 # (TMNT_STAGE=1): its camera must reach its last entry (1359), its closing scene must end, and Krustyland must follow
 # (its camera starting at 0, 0). Krustyland again with eight players (mod/tests/stages_eight.txt): the same, and its
-# spawn level must go past four players' (to 7: players 5 to 8 count). Ends with 1 when a run is not so.
+# spawn level must go past four players' (to 7: players 5 to 8 count). The third stage's forest (TMNT_STAGE=3), with
+# the other game's characters: 60 or more enemies from its list, its 8 locks, its 4 waves, its lightning at its end,
+# Foot soldiers beside them, and then what follows it. Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,7 +25,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind" > "$results/$1"
+		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -44,7 +45,7 @@ krustyland() {
 		/Krusty balloon lands beaten/ { beaten = 1 }
 		/Krustyland.s closing scene is over/ { closing = 1 }
 		/Krustyland.s cliff scene is over/ { cliff = 1 }
-		at_end && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+		cliff && /the camera starts at 0, 0/ { after = 1 }      # (the third stage after it: its forest)
 		/^trace / { if ($8 + 0 > level) level = $8 + 0 }
 		END {
 			bad = came < 30 || !locks || !waves || !ride || !at_end || !boss || !beaten || !after || (want_level && level < want_level) \
@@ -55,7 +56,7 @@ krustyland() {
 				at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
 				beaten ? "its boss beaten" : boss ? "ITS BOSS NOT BEATEN" : "NO BOSS",
 				closing ? "its closing scene over" : "NO CLOSING SCENE", cliff ? "its cliff scene over" : "NO CLIFF SCENE",
-				after ? "the turtle game'"'"'s first area after it" : "NO TURTLE AREA AFTER IT",
+				after ? "the forest after it" : "NO FOREST AFTER IT",
 				want_level ? sprintf(", its spawn level up to %d", level) : ""
 		}' want_level="${3:-0}" "$results/$1"
 }
@@ -64,6 +65,7 @@ run krusty_simpsons 2 4,5,6,7 &
 run krusty_turtles 2 0,1,2,3 &
 run springfield 1 0,1,2,3 &
 run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
+run forest 3 4,5,6,7 &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -78,8 +80,23 @@ awk '
 			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END", over ? "its closing scene over" : "ITS CLOSING SCENE NOT OVER",
 			next_stage ? "Krustyland after it" : "NO KRUSTYLAND AFTER IT"
 	}' "$results/springfield" > "$results/3"
-cat "$results/1" "$results/2" "$results/3" "$results/4"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4"; then
+# the third stage's forest (TMNT_STAGE=3): its enemies from its list (60 or more), its eight locks, its four waves, its
+# lightning at its end, and then the stage's next part or the turtle game's first area
+awk '
+	/comes in on the other game/ { came++ }
+	/a lock while/ { locks++ }
+	/its waves are over/ { waves++ }
+	/Foot soldier of kind/ { foot++ }
+	/the forest.s lightning is over/ { lightning = 1 }
+	lightning && (/the camera starts at 0, / || (/^stage: wanted 0/ && $10 + 0 == 256)) { after = 1 }
+	END {
+		bad = came < 60 || locks < 8 || waves < 4 || !lightning || !after || foot < 5
+		printf "the forest, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %d waves over, %d Foot soldiers, %s, %s\n",
+			bad ? "FAILED" : "passed", came, locks, waves, foot, lightning ? "its lightning" : "NO LIGHTNING",
+			after ? "on after it" : "NOTHING AFTER IT"
+	}' "$results/forest" > "$results/5"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5"; then
 	rm -r "$results"
 	exit 1
 fi

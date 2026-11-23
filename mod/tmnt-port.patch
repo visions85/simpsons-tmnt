@@ -401,7 +401,7 @@ index 0149c2b..0d1f763 100644
 +			: mod_foot_wanted() ? "foot only" : "off");
  }
 diff --git a/console/console.h b/console/console.h
-index 9ae7dd1..bc3e0c5 100644
+index 9ae7dd1..db19716 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -425,11 +425,12 @@ index 9ae7dd1..bc3e0c5 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +215,11 @@ typedef struct
+@@ -212,6 +215,12 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
-+	int mod_stage;         /* MOD: OPTIONS > MOD > STAGE: 0 the turtles' stages, 1 Springfield, 2 Krustyland */
++	int mod_stage;         /* MOD: OPTIONS > MOD > STAGE: 0 the turtles' stages, 1 Springfield, 2 Krustyland,
++	                          3 the cemetery (its forest first) */
 +	bool cross_enemies;    /* MOD: OPTIONS > MOD > CROSS-GAME ENEMIES: the other game's enemies on the turtles'
 +	                          stages, the Foot soldiers on the other game's */
 +	bool minimal_hud;      /* MOD: OPTIONS > MOD > HUD MINIMAL: eight players' boxes the compact row in WIDE too (FULL:
@@ -437,7 +438,7 @@ index 9ae7dd1..bc3e0c5 100644
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +237,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +238,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -460,7 +461,7 @@ index 6132a82..36e9e3d 100644
  	PAGE_CONTROLS,         /* OPTIONS > CONTROLS: each player's keys and game controller buttons */
  	PAGE_LAN,              /* the menu's LAN (guideline 20, lan.c): HOST, JOIN, NAME, BACK, over the same picture */
 diff --git a/console/lan.c b/console/lan.c
-index 460c9cd..0635766 100644
+index 460c9cd..7755c1d 100644
 --- a/console/lan.c
 +++ b/console/lan.c
 @@ -35,7 +35,8 @@
@@ -506,7 +507,7 @@ index 460c9cd..0635766 100644
  		console_settings.dsw[2] = lan.settings[2];
  		console_settings.region = lan.settings[3] < CONSOLE_REGIONS ? lan.settings[3] : 0;
  		console_settings.wide = lan.settings[4] < WIDE_KINDS ? lan.settings[4] : WIDE_OFF;
-+		console_settings.mod_stage = lan.settings[6] <= 2 ? lan.settings[6] : 0;
++		console_settings.mod_stage = lan.settings[6] <= 3 ? lan.settings[6] : 0;
 +		console_settings.cross_enemies = lan.settings[7] != 0;
  	}
  	console_power_on(true);
@@ -540,7 +541,7 @@ index 460c9cd..0635766 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..95802f9 100644
+index 99fde07..1a5e890 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -659,7 +660,7 @@ index 99fde07..95802f9 100644
 +   its character's icon; MINIMAL: the compact row of eight, as in 4:3 always); onto the game at once (console_mod_settings, console_wide_frame), kept by
 +   the port */
 +static const char *const mod_items[MOD_ITEMS] = { "STAGE", "CROSS-GAME ENEMIES", "HUD", "BACK" };
-+static const char *const mod_stages[3] = { "TURTLES", "SPRINGFIELD", "KRUSTYLAND" };
++static const char *const mod_stages[4] = { "TURTLES", "SPRINGFIELD", "KRUSTYLAND", "CEMETERY" };
 +
 +static void mod_page(uint32_t pressed)
 +{
@@ -676,7 +677,7 @@ index 99fde07..95802f9 100644
 +	switch (console.choice)
 +	{
 +		case MOD_STAGE:
-+			settings->mod_stage = (settings->mod_stage + by + (int)mod_stage_count()) % (int)mod_stage_count();
++			settings->mod_stage = (settings->mod_stage + by + (int)mod_stage_choices()) % (int)mod_stage_choices();
 +			break;
 +		case MOD_CROSS_ENEMIES:
 +			settings->cross_enemies = !settings->cross_enemies;
@@ -884,7 +885,7 @@ index 99fde07..95802f9 100644
 +static void mod_overlay(void)
 +{
 +	page_box("MOD", MOD_ITEMS);
-+	option_line(mod_items, MOD_STAGE, mod_stages[console_settings.mod_stage % 3]);
++	option_line(mod_items, MOD_STAGE, mod_stages[console_settings.mod_stage % 4]);
 +	option_line(mod_items, MOD_CROSS_ENEMIES, console_settings.cross_enemies ? "ON" : "OFF");
 +	option_line(mod_items, MOD_HUD, console_settings.minimal_hud ? "MINIMAL" : "FULL");
 +	option_line(mod_items, MOD_BACK, NULL);
@@ -1376,7 +1377,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..795ae6b 100644
+index a549029..c5f3f0f 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -1450,7 +1451,7 @@ index a549029..795ae6b 100644
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
-+		else if (sscanf(line, "mod_stage=%d", &number) == 1 && number >= 0 && number <= 2)    /* MOD */
++		else if (sscanf(line, "mod_stage=%d", &number) == 1 && number >= 0 && number <= 3)    /* MOD */
 +			settings->mod_stage = number;
 +		else if (sscanf(line, "cross_game_enemies=%d", &number) == 1)
 +			settings->cross_enemies = number != 0;
@@ -1460,10 +1461,10 @@ index a549029..795ae6b 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..e23cd3a 100644
+index a0895c2..6f3c55f 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,229 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,234 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1613,6 +1614,7 @@ index a0895c2..e23cd3a 100644
 +	const uint8_t *picture[2];
 +	int picture_width[2], picture_height[2];
 +	int picture_on, picture_y, fade;
++	int flash;                      /* (frames left of a white flash: the forest's lightning, mod_stage_flash) */
 +} mod_stage_view;
 +int mod_stage_scroll_x(const mod_stage_view *stage);
 +/* a record of a stage's list, and the camera block's head and its entries (mod/tools/build_stage.py) */
@@ -1629,8 +1631,11 @@ index a0895c2..e23cd3a 100644
 +int mod_wide_left(void);
 +int mod_wide_right(void);
 +unsigned mod_stage_count(void);
++unsigned mod_stage_choices(void);
 +int mod_springfield(void);              /* (the first area is being played as one of the other game's stages: objects/mod_goon.c) */
 +int mod_krustyland(void);               /* (... as its second, Krustyland) */
++int mod_forest(void);                   /* (... as its third's first part, the forest) */
++int mod_cemetery(void);                 /* (... and its second, the cemetery) */
 +void mod_springfield_jump_in_start(uint32_t object);
 +void mod_springfield_jump_in(void);
 +void mod_turtle_arrivals(int list_through);
@@ -1646,7 +1651,8 @@ index a0895c2..e23cd3a 100644
 +void mod_boss_reset(void);
 +void mod_stage_pit(int on);
 +void mod_stage_picture(int which, int scroll_y);        /* (Krustyland's: a picture of its cliff scene's, 1 or 2, or none) */
-+void mod_stage_fade(int steps);                         /* (... everything that much darker, 0 to 31) */         /* (Krustyland's stage broken open after its boss, or as it was: mod_stage.c) */
++void mod_stage_fade(int steps);
++void mod_stage_flash(int frames);                       /* (the screen lit white so many frames: the forest's lightning) */                         /* (... everything that much darker, 0 to 31) */         /* (Krustyland's stage broken open after its boss, or as it was: mod_stage.c) */
 +void mod_boss_effect(unsigned which);
 +/* (the other palette effects the boss's program asks for: mod/tools/build_stage.py, BOSS_EFFECTS) */
 +enum { MOD_BOSS_HIT, MOD_BOSS_POSE, MOD_BOSS_LIGHTS_DOWN_A, MOD_BOSS_LIGHTS_DOWN_B, MOD_BOSS_LIGHTS_UP_B, MOD_BOSS_RIG,
@@ -2954,10 +2960,10 @@ index 0000000..550a0a5
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..2807b28
+index 0000000..ff5ba9a
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,524 @@
+@@ -0,0 +1,558 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -2977,9 +2983,11 @@ index 0000000..2807b28
 +#include <stdbool.h>
 +#include <string.h>
 +
-+/* the other game's stages: 0 its first, Springfield (stage.bin), 1 its second, Krustyland (stage2.bin) */
-+static uint8_t *g_files[2];
-+static mod_stage_view g_views[2];
++/* the other game's stages: 0 its first, Springfield (stage.bin), 1 its second, Krustyland (stage2.bin), 2 its third's
++   first part, the forest (stage3.bin), 3 its third's second, the cemetery (stage4.bin) */
++#define STAGE_FILES 4u
++static uint8_t *g_files[STAGE_FILES];
++static mod_stage_view g_views[STAGE_FILES];
 +#define g_file g_files[0]
 +#define g_view g_views[0]
 +
@@ -3002,15 +3010,23 @@ index 0000000..2807b28
 +	struct { int effect; unsigned step, wait; } job[SHADE_JOBS];
 +	uint8_t kept[SHADE_EFFECTS][SHADE_PLACES][2];   /* (each place's colour as loaded, for mod_boss_reset) */
 +	bool have_kept;
-+} g_shades[2];                  /* (each stage's boss's: Springfield's wrestler, Krustyland's balloon) */
++} g_shades[STAGE_FILES];        /* (each stage's boss's: Springfield's wrestler, Krustyland's balloon) */
 +unsigned mod_stage_chosen(void);
 +static unsigned g_shade_which;  /* (whose: the stage being played's, or the one being loaded) */
 +#define g_shade g_shades[g_shade_which]
 +
++/* the file of the stage being played (mod_stage_chosen: 1 to 4) */
++static unsigned file_of_stage(void)
++{
++	const unsigned chosen = mod_stage_chosen();
++
++	return chosen >= 1u && chosen <= STAGE_FILES ? chosen - 1u : 0u;
++}
++
 +/* the stage being played's boss's colours from here on */
 +static void shade_of_stage(void)
 +{
-+	g_shade_which = mod_stage_chosen() == 2u ? 1u : 0u;
++	g_shade_which = file_of_stage();
 +}
 +
 +/* Krustyland's pit ('PIT1': mod/tools/build_stage.py, pit_block): layer B's columns drawn again after its boss, its
@@ -3311,20 +3327,33 @@ index 0000000..2807b28
 +		return;
 +	snprintf(path, sizeof(path), "%s/simpsons/stage.bin", folder);
 +	load_one(path, 0u);
-+	if (!g_file)
-+		return;
-+	snprintf(path, sizeof(path), "%s/simpsons/stage2.bin", folder);
-+	load_one(path, 1u);
++	for (unsigned which = 1; which < STAGE_FILES && g_files[which - 1u]; which++)
++	{
++		snprintf(path, sizeof(path), "%s/simpsons/stage%u.bin", folder, which + 1u);
++		load_one(path, which);
++	}
 +}
 +
 +/* The stage the players chose before the game started (system/mod_select.c): 0 the turtle game's own stages, 1 the
-+   other game's first, Springfield's downtown, 2 its second, Krustyland. TMNT_STAGE=1 or 2 chooses it from the
-+   start, for tests. Only the stages whose data is there can be chosen. */
++   other game's first, Springfield's downtown, 2 its second, Krustyland, 3 its third's forest and 4 its cemetery (the
++   choices offer the third from its forest). TMNT_STAGE=1 to 4 chooses one from the start, for tests. Only the stages
++   whose data is there can be chosen: the count, the turtles' and those loaded */
 +static int g_chosen = -1;
 +
 +unsigned mod_stage_count(void)
 +{
-+	return !g_files[0] ? 1u : !g_files[1] ? 2u : 3u;
++	unsigned count = 1;
++
++	while (count <= STAGE_FILES && g_files[count - 1u])
++		count++;
++	return count;
++}
++
++/* the stages to choose from: the turtles', Springfield, Krustyland and the third stage from its forest (its
++   cemetery, its second part, comes after it; TMNT_STAGE=4 starts there, for tests) */
++unsigned mod_stage_choices(void)
++{
++	return mod_stage_count() > 4u ? 4u : mod_stage_count();
 +}
 +
 +unsigned mod_stage_chosen(void)
@@ -3350,10 +3379,12 @@ index 0000000..2807b28
 +
 +void mod_stage_camera(int on, int x, int y)
 +{
-+	const unsigned which = mod_stage_chosen() == 2u ? 1u : 0u;
++	const unsigned which = file_of_stage();
 +	mod_stage_view *const view = &g_views[which];
 +
-+	g_views[1u - which].on = 0;
++	for (unsigned other = 0; other < STAGE_FILES; other++)
++		if (other != which)
++			g_views[other].on = 0;
 +	view->shake = g_shake ? ((g_shake & 2u) ? 3 : -3) : 0;
 +	if (g_shake)
 +		g_shake--;
@@ -3365,6 +3396,8 @@ index 0000000..2807b28
 +			fprintf(stderr, "stage: wanted %d, loaded %d, the layer at %d, %d\n", on, g_files[which] != NULL, x, y);
 +	}
 +	view->on = on && g_files[which] != NULL;
++	if (view->flash > 0 && on)
++		view->flash--;
 +	view->x = x;
 +	view->y = y;
 +}
@@ -3374,7 +3407,7 @@ index 0000000..2807b28
 +   none (0); and everything darker by so many steps */
 +void mod_stage_picture(int which, int scroll_y)
 +{
-+	mod_stage_view *const view = &g_views[mod_stage_chosen() == 2u ? 1u : 0u];
++	mod_stage_view *const view = &g_views[file_of_stage()];
 +
 +	view->picture_on = which >= 1 && which <= 2 && view->picture[which - 1] ? which : 0;
 +	view->picture_y = scroll_y;
@@ -3382,9 +3415,16 @@ index 0000000..2807b28
 +		view->fade = 0;
 +}
 +
++/* the screen lit white for so many frames (the forest's lightning: that game's palette job of kind 6, request 0E08,
++   at its stage_cue) */
++void mod_stage_flash(int frames)
++{
++	g_views[file_of_stage()].flash = frames > 0 ? frames : 0;
++}
++
 +void mod_stage_fade(int steps)
 +{
-+	g_views[mod_stage_chosen() == 2u ? 1u : 0u].fade = steps < 0 ? 0 : steps > 31 ? 31 : steps;
++	g_views[file_of_stage()].fade = steps < 0 ? 0 : steps > 31 ? 31 : steps;
 +}
 +
 +/* Krustyland's stage broken open after its boss (its pit's columns over layer B), or as it was */
@@ -3415,7 +3455,7 @@ index 0000000..2807b28
 +
 +const mod_stage_view *mod_stage(void)
 +{
-+	const unsigned which = mod_stage_chosen() == 2u ? 1u : 0u;
++	const unsigned which = file_of_stage();
 +
 +	return g_files[which] ? &g_views[which] : NULL;
 +}
@@ -3581,7 +3621,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..ba0e6d1 100644
+index 990b23e..adea548 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -4464,10 +4504,19 @@ index 990b23e..ba0e6d1 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1404,29 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1404,38 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
++			/* (MOD: everything lit nearly white while the stage's flash lasts: the forest's lightning) */
++			if (stage && stage->on && stage->flash > 0)
++				for (int x = 0; x < width; x++)
++				{
++					const uint32_t c = colours[x];
++					const uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
++
++					colours[x] = (r + 3u * (255u - r) / 4u) << 16 | (g + 3u * (255u - g) / 4u) << 8 | (b + 3u * (255u - b) / 4u);
++				}
 +			/* (MOD: everything darker by the scene's fade, each of its colour's parts a step of 8 less a step) */
 +			if (stage && stage->on && stage->fade)
 +			{
@@ -5037,10 +5086,10 @@ index 83e666c..3ff3081 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..6a0491a
+index 0000000..8eca353
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10834 @@
+@@ -0,0 +1,10885 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -11720,7 +11769,7 @@ index 0000000..6a0491a
 +   them the turtle game's own stages follow from their first. (mod_springfield: one of them is being played.) */
 +int mod_springfield(void)
 +{
-+	return (mod_stage_chosen() == 1u || mod_stage_chosen() == 2u) && area == 0u;
++	return mod_stage_chosen() >= 1u && mod_stage_chosen() <= 4u && area == 0u;
 +}
 +
 +/* The other game's second stage, Krustyland, is played the same way, from its own file (mod/tools/build_stage.py:
@@ -11730,6 +11779,17 @@ index 0000000..6a0491a
 +int mod_krustyland(void)
 +{
 +	return mod_stage_chosen() == 2u && area == 0u;
++}
++
++/* ... as its third stage, the cemetery: its first part, the forest, or its second, the cemetery itself */
++int mod_forest(void)
++{
++	return mod_stage_chosen() == 3u && area == 0u;
++}
++
++int mod_cemetery(void)
++{
++	return mod_stage_chosen() == 4u && area == 0u;
 +}
 +
 +/* The stage's floor, as that game's (its file's 'FLR1': mod/tools/build_stage.py, from its map's blocks' floor
@@ -11851,6 +11911,9 @@ index 0000000..6a0491a
 +
 +static uint32_t stage_end(void)
 +{
++	/* (the third stage's parts: where their camera's record goes furthest) */
++	if (mod_forest() || mod_cemetery())
++		return (uint32_t)(mod_simpsons_camera_most() + 32) << 8;
 +	return mod_krustyland() ? KRUSTYLAND_END : SPRINGFIELD_END;
 +}
 +
@@ -12469,8 +12532,10 @@ index 0000000..6a0491a
 +
 +void mod_springfield_title(void)
 +{
-+	springfield_line(13u, mod_krustyland() ? "STAGE 2" : "STAGE 1");
-+	springfield_line(15u, mod_krustyland() ? "KRUSTYLAND" : "DOWNTOWN SPRINGFIELD");
++	if (mod_cemetery())
++		return;         /* (the third stage's second part: none, as there) */
++	springfield_line(13u, mod_forest() ? "STAGE 3" : mod_krustyland() ? "STAGE 2" : "STAGE 1");
++	springfield_line(15u, mod_forest() ? "DISCOUNT CEMETERY" : mod_krustyland() ? "KRUSTYLAND" : "DOWNTOWN SPRINGFIELD");
 +	g_title_until = tmnt_board.frame + 0xB4u;
 +}
 +
@@ -12484,9 +12549,39 @@ index 0000000..6a0491a
 +enum { SPRING_CAR_FRONT = 20, SPRING_CAR_START_DEPTH = -208 };
 +
 +/* its start, from the stage engine (Springfield's only, for now) */
++/* The forest's end (that game's story actor at its end, script 20: at the camera's end its stage_cue, which lights
++   the screen white with the lightning's picture for 8 frames, stage_3_forest_play, and its thunder, sound 4C00; then,
++   the players there, the stage over): the flash and the thunder, then the stage ends a second and a half later */
++#define FOREST_FLASH_FRAMES     8u
++#define FOREST_AFTER_FRAMES     90u
++static unsigned g_forest_closing;       /* (its frames since it began, plus one; 0 none) */
++
++static void forest_closing(void)
++{
++	if (g_forest_closing == 0u)
++		return;
++	if (g_forest_closing++ == FOREST_AFTER_FRAMES)
++	{
++		g_forest_closing = 0u;
++		if (getenv("TMNT_STAGE_LOG"))
++			fprintf(stderr, "frame %llu: the forest's lightning is over\n", (unsigned long long)tmnt_board.frame);
++		mod_simpsons_stage_closed();
++	}
++}
++
 +bool mod_springfield_closing_start(void)
 +{
 +	const uint64_t since = tmnt_board.frame - g_spring_boss_gone;
++
++	if (mod_forest())               /* (the forest's: its lightning) */
++	{
++		g_forest_closing = 1u;
++		mod_stage_flash((int)FOREST_FLASH_FRAMES);
++		effect(0x4C00u, 0u);
++		if (getenv("TMNT_STAGE_LOG"))
++			fprintf(stderr, "frame %llu: the forest's lightning\n", (unsigned long long)tmnt_board.frame);
++		return true;
++	}
 +
 +	if (mod_krustyland())           /* (Krustyland's: at once, krusty_closing) */
 +	{
@@ -15418,7 +15513,7 @@ index 0000000..6a0491a
 +		if (x_step != 0)
 +			heading = x_step > 0 ? 1 : -1;
 +	}
-+	if (mod_simpsons_camera_x() >= (mod_krustyland() ? 0x74F : 1359) - 8)
++	if (mod_simpsons_camera_x() >= (mod_forest() || mod_cemetery() ? mod_simpsons_camera_most() : mod_krustyland() ? 0x74F : 1359) - 8)
 +		boss_part = true;
 +	if (mod_simpsons_controls_cut() || boss_part)
 +		return;
@@ -15566,26 +15661,31 @@ index 0000000..6a0491a
 +		g_spring_boss_gone = 0u;
 +		g_kc.on = false;
 +		g_kf.on = false;
++		g_forest_closing = 0u;
 +		mod_stage_picture(0, 0);
 +		memset(&g_ride, 0, sizeof(g_ride));
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
-+			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
++			mod_music(mod_forest() ? 0x8400u : mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its
++			                                                                              stage_music_lists) */
 +	}
 +	last_frame = tmnt_board.frame;
 +	g_spring_continued = false;
 +	mod_springfield_floor();
 +	springfield_closing();
++	forest_closing();
 +	krusty_closing();
 +	krusty_cliff();
 +	mod_simpsons_spawns();
 +	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
-+	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS"));        /* (its end: when its boss is gone) */
++	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest());        /* (its end: when its boss is gone; the
++	                                                                          forest has none) */
 +	if (mod_krustyland())
 +		krusty_balloon_put();
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
-+	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
++	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS")
++		&& mod_stage_chosen() == 1u)
 +	{
 +		g_spring_boss = true;
 +		springfield_put(50u, 0x100, 0x2C, 0u, 0u, 0u, 0u);
@@ -18280,7 +18380,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index f44ea99..5750d2f 100644
+index f44ea99..734441d 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -18317,14 +18417,16 @@ index f44ea99..5750d2f 100644
  	scene_substep = 0u;
  	scene_subsubstep = 0u;
  }
-@@ -751,6 +754,16 @@ void area_exit_next_area(void)
+@@ -751,6 +754,18 @@ void area_exit_next_area(void)
  		scene_step = 0u;
  		return;
  	}
 +	if (mod_springfield())          /* MOD: after the other game's first stage its second (when its data is there), and
 +	                                   after that the turtle game's own from its first area */
 +	{
-+		mod_stage_choose(mod_stage_chosen() == 1u && mod_stage_count() > 2u ? 2u : 0u);
++		/* (Springfield, Krustyland, the forest, the cemetery, then the turtle game's: as far as their data is there) */
++		mod_stage_choose(mod_stage_chosen() >= 1u && mod_stage_chosen() < 4u && mod_stage_count() > mod_stage_chosen() + 1u
++			? mod_stage_chosen() + 1u : 0u);
 +		mod_music(0u);
 +		area_cleared = 0u;
 +		scene = 2u;
@@ -19154,10 +19256,10 @@ index 0000000..e238118
 +}
 diff --git a/src/system/mod_select.c b/src/system/mod_select.c
 new file mode 100644
-index 0000000..da3bf67
+index 0000000..a49f8f0
 --- /dev/null
 +++ b/src/system/mod_select.c
-@@ -0,0 +1,903 @@
+@@ -0,0 +1,904 @@
 +/**
 + *    Name:        system/mod_select.c
 + *    Description: MOD: the choice of a character. A player who has a credit and is not in play picks one of the
@@ -19201,7 +19303,8 @@ index 0000000..da3bf67
 +#define INPUT_UP        0x04u
 +#define INPUT_DOWN      0x08u
 +
-+static const char k_stages[3][STAGE_LENGTH + 1] = { "STAGE  TURTLES", "STAGE  SPRINGFIELD", "STAGE  KRUSTYLAND" };
++static const char k_stages[5][STAGE_LENGTH + 1] = { "STAGE  TURTLES", "STAGE  SPRINGFIELD", "STAGE  KRUSTYLAND",
++	"STAGE  CEMETERY", "STAGE  CEMETERY" };    /* (the third stage's two parts: its forest, its cemetery) */
 +static uint8_t g_stage_shown;           /* the stage's name is on the screen, plus one */
 +
 +static bool g_eight;                    /* the choice's screen laid out for eight (its pictures, names and stage) */
@@ -19538,7 +19641,7 @@ index 0000000..da3bf67
 +		bool choosing = false;
 +		unsigned choice = mod_stage_chosen();
 +
-+		if (players_in_play == 0u && mod_stage_count() > 1u && !g_fixed)
++		if (players_in_play == 0u && mod_stage_choices() > 1u && !g_fixed)
 +			for (unsigned player = 0; player < SEATS; player++)
 +				if (PLAYER(SEAT_RECORD(player))->lives != 0u)
 +				{
@@ -19546,9 +19649,9 @@ index 0000000..da3bf67
 +
 +					choosing = true;
 +					if (pressed & INPUT_DOWN)
-+						choice = (choice + 1u) % mod_stage_count();
++						choice = (choice + 1u) % mod_stage_choices();
 +					if (pressed & INPUT_UP)
-+						choice = (choice + mod_stage_count() - 1u) % mod_stage_count();
++						choice = (choice + mod_stage_choices() - 1u) % mod_stage_choices();
 +				}
 +		if (choosing)
 +		{

@@ -42,8 +42,9 @@ the console's continue does with turtles. Without the other game's data, the cho
 
 **OPTIONS > MOD**:
 
-- **STAGE**: **TURTLES** (the turtle game's own stages), **SPRINGFIELD** or **KRUSTYLAND**: where the games start.
-  Springfield is followed by Krustyland, and Krustyland by the turtle game's stages from their first.
+- **STAGE**: **TURTLES** (the turtle game's own stages), **SPRINGFIELD**, **KRUSTYLAND** or **CEMETERY**: where the
+  games start. Springfield is followed by Krustyland, Krustyland by the cemetery, and the cemetery by the turtle game's
+  stages from their first.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
@@ -54,7 +55,8 @@ the console's continue does with turtles. Without the other game's data, the cho
   keeps the compact row there too.
 
 All three are kept in `tmnt.ini` (`mod_stage=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` or `2`, `TMNT_GOONS=1` or `0`,
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `4` (3 the cemetery's forest, 4 its
+cemetery part), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -194,9 +196,10 @@ entry has them (left and right a letter, a button the next), then BEST 10 PLAYER
 
 In TMNT, OPTIONS > MOD > STAGE chooses the stage; in TMNT Arcade, up and down on the screen where the players choose
 their characters: **TURTLES**, the turtle game's own stages as they are; **SPRINGFIELD**, the other game's first
-stage, its downtown; or **KRUSTYLAND**, its second. Nothing of the turtle game's is taken away: Springfield is played first, then Krustyland, and after it the
-turtle game's stages follow from their first (chosen, Krustyland starts there and the turtle game's follow).
-`TMNT_STAGE=1` or `TMNT_STAGE=2` chooses one from the start, for tests.
+stage, its downtown; **KRUSTYLAND**, its second; or **CEMETERY**, its third. Nothing of the turtle game's is taken
+away: Springfield is played first, then Krustyland, then the cemetery, and after it the turtle game's stages follow
+from their first (a later stage chosen starts there, and the ones after it follow). `TMNT_STAGE=1` to `4` chooses one
+from the start, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -311,6 +314,20 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   by the seat, or the extra character the player is), screaming and falling into the distance; then the cliff's
   face scrolling up past the family, and all of it growing dark. Attack or jump skips it after its first four
   seconds. Then the turtle game's stages follow.
+
+### The cemetery, the other game's third stage (under way)
+
+That game's third stage, the Springfield Discount Cemetery, is two parts: a forest, then the cemetery itself. **The
+forest is in** (`stage3.bin`; that game's step 6, its map scene 86, whose maps and blocks are scene 85's): its
+backdrop, both layers, in its own colours; its enemies from its list, on its own engine as the other stages: the
+goons (plain, with a hat that never throws it, with an umbrella walking in, running in or floating down, with bombs
+throwing one as they run in, the striker, the one that keeps away), the zombies, which come up out of the ground
+where its list has them, the one that takes hold of a player, and the ghost on a rope; its seven locks while more
+than two enemies are about, its four waves of zombies, its last lock until none are; the turtle game's Foot soldiers
+beside them; its tune (that game's song 84) and its title, STAGE 3, DISCOUNT CEMETERY. It has no boss: at its end the
+lightning lights the screen white with that game's thunder (its story actor's stage cue), and the stage is over. The
+cemetery itself (its long ride down and its two gangsters) is to come; until then the turtle game's stages follow the
+forest.
 
 ### The other game's stage engine
 
