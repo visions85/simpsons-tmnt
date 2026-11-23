@@ -1,11 +1,13 @@
 #!/bin/sh
 # Runs mod/tests/stages.txt on the other game's stages, played on its own stage engine, and checks them through and
 # the order they come in. Krustyland (TMNT_STAGE=2), with the other game's characters and with the turtles: its
-# enemies must come in from its list (30 or more), its lock and its waves must come and go, its camera must reach its
-# record's last entry (the screen at 1871 across, the boss's part) and then the turtle game's first area must follow
-# (the backdrop no longer wanted, the layer at the area's own height, 256; a game over shows another). Springfield
+# enemies must come in from its list (30 or more), its lock and its waves must come and go, its teacup ride must
+# put in its riders, go once the police car stops and be over, its camera must reach its record's last entry (the
+# screen at 1871 across, the boss's part) and then the turtle game's first area must follow (the backdrop no longer
+# wanted, the layer at the area's own height, 256; a game over shows another). Springfield
 # (TMNT_STAGE=1): its camera must reach its last entry (1359), its closing scene must end, and Krustyland must follow
-# (its camera starting at 0, 0). Ends with 1 when a run is not so.
+# (its camera starting at 0, 0). Krustyland again with eight players (mod/tests/stages_eight.txt): the same, and its
+# spawn level must go past four players' (to 7: players 5 to 8 count). Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,11 +16,11 @@ frames=${1:-40000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-# run NAME STAGE CHARACTERS: the run's log lines that count
+# run NAME STAGE CHARACTERS [SCRIPT]: the run's log lines that count
 run() {
-	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 build/bin/tmnt_game_headless \
-		--script "$here/stages.txt" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over" > "$results/$1"
+	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
+		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
+		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|teacup ride|^trace " > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -27,22 +29,28 @@ krustyland() {
 		/comes in on the other game/ { came++ }
 		/a lock while/ { locks++ }
 		/its waves are over/ { waves = 1 }
+		/the teacup ride is over/ { ride = 1 }
 		/goes on to its record.s entry 1/ { at_end = 1 }
 		at_end && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+		/^trace / { if ($8 + 0 > level) level = $8 + 0 }
 		END {
-			bad = came < 30 || !locks || !waves || !at_end || !after
-			printf "%s: %s %d enemies from its list, %d locks, its waves %s, %s, %s\n", name, bad ? "FAILED" : "passed", came,
-				locks, waves ? "over" : "NOT OVER", at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
-				after ? "the turtle game'"'"'s first area after it" : "NO TURTLE AREA AFTER IT"
-		}' "$results/$1"
+			bad = came < 30 || !locks || !waves || !ride || !at_end || !after || (want_level && level < want_level)
+			printf "%s: %s %d enemies from its list, %d locks, its waves %s, its teacup ride %s, %s, %s%s\n", name,
+				bad ? "FAILED" : "passed", came, locks, waves ? "over" : "NOT OVER", ride ? "over" : "NOT OVER",
+				at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
+				after ? "the turtle game'"'"'s first area after it" : "NO TURTLE AREA AFTER IT",
+				want_level ? sprintf(", its spawn level up to %d", level) : ""
+		}' want_level="${3:-0}" "$results/$1"
 }
 
 run krusty_simpsons 2 4,5,6,7 &
 run krusty_turtles 2 0,1,2,3 &
 run springfield 1 0,1,2,3 &
+run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
+krustyland krusty_eight "Krustyland, eight players" 7 > "$results/4"
 awk '
 	/goes on to its record.s entry 1/ { at_end = 1 }
 	/closing scene is over/ { over = 1 }
@@ -53,8 +61,8 @@ awk '
 			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END", over ? "its closing scene over" : "ITS CLOSING SCENE NOT OVER",
 			next_stage ? "Krustyland after it" : "NO KRUSTYLAND AFTER IT"
 	}' "$results/springfield" > "$results/3"
-cat "$results/1" "$results/2" "$results/3"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3"; then
+cat "$results/1" "$results/2" "$results/3" "$results/4"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4"; then
 	rm -r "$results"
 	exit 1
 fi

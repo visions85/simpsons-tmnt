@@ -456,6 +456,16 @@ MORE_GOONS = (
     dict(kind=0x0F, table_size=1, page=6, strikes={}, flying={}, body_box=120),
     dict(kind=0x94, table_size=16, page=6, strikes={}, flying={}, marked={0x07: (32, 32, 16, 40, 8), 0x0F: (0, 64, 0, 40, 8)},
          charge=(0x05, (0, 48, 0, 32, 8)), tables=(0x21E71, 0x21EE1), body_box=WRESTLER_BODY_BOX),
+    # 88: Krustyland's teacup goon, a fat goon in a teacup of the stage's ride (its own code there:
+    # objects/teacup_goon_ride.c), in the stage's palette: its five animations (00 sitting, 01 its walk, 02 the
+    # cup spinning, 03 landed after a knock, 04 knocked), its spin with the box it strikes with as it leaps off the
+    # ride and as it charges (the program's hit box record 7CD6: 16 a side, 16 up, 16 high; its damage 12 of a
+    # life of 40); beaten, its man tumbles out of the cup (the set 81's 17 or 39 flying, 3B or 3A lying). Its
+    # setup record is 02FE01 (its life 8). Its 'tables': the program's from the riders out at once by the players
+    # (02FDA2) to the ride's table of cosines (02FE8F, 64), whole
+    dict(kind=0x88, setup=0x2FE01, table_size=5, page=3, strikes={}, flying={0x02: (0, 16, 16, 16, 4)},
+         extras=((0x81, 0x17, None), (0x81, 0x39, None), (0x81, 0x3B, None), (0x81, 0x3A, None)),
+         tables=(0x2FDA2, 0x2FECF)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

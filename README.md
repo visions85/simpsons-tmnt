@@ -73,10 +73,14 @@ those who choose, short (LEO, MIKE, DON, RAPH, LISA, BART, MARGE, HOMER), every 
 stage's choice (`src/system/mod_select.c`, `eight_layout`). A coin of players 5 to 8's alone brings the coin's
 screen up, as one of the four's does.
 
-With more than four players, more of the other game's enemies are about at once (one more a player in
-Springfield; on the turtle stages one a player) and the wrestler has 16 more life a player; the tables both games
-go by stop at four players, and past four they are as for four. The turtle game's own enemies come as they always
-do (its spawns go by its difficulty, not its players).
+With more than four players, the other game's stages grow harder with each of players 5 to 8, as they do with the
+first four: the spawn level goes on rising (to 7, so the records the list keeps for bigger games come in), one more
+enemy is allowed about for each, the locks, the waves and the teacup ride each wait for one more enemy fewer
+before they let the screen go on, one more teacup goon may be out at once, the wrestler has 16 more life, and the
+goons' rank (their speed and their readiness to strike) goes on rising by its step for a player, 3, to 25 with
+eight. On the turtle stages one more of the other game's enemies comes a player, with the same rank. Where a table
+of that game's has only four players' entries (a goon's waits before its blows), past four it is as for four. The
+turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players).
 
 At an area's end, players 5 to 8 go out with the four, as the game takes its four out (`src/scenes/area_exits.c`,
 each of its loops over the four's turtles going on to theirs, `next_seat_object`): they walk to the spot and
@@ -168,9 +172,19 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   the screen and sends in its waves: three goons under balloons (the third with three players or more), and the
   screen moves on once they are down.
 - **Its tune and its title:** that game's tune for the stage, and STAGE 2, KRUSTYLAND.
+- **Its teacup ride:** that game's, on the big pond-red ring of its backdrop. Once fewer than two enemies are about
+  (the screen held meanwhile) three arms of the ride, not seen, swing six teacup goons round it, each a fat goon in a
+  teacup, sitting in their cups. The police car (Lou and Eddie, where it stops, as in Springfield) stops, and 64
+  frames later the cups spin; then each goon leaps off its cup when its arm comes round to the front, down onto
+  the floor, striking as it lands (a goon's second only once its first has landed, and no more out at once than
+  the players allow: 2, 3, 4, 5). Landed, it sits a moment and fights: it comes level with its player in depth,
+  keeping its distance, spins and charges across at it, striking as it goes, until a side of the screen turns it
+  back with a hop. Hit, it is knocked up and away; beaten, its man tumbles out of the cup, lies a moment and is
+  gone. While the ride is on the screen's left the screen is held; once every goon is beaten it sends in a last
+  goon, and the screen moves on. Its sounds are that game's.
 
-Not yet: its things (its rides, its doors, the girl with the burger, its food and things to throw), its boss (the
-Krusty balloon) and its closing scene. For now the stage is over once the screen reaches its end, at the
+Not yet: its other things (its rides' other parts, its doors, the girl with the burger, its food and things to
+throw), its boss (the Krusty balloon) and its closing scene. For now the stage is over once the screen reaches its end, at the
 boardwalk, with nobody left about.
 
 ### The other game's stage engine
@@ -187,8 +201,8 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   speed); walking to the front or the back past the stage's lines moves it down or up, 2 pixels a frame. The
   turtle game's own push at the screen's edges is off on these stages: a player there just walks.
 - **The list** comes as there: each record when the camera reaches it, in order. With more enemies about than the
-  level allows (the players less one, counting four at most, plus the difficulty setting; one more allowed for
-  each player past four) the camera holds and nothing comes. A record that needs a higher level, or whose list in
+  level allows (the players less one plus the difficulty setting, up to 7; one more allowed for each player past
+  four) the camera holds and nothing comes. A record that needs a higher level, or whose list in
   that game is full, is passed over. Those a door or a car lets out come after their wait.
 - **Its events:** a lock holds the camera while more enemies than its number are about; Krustyland's waves hold it
   while they run, each wave coming once the last is down.
@@ -400,7 +414,7 @@ suits, 22, 24 and 26 the same without their helmets, 27 the clown on a ball, 28 
 man with a mallet, 30 the ghost on a rope, 31 the swarm, 32 to 34 the goon with its other behaviours, 35 the
 one with a hat with its other, 36 the robot, 37 to 39 the cat, the squirrel and the dog, 40 the bluebird, 41 the rabbit that stands about, 42 to 44 the newspaper box, the sign and the barrel, 45
 Springfield's things only seen, 46 to 48 its round sign, flower pot and bowling ball, 49 its parked car's top, 50 the
-wrestler; `TMNT_NO_BOSS=1` leaves Springfield's boss out).
+wrestler, 51 Krustyland's teacup goon, which comes only with its ride; `TMNT_NO_BOSS=1` leaves Springfield's boss out).
 
 ### Things to pick up
 
@@ -450,8 +464,9 @@ mod/tools/sheets.py           review sheets of both games' animations (needs Pil
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
-mod/tests/check_stages.sh     plays both of the other game's stages through on its engine (mod/tests/stages.txt), and checks
-                              the camera, the locks, the waves, the ends, and that the stages follow in order
+mod/tests/check_stages.sh     plays both of the other game's stages through on its engine (mod/tests/stages.txt, and
+                              Krustyland with eight players: stages_eight.txt), and checks the camera, the locks, the
+                              waves, the teacup ride, the ends, players 5 to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 ```

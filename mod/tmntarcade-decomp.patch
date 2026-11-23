@@ -110,7 +110,7 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..b51e6aa 100644
+index a0895c2..74cd1bc 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -41,6 +41,195 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
@@ -155,7 +155,7 @@ index a0895c2..b51e6aa 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 51u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 52u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -3001,10 +3001,10 @@ index ae4773a..fb97c12 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..fcf0f20 100644
+index 886f6e7..118e334 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,88 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,89 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -3071,6 +3071,7 @@ index 886f6e7..fcf0f20 100644
 +int mod_simpsons_camera_y(void);
 +void mod_simpsons_camera_hold(bool x, bool y);
 +void mod_simpsons_floor_rule(uint32_t object);
++unsigned mod_simpsons_more_about(void);
 +void mod_simpsons_floor_before(uint32_t object);
 +void mod_springfield_bases(unsigned height);
 +void mod_simpsons_spawns(void);
@@ -3095,10 +3096,10 @@ index 886f6e7..fcf0f20 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..ee352ed
+index 0000000..8b71277
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,7754 @@
+@@ -0,0 +1,8306 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -3141,7 +3142,8 @@ index 0000000..ee352ed
 +	EDGE = 25,              /* a hop up or down a ledge of the stage's, as a Foot soldier's */
 +	ANIMAL = 29,            /* an animal that harms nobody */
 +	WRESTLER = 30,          /* the first stage's boss */
-+	ROBOT_HURT = 26, PIECE = 27, PART = 28 };       /* the robot hit or beaten; a piece of it; the part it sends off */
++	ROBOT_HURT = 26, PIECE = 27, PART = 28,         /* the robot hit or beaten; a piece of it; the part it sends off */
++	TEACUP = 31 };          /* Krustyland's teacup goon */
 +
 +/* the animations of its set */
 +enum
@@ -4010,7 +4012,10 @@ index 0000000..ee352ed
 +   the time's there are none), at most 1F */
 +static unsigned rank(void)
 +{
-+	const unsigned sum = DATA8(behaviour() + 176u) + DATA8(behaviour() + 177u + (players() - 1u));
++	/* (its players' term goes on rising past four as it rises from three to four: 3 a player more there) */
++	const unsigned more = players_all() > 4u ? players_all() - 4u : 0u;
++	const unsigned sum = DATA8(behaviour() + 176u) + DATA8(behaviour() + 177u + (players() - 1u))
++		+ more * (unsigned)(DATA8(behaviour() + 177u + 3u) - DATA8(behaviour() + 177u + 2u));
 +
 +	return sum < 0x1Fu ? sum : 0x1Fu;
 +}
@@ -8148,6 +8153,8 @@ index 0000000..ee352ed
 +
 +/* ---- the goon ---- */
 +
++static void teacup_enter(uint32_t object, goon *g);
++
 +static void enter(uint32_t object, goon *g)
 +{
 +	unsigned life;
@@ -8234,6 +8241,11 @@ index 0000000..ee352ed
 +	if (g->type == 50u)
 +	{
 +		wrestler_enter(object, g);
++		return;
++	}
++	if (g->type == 51u)             /* (Krustyland's teacup goon: on its ride: system's teacup section) */
++	{
++		teacup_enter(object, g);
 +		return;
 +	}
 +	if (flyer(g->type))
@@ -9730,7 +9742,8 @@ index 0000000..ee352ed
 +	{
 +		const goon *g = goon_of(object);
 +
-+		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type))
++		if (OBJECT(object)->flags != 0u && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && g->hat == 0u && !animal(g->type)
++			&& !(g->type == 51u && g->step < 5u))       /* (a teacup goon still on its ride is not about) */
 +			count++;
 +	}
 +	return count;
@@ -10537,6 +10550,526 @@ index 0000000..ee352ed
 +		area_entry_done = 0xFFu;
 +}
 +
++/* ---- Krustyland's teacup ride and its teacup goons ----
++
++   As there (its objects/teacup_goon_ride.c), the mod's own objects. The ride (the list's record of its type 0F) is a
++   hub that is not seen, 64 right of its record, behind the floor's back over the big pond of its backdrop. Once
++   fewer than two enemies are about (the camera held meanwhile) it puts in three arms, not seen, a third of a turn
++   apart, 128 round it (half that in depth), each with two riders, teacup goons, half a turn apart, 64 round the arm
++   (a quarter in depth). The arms go round once the ride waits for the police car's stop (the car of the list's
++   records EC), a step a frame, the riders twice as fast round theirs; the riders show sitting in their cups, and
++   spinning from 64 frames after the car stops. Then each rider leaps off when its arm comes round to the front (a
++   rider's second only once its first has landed, and none while more are out than the players allow: 2, 3, 4, 5 for
++   1 to 4), down and toward the players (up at 4 a frame, under a gravity of 0.125, 2 a frame to the front, across at
++   up to 2), striking all the way; landed (6B00), it sits 64 frames and fights: it comes level with its target in
++   depth, keeping 64 across from it, spins 16 frames, and charges across at 3 a frame, striking one frame in eight,
++   until a side of the screen turns it back with a hop. Hit, it is knocked up and away (6300), lands (6B00) and sits
++   again; beaten (6C00), its man tumbles out of the cup, lies a moment, blinks and is gone. While the ride is on the
++   left of the screen it holds the camera. Once every rider is down and beaten, it puts in a last goon, 160 right of
++   it and 96 to the front, and is gone. */
++enum { TEACUP_TYPE = 51, TEACUP_PIECE = 12, TC_ARMS = 3, TC_RIDERS = 2 };
++/* the teacup goon's animations (its block's): sitting, its walk, spinning, landed, knocked; its man flying out (two
++   looks) and lying (two) */
++enum { TA_SIT, TA_WALK, TA_SPIN, TA_LANDED, TA_KNOCKED, TA_MAN_FLY, TA_MAN_FLY_2, TA_MAN_LIE, TA_MAN_LIE_2 };
++/* a rider's steps */
++enum { TS_WAIT = 1, TS_SHOWN, TS_RIDING, TS_LEAVING, TS_LEAP, TS_SIT, TS_APPROACH, TS_PAUSE, TS_CHARGE, TS_HOP, TS_HOP_SIT,
++	TS_KNOCKED, TS_KNOCKED_SIT };
++/* its tables (the block's 'tables': 02FDA2 on): the riders out at once by the players, the cosines */
++enum { TT_OUT = 0x00, TT_COSINES = 0xED };
++
++static struct
++{
++	bool on, car_stopped;
++	int x, y;                       /* the hub, on the stage's map (y the map's line its feet are on) */
++	unsigned step, timer, arms, out;
++	bool too_many_out;
++	struct
++	{
++		bool on;
++		uint8_t angle;
++		unsigned step, timer, riders;
++		struct { uint32_t object; uint8_t angle, leave_turn; } rider[TC_RIDERS];
++	} arm[TC_ARMS];
++} g_ride;
++
++static uint32_t teacup_table(unsigned offset)
++{
++	const uint32_t block = mod_goon_block_of(TEACUP_TYPE);
++
++	return block ? DATA32(block + 4u + 4u * DATA32(block) + 188u) + offset : 0u;
++}
++
++/* a point at 'angle' and 'radius' round a centre (orbit_offset): across, and in depth (that game's y, up the screen) */
++static void teacup_orbit(uint8_t angle, unsigned radius, int *dx, int *dy)
++{
++	const unsigned quarter = angle & 0x3Fu;
++	int x = (int)((DATA8(teacup_table(TT_COSINES + quarter)) * radius) >> 8);
++	int y = (int)((DATA8(teacup_table(TT_COSINES + 0x3Fu - quarter)) * radius) >> 8);
++
++	if (angle & 0x40u)
++	{
++		const int swap = y;
++
++		y = x;
++		x = swap;
++	}
++	if (angle & 0x80u)
++		y = -y;
++	if ((angle & 0xC0u) != 0u && (angle & 0xC0u) != 0xC0u)
++		x = -x;
++	*dx = x;
++	*dy = y;
++}
++
++/* an object put at a place on the stage's map: its place on the screen, as the stage's list puts its things */
++static void teacup_place(uint32_t object, int map_x, int map_y)
++{
++	const int screen_x = map_x - mod_simpsons_camera_x() + 96, depth = 256 - map_y + (mod_simpsons_camera_y() - 16);
++
++	OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((screen_x - 0x1A0) * 256));
++	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++}
++
++static bool teacup_rider_of(uint32_t object, unsigned *arm, unsigned *slot)
++{
++	for (unsigned a = 0; a < TC_ARMS; a++)
++		for (unsigned r = 0; r < TC_RIDERS; r++)
++			if (g_ride.arm[a].on && g_ride.arm[a].rider[r].object == object)
++			{
++				*arm = a;
++				*slot = r;
++				return true;
++			}
++	return false;
++}
++
++static void teacup_log(const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: the teacup ride %s\n", (unsigned long long)tmnt_board.frame, what);
++}
++
++/* the list's record of the ride: its hub at 'map_x' across, its feet on the map's line 'map_y' */
++static void teacup_ride_start(int map_x, int map_y)
++{
++	memset(&g_ride, 0, sizeof(g_ride));
++	if (mod_goon_block_of(TEACUP_TYPE) == 0u)
++		return;
++	g_ride.on = true;
++	g_ride.x = map_x;
++	g_ride.y = map_y;
++	g_ride.step = 1u;
++	teacup_log("is put in");
++}
++
++static void teacup_put_in_arms(void)
++{
++	uint8_t angle = 0x40u;
++
++	g_ride.arms = 0u;
++	for (unsigned a = 0; a < TC_ARMS; a++, angle = (uint8_t)(angle + 0x55u))
++	{
++		unsigned riders = 0;
++
++		g_ride.arm[a].on = true;
++		g_ride.arm[a].angle = angle;
++		g_ride.arm[a].step = 1u;
++		g_ride.arm[a].timer = 1u;
++		for (unsigned r = 0; r < TC_RIDERS; r++)
++		{
++			const uint32_t rider = springfield_put(TEACUP_TYPE, 0x100, 0x100, 0u, 0u, 0u, 0u);
++
++			g_ride.arm[a].rider[r].object = rider;
++			g_ride.arm[a].rider[r].angle = (uint8_t)(0x40u - 0x80u * r);
++			g_ride.arm[a].rider[r].leave_turn = (uint8_t)(TC_RIDERS - r);
++			riders += rider != 0u;
++		}
++		g_ride.arm[a].riders = riders;
++		g_ride.arms++;
++	}
++	teacup_log("puts in its arms and riders");
++}
++
++/* where an arm is, and a rider of it */
++static void teacup_arm_at(unsigned a, int *x, int *y)
++{
++	int dx, dy;
++
++	teacup_orbit(g_ride.arm[a].angle, 0x80u, &dx, &dy);
++	*x = g_ride.x + dx;
++	*y = g_ride.y - dy / 2;
++}
++
++static void teacup_rider_at(unsigned a, unsigned r, int *x, int *y)
++{
++	int dx, dy;
++
++	teacup_arm_at(a, x, y);
++	teacup_orbit(g_ride.arm[a].rider[r].angle, 0x40u, &dx, &dy);
++	*x += dx;
++	*y -= dy / 4;
++}
++
++/* each frame of Krustyland (mod_springfield_spawns): the hub's steps, its arms' and its riders' places on it */
++static void teacup_ride_frame(void)
++{
++	const unsigned enemies = springfield_enemies(), players_counted = players() < 4u ? players() : 4u;
++	const unsigned more = mod_simpsons_more_about();        /* (players 5 to 8: one more about for each) */
++
++	if (!g_ride.on)
++		return;
++	switch (g_ride.step)
++	{
++	case 1:         /* (the camera held until fewer than two enemies are about: the arms in) */
++		mod_simpsons_camera_hold(true, false);
++		if (enemies < 2u + more)
++		{
++			teacup_put_in_arms();
++			g_ride.step = 2u;
++		}
++		break;
++	case 2:         /* (until the police car stops) */
++		if (g_ride.car_stopped)
++		{
++			g_ride.timer = 0x40u;
++			g_ride.step = 3u;
++			teacup_log("goes: the police car has stopped");
++		}
++		break;
++	case 3:
++		if (--g_ride.timer == 0u)
++			g_ride.step = 4u;
++		break;
++	case 4:
++		if (enemies < 2u + more)
++			g_ride.step = 5u;
++		break;
++	default:        /* (every rider down and beaten: a last goon, and the ride is gone) */
++		if (g_ride.arms == 0u && g_ride.out == 0u)
++		{
++			const int screen_x = g_ride.x + 160 - mod_simpsons_camera_x() + 96;
++			const int depth = 256 - (g_ride.y + 96) + (mod_simpsons_camera_y() - 16);
++
++			springfield_put(0u, screen_x, depth < 0x10 ? 0x10 : depth, 0u, 0u, 0u, 2u);
++			g_ride.on = false;
++			teacup_log("is over: its last goon");
++			return;
++		}
++		break;
++	}
++	/* (while it is on the screen's left the camera is held; more out than the players allow, and no more leave) */
++	if (g_ride.x - mod_simpsons_camera_x() < 0xE0 - 0x40)
++		mod_simpsons_camera_hold(true, false);
++	g_ride.too_many_out = g_ride.out > DATA8(teacup_table(TT_OUT + players_counted)) + more;
++	for (unsigned a = 0; a < TC_ARMS; a++)
++	{
++		if (!g_ride.arm[a].on)
++			continue;
++		switch (g_ride.arm[a].step)
++		{
++		case 1:         /* (it waits until the hub waits for the car) */
++			if (g_ride.step == 2u)
++				g_ride.arm[a].step = 2u;
++			break;
++		case 2:         /* (round, until 64 frames after the car stops) */
++			g_ride.arm[a].angle--;
++			if (g_ride.step == 3u)
++			{
++				g_ride.arm[a].timer = 0x40u;
++				g_ride.arm[a].step = 3u;
++			}
++			break;
++		case 3:         /* (round for 64 frames more) */
++			g_ride.arm[a].angle--;
++			if (--g_ride.arm[a].timer == 0u)
++				g_ride.arm[a].step = 4u;
++			break;
++		default:        /* (round until its riders are off: then gone) */
++			g_ride.arm[a].angle--;
++			if (g_ride.arm[a].riders == 0u)
++			{
++				g_ride.arm[a].on = false;
++				g_ride.arms--;
++			}
++			break;
++		}
++	}
++}
++
++static void teacup_enter(uint32_t object, goon *g)
++{
++	OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & 0x40u) | 0x01u);    /* (not seen, out of the blows' reach) */
++	stand_still(object);
++	OBJECT(object)->height = 0u;
++	OBJECT(object)->height_speed = 0;
++	OBJECT(object)->damage = 0x301u;        /* (its strike: 12 of a life of 40 there, 3 bars) */
++	g->target = NOBODY;
++	g->step = TS_WAIT;
++	play(object, g, TA_SIT);
++	OBJECT(object)->routine = TEACUP;
++}
++
++static void teacup_target(uint32_t object, goon *g)
++{
++	if (g->target >= NOBODY || !in_play(g->target) || (tmnt_board.frame & 0xFu) == 0u)
++		g->target = (uint8_t)nearest_player(object);
++}
++
++/* (on the screen and on the floor: off a side of the screen it hops back; at the floor's back or front it turns) */
++static void teacup_keep_on_screen(uint32_t object, goon *g)
++{
++	const int screen_x = (int16_t)OBJECT(object)->screen_x, depth = (int16_t)OBJECT(object)->screen_y;
++	const int back = mod_krustyland() ? 0x7C : 0x6C;
++
++	if ((depth >= back && OBJECT(object)->y_speed > 0) || (depth <= 0x10 && OBJECT(object)->y_speed < 0))
++		OBJECT(object)->y_speed = (int16_t)-OBJECT(object)->y_speed;
++	if (screen_x >= 0x60 && screen_x < 0x1A0)
++	{
++		g->stay = 0u;
++		return;
++	}
++	if (g->stay != 0u)              /* (already hopping back) */
++		return;
++	g->stay = 1u;
++	OBJECT(object)->x_speed = (int16_t)(-(OBJECT(object)->x_speed / 2));
++	if (OBJECT(object)->x_speed == 0)
++		OBJECT(object)->x_speed = screen_x < 0x100 ? 0x100 : -0x100;
++	OBJECT(object)->y_speed = (int16_t)((roll(object) & 0x80u) ? 0x80 : -0x80);
++	OBJECT(object)->height_speed = 0x200;
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	play(object, g, TA_WALK);
++	g->step = TS_HOP;
++}
++
++static void teacup_fight(uint32_t object, goon *g)
++{
++	const uint32_t target = SEAT_OBJECT(g->target & 7u);
++	const int dx = across(object, target), dy = in_depth(object, target);
++
++	teacup_target(object, g);
++	switch (g->step)
++	{
++	case TS_APPROACH:       /* (level with its target in depth, 64 across from it, by its side) */
++		play(object, g, TA_WALK);
++		OBJECT(object)->x_speed = abs(dx) < 0x40 ? (int16_t)(g->way_round ? -0x100 : 0x100) : 0;
++		OBJECT(object)->y_speed = abs(dy) < 3 ? 0 : (int16_t)(dy > 0 ? 0x100 : -0x100);
++		if (abs(dy) < 3 && abs(dx) >= 0x40)
++		{
++			stand_still(object);
++			play(object, g, TA_SPIN);
++			g->timer = 0x10u;
++			g->step = TS_PAUSE;
++		}
++		break;
++	case TS_PAUSE:          /* (it spins a moment, then charges at it) */
++		if (--g->timer == 0u)
++		{
++			OBJECT(object)->x_speed = dx < 0 ? -0x300 : 0x300;
++			face(object, dx);
++			OBJECT(object)->attack = (OBJECT(object)->flags & 0x40u) ? 0x80u : 0u;
++			g->timer = 0u;
++			g->step = TS_CHARGE;
++		}
++		break;
++	case TS_CHARGE:         /* (across until a side of the screen turns it, striking one frame in eight) */
++		if ((++g->timer & 7u) == 0u)
++			OBJECT(object)->flags |= 4u;
++		else
++			OBJECT(object)->flags &= (uint8_t)~0xCu;
++		break;
++	}
++	move_object(object);
++	teacup_keep_on_screen(object, g);
++}
++
++static void teacup(uint32_t object, goon *g)
++{
++	unsigned a = 0, r = 0;
++	const bool on_ride = teacup_rider_of(object, &a, &r);
++
++	if (g->step <= TS_LEAVING)
++	{
++		int x, y;
++
++		if (!on_ride)   /* (its ride is gone: off at once) */
++		{
++			g->step = TS_LEAVING;
++			goto leave;
++		}
++		g_ride.arm[a].rider[r].angle = (uint8_t)(g_ride.arm[a].rider[r].angle + (g_ride.arm[a].step >= 2u ? 2u : 0u));
++		teacup_rider_at(a, r, &x, &y);
++		teacup_place(object, x, y);
++		stand_still(object);
++		if (g->step == TS_WAIT && g_ride.arm[a].step >= 2u)    /* (shown, sitting in its cup) */
++		{
++			OBJECT(object)->flags |= 0x80u;
++			g->step = TS_SHOWN;
++		}
++		if (g->step == TS_SHOWN && g_ride.arm[a].step >= 3u)   /* (spinning) */
++		{
++			play(object, g, TA_SPIN);
++			g->step = TS_RIDING;
++		}
++		if (g->step == TS_RIDING && g_ride.arm[a].step >= 4u)
++			g->step = TS_LEAVING;
++		if (g->step != TS_LEAVING)
++			return;
++		/* (its turn, and its arm at the front, its cup on its own arm's far side) */
++		if (g_ride.arm[a].riders > g_ride.arm[a].rider[r].leave_turn || g_ride.too_many_out
++			|| (uint8_t)(g_ride.arm[a].angle + 0x60u) >= 0x40u || (g_ride.arm[a].rider[r].angle & 0x7Fu) < 8u)
++			return;
++leave:
++		g_ride.out++;
++		OBJECT(object)->x_speed = (int16_t)(2 * (roll(object) & 0xFFu));
++		if (roll(object) & 1u)
++			OBJECT(object)->x_speed = (int16_t)-OBJECT(object)->x_speed;
++		OBJECT(object)->y_speed = -0x200;
++		OBJECT(object)->height_speed = 0x400;
++		OBJECT(object)->flags |= 0x86u;         /* (seen, in the blows' reach, striking) */
++		OBJECT(object)->attack = 0u;
++		play(object, g, TA_SPIN);
++		g->step = TS_LEAP;
++		return;
++	}
++	switch (g->step)
++	{
++	case TS_LEAP:           /* (down off the ride, striking, onto the floor) */
++		move_object_with_height(object);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x20);
++		if ((int16_t)OBJECT(object)->height <= 0 && OBJECT(object)->height_speed < 0)
++		{
++			OBJECT(object)->height = 0u;
++			stand_still(object);
++			OBJECT(object)->height_speed = 0;
++			effect(0x6B00u, 0u);
++			if (on_ride && g_ride.arm[a].riders != 0u)
++				g_ride.arm[a].riders--;
++			if (on_ride)
++				g_ride.arm[a].rider[r].object = 0u;
++			OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0xCu) | 0x82u);
++			play(object, g, TA_SIT);
++			g->timer = 0x40u;
++			g->step = TS_SIT;
++		}
++		break;
++	case TS_SIT:            /* (64 frames, then at the nearest player) */
++	case TS_HOP_SIT:
++	case TS_KNOCKED_SIT:
++		if (--g->timer == 0u)
++		{
++			g->target = (uint8_t)nearest_player(object);
++			g->way_round = (uint8_t)(g->way_round ^ 1u);
++			g->step = TS_APPROACH;
++		}
++		break;
++	case TS_APPROACH:
++	case TS_PAUSE:
++	case TS_CHARGE:
++		teacup_fight(object, g);
++		break;
++	case TS_HOP:            /* (back from a side of the screen, landing as from its leap) */
++	case TS_KNOCKED:
++		move_object_with_height(object);
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x20);
++		if ((int16_t)OBJECT(object)->height <= 0 && OBJECT(object)->height_speed < 0)
++		{
++			OBJECT(object)->height = 0u;
++			stand_still(object);
++			OBJECT(object)->height_speed = 0;
++			effect(0x6B00u, 0u);
++			OBJECT(object)->flags |= 2u;
++			play(object, g, g->step == TS_KNOCKED ? TA_LANDED : TA_SIT);
++			g->timer = g->step == TS_KNOCKED ? 0x20u : 0x40u;
++			g->step = g->step == TS_KNOCKED ? TS_KNOCKED_SIT : TS_HOP_SIT;
++		}
++		else if (g->step == TS_HOP)
++			teacup_keep_on_screen(object, g);
++		break;
++	}
++}
++
++/* its man, out of its cup as it is beaten: up and away (4 a frame, a gravity of 0.09), lying 32 frames, blinking */
++static uint32_t teacup_man(uint32_t object)
++{
++	const bool second = (roll(object) & 1u) != 0u;
++	const uint32_t man = put_thing(object, second ? TA_MAN_FLY_2 : TA_MAN_FLY, 0, 16);
++	goon *m;
++
++	if (!man)
++		return 0u;
++	m = goon_of(man);
++	m->hat = TEACUP_PIECE;
++	m->variant = second;
++	m->step = 0u;
++	OBJECT(man)->flags = (uint8_t)((OBJECT(man)->flags & 0x40u) | 0x80u);         /* (seen, harming nobody) */
++	OBJECT(man)->x_speed = (int16_t)(0x100 | (roll(object) & 0xFFu));
++	if ((int16_t)OBJECT(object)->screen_x >= 0x100)
++		OBJECT(man)->x_speed = (int16_t)-OBJECT(man)->x_speed;
++	face(man, OBJECT(man)->x_speed);
++	OBJECT(man)->height_speed = 0x400;
++	return man;
++}
++
++static void run_teacup_man(uint32_t man, goon *m)
++{
++	if (m->step == 0u)
++	{
++		move_object_with_height(man);
++		OBJECT(man)->height_speed = (int16_t)(OBJECT(man)->height_speed - 0x18);
++		if ((int16_t)OBJECT(man)->height <= 0 && OBJECT(man)->height_speed < 0)
++		{
++			OBJECT(man)->height = 0u;
++			stand_still(man);
++			OBJECT(man)->height_speed = 0;
++			set_animation(0u, man, animation_address(m->variant ? TA_MAN_LIE_2 : TA_MAN_LIE));
++			m->timer = 0x20u;
++			m->step = 1u;
++		}
++		return;
++	}
++	OBJECT(man)->flags ^= 0x80u;
++	if (--m->timer == 0u)
++	{
++		m->hat = 0u;
++		remove_object(man);
++	}
++}
++
++static void teacup_hit(uint32_t object, goon *g)
++{
++	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++	unsigned a, r;
++
++	if (teacup_rider_of(object, &a, &r))    /* (hit on its way off the ride: off it, as if it had landed) */
++	{
++		if (g_ride.arm[a].riders != 0u)
++			g_ride.arm[a].riders--;
++		g_ride.arm[a].rider[r].object = 0u;
++	}
++	OBJECT(object)->routine = TEACUP;
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	effect(MOD_SOUND_HIT, 0xA8u);
++	if (OBJECT(object)->health == 0u && OBJECT(object)->health_bars == 0u)    /* (beaten) */
++	{
++		effect(0x6C00u, 0u);
++		if (g_ride.out != 0u)
++			g_ride.out--;
++		teacup_man(object);
++		mod_enemy_beaten(object);
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "goon %u frame %llu: a teacup goon is beaten\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame);
++		remove_object(object);
++		return;
++	}
++	effect(0x6300u, 0u);
++	play(object, g, TA_KNOCKED);
++	OBJECT(object)->x_speed = across(object, attacker) < 0 ? 0x200 : -0x200;
++	OBJECT(object)->y_speed = 0;
++	OBJECT(object)->height_speed = 0x200;
++	g->step = TS_KNOCKED;
++}
++
 +/* That game's things of the stage, as its own list has them (the stage's file: mod/tools/build_stage.py from its
 +   program's list), when its stage engine takes them (src/system/mod_simpsons_stage.c, which walks the list as that
 +   game's does): each comes in at the screen's side it is on, or behind the floor's back where a door or a car lets it
@@ -10581,6 +11114,16 @@ index 0000000..ee352ed
 +			goon_of(prop)->kept = record[10];       /* (a door's enemies by the players: mod/tools/build_stage.py) */
 +		return prop;
 +	}
++	if (record[6] == 0xFCu)         /* (Krustyland's teacup ride: its hub here) */
++	{
++		teacup_ride_start(across, record[4]);
++		return 0u;
++	}
++	if (record[6] == 0xFBu)         /* (the police car stops: the ride goes) */
++	{
++		g_ride.car_stopped = true;
++		return 0u;
++	}
 +	if (record[6] == 49u)           /* (the car's top: a solid thing of the turtle game's, of its group of them) */
 +	{
 +		uint32_t object = 0, free = 0;
@@ -10622,6 +11165,7 @@ index 0000000..ee352ed
 +		g_spring_closing = 0u;
 +		g_spring_boss = false;
 +		g_spring_boss_gone = 0u;
++		memset(&g_ride, 0, sizeof(g_ride));
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
 +			mod_music(mod_krustyland() ? 0x8200u : 0x8100u);    /* (each stage's tune: its stage_music_lists) */
 +	}
@@ -10629,6 +11173,8 @@ index 0000000..ee352ed
 +	mod_springfield_floor();
 +	springfield_closing();
 +	mod_simpsons_spawns();
++	if (mod_krustyland())
++		teacup_ride_frame();
 +	mod_simpsons_stage_end(!mod_krustyland() && !getenv("TMNT_NO_BOSS"));   /* (its end: Springfield's when its boss is gone) */
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
 +	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
@@ -10699,6 +11245,8 @@ index 0000000..ee352ed
 +			run_carried(object, g);
 +		else if (g->hat == 11u)
 +			run_prop(object, g);
++		else if (g->hat == 12u)
++			run_teacup_man(object, g);
 +		else if (g->hat == 8u)
 +			run_piece(object, g);
 +		else if (g->hat == 9u)
@@ -10791,6 +11339,8 @@ index 0000000..ee352ed
 +			animal_hit(object, g);
 +		else if (g->type == 50u)
 +			wrestler_hit(object, g);
++		else if (g->type == 51u)
++			teacup_hit(object, g);
 +		else
 +			hit(object, g);
 +		break;
@@ -10820,6 +11370,9 @@ index 0000000..ee352ed
 +		break;
 +	case WRESTLER:
 +		wrestler(object, g);
++		break;
++	case TEACUP:
++		teacup(object, g);
 +		break;
 +	case FLY_IN:
 +	case FLY:
@@ -14544,10 +15097,10 @@ index 0000000..493f01d
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..86ee889
+index 0000000..3640d6c
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,795 @@
+@@ -0,0 +1,806 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -14936,11 +15489,22 @@ index 0000000..86ee889
 +	return count;
 +}
 +
++/* Players 5 to 8, past that game's four, count as there: the level goes on rising with them (to 7, the last of its
++   enemy limits; its list's records need at most 6), and each of them past the fourth allows one enemy more about,
++   and leaves one more about before a lock, the waves or the teacup ride go on (more_about). */
 +static unsigned spawn_level(void)
++{
++	const unsigned players = players_counted() ? players_counted() : 1u;
++	const unsigned level = players - 1u + difficulty_setting;
++
++	return level < 7u ? level : 7u;
++}
++
++unsigned mod_simpsons_more_about(void)
 +{
 +	const unsigned players = players_counted();
 +
-+	return (((players < 4u ? players : 4u) - 1u) & 3u) + difficulty_setting;
++	return players > 4u ? players - 4u : 0u;
 +}
 +
 +static unsigned list_count(unsigned list)
@@ -14996,8 +15560,8 @@ index 0000000..86ee889
 +		if (list == number)
 +		{
 +			g_list.event = WAVES;
-+			g_list.wave_end_enemies = at[0];
-+			g_list.wave_next_enemies = at[1 + (((players < 4u ? players : 4u) - 1u) & 3u)];
++			g_list.wave_end_enemies = at[0] + mod_simpsons_more_about();
++			g_list.wave_next_enemies = at[1 + (players == 0u ? 0u : players < 4u ? players - 1u : 3u)] + mod_simpsons_more_about();
 +			g_list.wave_list = at + 6;
 +			g_list.wave_spawns = count;
 +			g_list.wave_at = 0;
@@ -15016,7 +15580,7 @@ index 0000000..86ee889
 +	switch (g_list.event)
 +	{
 +	case LOCK:
-+		if (enemies > g_list.lock_left)
++		if (enemies > g_list.lock_left + mod_simpsons_more_about())
 +			mod_simpsons_camera_hold(true, false);
 +		else
 +		{
@@ -15123,7 +15687,7 @@ index 0000000..86ee889
 +		return;
 +	level = spawn_level();
 +	/* (with more than four players, one more about for each: that game's limits stop at four) */
-+	limit = camera[CAM_LIMITS + (level < 7u ? level : 7u)] + (players > 4u ? players - 4u : 0u);
++	limit = camera[CAM_LIMITS + (level < 7u ? level : 7u)] + mod_simpsons_more_about();
 +	g_list.full = mod_springfield_enemies() > limit;
 +	g_list.held = g_list.full;
 +	if (g_list.full)

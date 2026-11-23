@@ -234,6 +234,10 @@ def shade_block(rom_dir, rows):
 # keeps away. (05 is its boss, the Krusty balloon: not yet.)
 BALLOON, CHARGE, FAT_BALLOON, CARRY = 1, 6, 7, 11
 WAVES = 0xFD
+# the teacup ride (that game's teacup_goon_ride, list 1 type 0F: its hub, arms and riders, the mod's), and the police
+# car's stop, which it waits for (its police_car_stop_signal): records of these types
+RIDE, CAR_STOPS = 0xFC, 0xFB
+POLICE_CAR_ARRIVALS = 0x2BF69                   # (x_speed(2) frames kind, by the car's param)
 KRUSTYLAND_WAVES = [5]          # (its waves' lists in that game's object_15_spawn_lists, as WAV1 has them)
 KRUSTYLAND_ENEMIES = {0x00: (0, PLAIN), 0x01: (1, PLAIN), 0x03: (32, PLAIN), 0x09: (27, PLAIN), 0x0C: (33, PLAIN),
                       0x0D: (3, PLAIN), 0x0E: (5, PLAIN), 0x0F: (29, PLAIN), 0x12: (5, CARRY), 0x25: (0, RUN),
@@ -283,6 +287,7 @@ def waves_block(rom_dir, lists, enemies):
 def krustyland_spawns(rom_dir):
     import simpspawns
     import simpprog as Sp
+    from mapping import STAGE1_PROPS
     prog = Sp.load_prog(rom_dir)
     made = []
     current = {'list': 0}
@@ -300,6 +305,13 @@ def krustyland_spawns(rom_dir):
             add(due, x, 0, 0, 0xFF, 0, record['param'])
         elif record['list'] == 3 and record['type'] == 0x01:        # its waves, at their scroll (the stage's last): its
             add(due, x, 0, 0, WAVES, 0, KRUSTYLAND_WAVES.index(record['param']))   # number which of WAV1's lists
+        elif record['list'] == 1 and record['type'] == 0x0F:        # the teacup ride (its hub: 64 right of its record)
+            add(due, x + 64, map_y, 0, RIDE, 0)
+        elif record['list'] == 1 and record['type'] == 0xEC:        # the police car: seen where it stops, as in
+            arrival = POLICE_CAR_ARRIVALS + 4 * record['param']     # Springfield, and its stop, which starts the ride,
+            kind = prog[arrival + 3]                                 # its frames after it is due
+            add(due, x - (64 if kind == 0xC4 else 40), map_y, 0, PROP, STAGE1_PROPS.index((kind, 0x01)), 0, 0, 1, PLACED)
+            add(due, x, 0, 0, CAR_STOPS, 0, 0, 0, 1, 0, prog[arrival + 2])
         elif record['list'] == 0 and record['type'] in KRUSTYLAND_ENEMIES:
             kind, way = KRUSTYLAND_ENEMIES[record['type']]
             add(due, x, map_y, z if way in (BALLOON, FAT_BALLOON) else 0, kind, way, timing.get('run_in_frames', 0),
