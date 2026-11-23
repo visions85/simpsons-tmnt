@@ -466,6 +466,21 @@ MORE_GOONS = (
     dict(kind=0x88, setup=0x2FE01, table_size=5, page=3, strikes={}, flying={0x02: (0, 16, 16, 16, 4)},
          extras=((0x81, 0x17, None), (0x81, 0x39, None), (0x81, 0x3B, None), (0x81, 0x3A, None)),
          tables=(0x2FDA2, 0x2FECF)),
+    # 9D: Krustyland's boss, Krusty's balloon (its own code there: bosses/krusty_balloon.c), its 11 animations, in
+    # the stage's palette, then what its table names of other sets (krusty_balloon_animations, 027CB6: its numbers
+    # 10 to 12): what a shot opens into as it falls (9C's 1F), the burst of a shot in the air (04's 00) and of one
+    # that has fallen (9C's 0A). Its 'tables': the program's from its beaten health by the players (027CAE) to its
+    # shots' states (027D3A), whole: its animations, its hit box records (027CD0), its chances and speeds
+    # Its blows: the clap (0A, its hit box records 1 and 4 there: 44 to either side of it, 2C a side of that, so
+    # here one box from 70 on its left to 70 on its right), out on its marked frames; dropping onto a player (its
+    # chase's animation, 01, again as the set's last: record 5, 38 a side, on every frame); and the shot once it
+    # has opened (9C's 1F: record 3, 8 a side and 10 high). Its body is the turtle game's big box (as the
+    # wrestler's), its shots' a small one (8 a side, 8 high: the turtle game's box 88)
+    dict(kind=0x9D, table_size=11, page=3, strikes={}, flying={},
+         extras=((0x9C, 0x1F, (0, 8, 0, 0x10, 6)), (0x04, 0x00, None), (0x9C, 0x0A, None)),
+         marked={0x0A: (0, 0x70, 0x10, 0x10, 8)}, charge=(0x01, (0, 0x38, 0x10, 0x10, 8)),
+         tables=(0x27CAE, 0x27D3A), body_box=WRESTLER_BODY_BOX,
+         bodies={0x06: 88, 0x07: 88, 11: 88, 12: 88, 13: 88}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

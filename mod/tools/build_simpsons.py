@@ -315,11 +315,12 @@ def typed_text(lines, column):
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
-               marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX):
+               marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
-    it strikes; an animation that goes back to a frame of its own goes round, the others stay on their last)"""
+    it strikes; an animation that goes back to a frame of its own goes round, the others stay on their last). Its
+    body box is 'body_box', or for the animations 'bodies' names (by their number in the block) the one it gives"""
     kind, behaviour, setup = kind or GOON_KIND, behaviour or GOON_BEHAVIOUR, setup or GOON_SETUP
     strikes = GOON_STRIKES if strikes is None else strikes
     waits = GOON_STRIKE_WAITS if waits is None else waits
@@ -373,7 +374,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
             if key not in lists:
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows, page) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
-            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, body_box)
+            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, (bodies or {}).get(number, body_box))
             if strike is not None and i >= strike and (number not in marked or f['flip']):
                 x, half, low, high = boxes[number][:4]      # (a fifth: its depth, 4 unless given)
                 body += struct.pack('>hhhhh', boxes[number][4] if len(boxes[number]) > 4 else 4, x, low, half, high)

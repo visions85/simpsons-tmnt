@@ -161,6 +161,11 @@ def spawns(rom_dir):
 # for ever, how many steps and each step's frames and colours (the palette's words).
 HURT_EFFECT_ROWS, PALETTE_EFFECTS, HURT_ROW = 0x7E526, 0x5C000, 0
 BOSS_EFFECTS = (0x02, 0x0C, 0x16, 0x17, 0x21, 0x26, 0x20)      # (the runtime's MOD_BOSS_ numbers, in order)
+# Krustyland's boss, the Krusty balloon, the same way (in stage2.bin): his colours as his life goes by row 1 of
+# hurt_effect_rows (krusty_balloon: boss_shade_by_vitality), and the others his program asks for: hit (0D,
+# krusty_balloon_hit), and the three as he rises into view (18, 19 and 1A, krusty_balloon_appear)
+BALLOON_HURT_ROW = 1
+BALLOON_EFFECTS = (0x0D, 0x18, 0x19, 0x1A)                     # (the runtime's MOD_BALLOON_ numbers, in order)
 
 
 def palette_effect(prog, number, rows):
@@ -203,13 +208,14 @@ def Sp_r16(prog, at):
     return prog[at] << 8 | prog[at + 1]
 
 
-def shade_block(rom_dir, rows):
+def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECTS):
+    """a boss's colours (by the kind of his sprites, for the extra palette's page they are in)"""
     import simpprog as Sp
     from mapping import MORE_GOONS
     prog = Sp.load_prog(rom_dir)
-    page = next(entry['page'] for entry in MORE_GOONS if entry.get('kind') == 0x94)
-    row = 0x70000 + Sp_r16(prog, HURT_EFFECT_ROWS + 2 * HURT_ROW)
-    numbers = [Sp_r16(prog, row + 2 * level) for level in range(6)] + list(BOSS_EFFECTS)
+    page = next(entry['page'] for entry in MORE_GOONS if entry.get('kind') == kind)
+    row = 0x70000 + Sp_r16(prog, HURT_EFFECT_ROWS + 2 * hurt_row)
+    numbers = [Sp_r16(prog, row + 2 * level) for level in range(6)] + list(effects)
     out = bytearray(b'SHD2' + bytes((page, len(numbers))))
     for number in numbers:
         places, loops, steps = palette_effect(prog, number, rows)
@@ -406,10 +412,11 @@ def write(rom_dir, out_dir):
 
 
 def write_stage2(rom_dir, out_dir):
-    """stage2.bin: Krustyland's backdrop, its enemies, and its floor (in place of stage 1's boss's colours)"""
+    """stage2.bin: Krustyland's backdrop, its enemies, its boss's colours and its floor"""
     layers = simpstage.decode_stage(rom_dir, 2)
     out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 2))
     out += krustyland_spawns(rom_dir)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0x9D, BALLOON_HURT_ROW, BALLOON_EFFECTS)[4:])
     out += floor_block(rom_dir, layers['b'])
     out += camera_block(rom_dir, 2)
     out += waves_block(rom_dir, KRUSTYLAND_WAVES, KRUSTYLAND_ENEMIES)

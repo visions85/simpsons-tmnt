@@ -76,11 +76,21 @@ screen up, as one of the four's does.
 With more than four players, the other game's stages grow harder with each of players 5 to 8, as they do with the
 first four: the spawn level goes on rising (to 7, so the records the list keeps for bigger games come in), one more
 enemy is allowed about for each, the locks, the waves and the teacup ride each wait for one more enemy fewer
-before they let the screen go on, one more teacup goon may be out at once, the wrestler has 16 more life, and the
+before they let the screen go on, one more teacup goon may be out at once, the wrestler and the Krusty balloon have 16 more life, and the
 goons' rank (their speed and their readiness to strike) goes on rising by its step for a player, 3, to 25 with
 eight. On the turtle stages one more of the other game's enemies comes a player, with the same rank. Where a table
 of that game's has only four players' entries (a goon's waits before its blows), past four it is as for four. The
 turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players).
+
+**Blows and life go by the stage.** On the other game's stages every player's blow takes what that game's blow
+for the move takes, whoever makes it: the combo's blows and the attacks from a jump 4 of an enemy's life there,
+the jump kick 12 (an extra character's swung weapon 8). A turtle's blows there are the same as an extra
+character's bare-handed ones. On the turtle game's stages every player's blow takes what a turtle's takes (the
+turtle game's own damage, by the move), the extra characters' too: a swung weapon is no harder there. And there
+the other game's enemies have as much life as the turtle game's own: a plain goon has a Foot soldier's (3 bars
+and 6 of health, three ordinary blows; a jump kick beats it, a blow from behind takes its bars), and the others
+half as much again of their life in that game as now (a fat goon five ordinary blows, a man in a suit's helmet
+18 of a turtle's 4s, the robot half as much again).
 
 At an area's end, players 5 to 8 go out with the four, as the game takes its four out (`src/scenes/area_exits.c`,
 each of its loops over the four's turtles going on to theirs, `next_seat_object`): they walk to the spot and
@@ -130,8 +140,8 @@ its tune) before the next stage follows. Its boss, the wrestler, comes when the 
 his suit under a lighting rig, which stays hanging; his suit torn off, he drops, gets up and taunts. He walks at a
 player and in reach punches, guards (out of reach of the blows, striking back), or jumps at the player and lands
 with a blow all round him; he flinches when hit, and every fifth hit or a blow that sends flying knocks him down.
-His life and his blows are that game's (an extra character's blow takes what it takes there; a turtle's an
-ordinary one's). Knocked down with too little life left for the players in the game, he is beaten: his tune, the
+His life and his blows are that game's (every player's blow takes what that game's for its move does: see
+"Blows and life go by the stage"). Knocked down with too little life left for the players in the game, he is beaten: his tune, the
 rig goes up, he blinks out, and the stage is over once the players are ready. The backdrop shakes as he lands.
 His colours and the arena's are that game's palette effects, run as its palette jobs (converted into stage.bin):
 the arena's lights go down as he drops in and come up again as he lands and as he is beaten, he sparkles posing,
@@ -182,10 +192,22 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   back with a hop. Hit, it is knocked up and away; beaten, its man tumbles out of the cup, lies a moment and is
   gone. While the ride is on the screen's left the screen is held; once every goon is beaten it sends in a last
   goon, and the screen moves on. Its sounds are that game's.
+- **Its boss, the Krusty balloon:** that game's (its `bosses/krusty_balloon.c`), with its tables, sounds and
+  colours. Once the screen stops at the boardwalk it rises from behind the fence to the boss's tune as the sky
+  turns to evening, comes forward growing, goes back shrinking, drops onto the floor with a thud and bounces up to
+  float 32 above it. It chases a player at a pixel a frame, keeping 64 to its own side of them, and close enough it
+  claps, both its hands striking at once (at once by chance, or when it has lost 12 of its life since, else after
+  half a second). Hit, it squashes and stretches; every fifth hit it flies up and drops onto the nearest player,
+  and now and then instead flies to the back, grows, and throws eleven little balloons that sway, burst open and
+  drop what they held (a player struck by it is hurt; a blow pops a balloon). Its colours flash when it is hit and
+  pulse, then flicker, as its life goes. Its life is 160 (16 more a player past four); the hit that leaves it at
+  64, 32, 16 or 0 or under (for 1 to 4 players) sends it up beaten: it swells to twice its size at the screen's
+  middle, falls, and the stage is over.
 
 Not yet: its other things (its rides' other parts, its doors, the girl with the burger, its food and things to
-throw), its boss (the Krusty balloon) and its closing scene. For now the stage is over once the screen reaches its end, at the
-boardwalk, with nobody left about.
+throw) and its closing scene. After its boss the players stop and the next stage follows at once. Two things of
+the boss's there are left out: the players standing still before it falls, and the backdrop's part redrawn after
+it lands.
 
 ### The other game's stage engine
 
@@ -206,7 +228,7 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   that game is full, is passed over. Those a door or a car lets out come after their wait.
 - **Its events:** a lock holds the camera while more enemies than its number are about; Krustyland's waves hold it
   while they run, each wave coming once the last is down.
-- **Its end:** once the stage is won (Springfield's boss gone; with no boss, the camera at its end and nobody
+- **Its end:** once the stage is won (its boss gone; with `TMNT_NO_BOSS=1`, the camera at its end and nobody
   about), the enemies are cleared and the players' controls cut; once they all stand still, the closing scene, and
   then the next stage at once.
 - **Its floor:** that game's floor map, where a cell is a wall or floor at a height, with its rule for raised
@@ -339,7 +361,9 @@ behaviours and the one with a hat with another, and the robot.
   and blinks out. An extra character's blow is to them what it is in that game: an ordinary one takes a third
   of the life a man has with its helmet, a weapon's swing two thirds, the jump kick all of it; the combo's
   second swing, an attack from high in a jump and the move after four quick presses knock it down, the jump
-  kick and a weapon send it up too. A turtle's blow takes a third, and knocks it up by this mod's pairing.
+  kick and a weapon send it up too. A turtle's blow takes what that game's for its move does on its stages (a
+  third, the jump kick all of it), and on the turtle game's a third whoever makes it; it knocks it up by this
+  mod's pairing.
   Its jump in, its landing and the blow that hits it sound as there, and it is drawn in front of everything
   as it rises. The one with a rod stands just past the screen's side until the scroll brings it on; when the
   screen does not scroll (the turtle game's stays put while its enemies are not beaten) it walks on by itself
@@ -414,7 +438,8 @@ suits, 22, 24 and 26 the same without their helmets, 27 the clown on a ball, 28 
 man with a mallet, 30 the ghost on a rope, 31 the swarm, 32 to 34 the goon with its other behaviours, 35 the
 one with a hat with its other, 36 the robot, 37 to 39 the cat, the squirrel and the dog, 40 the bluebird, 41 the rabbit that stands about, 42 to 44 the newspaper box, the sign and the barrel, 45
 Springfield's things only seen, 46 to 48 its round sign, flower pot and bowling ball, 49 its parked car's top, 50 the
-wrestler, 51 Krustyland's teacup goon, which comes only with its ride; `TMNT_NO_BOSS=1` leaves Springfield's boss out).
+wrestler, 51 Krustyland's teacup goon, which comes only with its ride, 52 the Krusty balloon, which comes only at
+Krustyland's end; `TMNT_NO_BOSS=1` leaves both stages' bosses out).
 
 ### Things to pick up
 
@@ -427,7 +452,8 @@ in hand and throwing one away, the slingshot's 20 shots and its pellet, the mop'
   like give 3 of the 10 bars, an apple or an orange that jumps out gives 1 and is gone after a moment.
 - **The mop, the hammer and the slingshot** are for the extra characters only (a turtle has no pictures holding
   one), so they come only while one of those is in the game. Stand on one and press attack to take it. Every
-  attack is then the weapon's swing, a blow twice as hard, or the slingshot's shot. As in that game the slingshot
+  attack is then the weapon's swing (a blow twice as hard on the other game's stages; on the turtle game's as
+  hard as a turtle's), or the slingshot's shot. As in that game the slingshot
   has 20 shots, and the mop and the hammer last, through blows too, until you throw them away: jump and attack
   together, and the weapon flies ahead and hits what it meets. A new stage starts with empty hands.
 
@@ -466,7 +492,8 @@ mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what 
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
 mod/tests/check_stages.sh     plays both of the other game's stages through on its engine (mod/tests/stages.txt, and
                               Krustyland with eight players: stages_eight.txt), and checks the camera, the locks, the
-                              waves, the teacup ride, the ends, players 5 to 8's spawn level, and the stages' order
+                              waves, the teacup ride, Krustyland's boss beaten, the ends, players 5 to 8's spawn
+                              level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 ```

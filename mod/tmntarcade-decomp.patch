@@ -110,10 +110,10 @@ index d6a0cfc..b7370ef 100644
  
  /* ---- the frames ---- */
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..74cd1bc 100644
+index a0895c2..f13de34 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,195 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,200 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -150,12 +150,15 @@ index a0895c2..74cd1bc 100644
 +void mod_track_presses(uint32_t player, uint32_t pressed);
 +uint32_t mod_flurry_move(uint32_t player);
 +uint32_t mod_blow(uint32_t player, uint32_t move);
++uint32_t mod_blow_of_move(uint32_t move);
 +uint32_t mod_zoom_step(unsigned zoom);
++/* (a zoomed sprite's extras: its zoom up and down when not its zoom across, 0 the same; behind the front layer) */
++void mod_sprite_extra(unsigned index, unsigned zoom_y, int behind);
 +uint32_t mod_seat_marker(unsigned seat);    /* (players 5 to 8's markers' animations; 0 without them) */
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 52u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 53u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -272,6 +275,8 @@ index a0895c2..74cd1bc 100644
 +/* (the other palette effects the boss's program asks for: mod/tools/build_stage.py, BOSS_EFFECTS) */
 +enum { MOD_BOSS_HIT, MOD_BOSS_POSE, MOD_BOSS_LIGHTS_DOWN_A, MOD_BOSS_LIGHTS_DOWN_B, MOD_BOSS_LIGHTS_UP_B, MOD_BOSS_RIG,
 +	MOD_BOSS_LIGHTS_UP_A };
++/* ... Krustyland's boss's (the Krusty balloon's, in stage2.bin): hit, and the backdrop's three as he rises into view */
++enum { MOD_BALLOON_HIT, MOD_BALLOON_RISE_A, MOD_BALLOON_RISE_B, MOD_BALLOON_RISE_C };
 +unsigned mod_enemies_about(void);
 +void mod_food_jumps_out(uint32_t object);
 +const mod_stage_view *mod_stage(void);
@@ -538,10 +543,10 @@ index 35c62f2..8b5475e 100644
  			*tmnt_work_ram_byte(address) = (uint8_t)(data >> 8);
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..f117319
+index 0000000..c161f83
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,445 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -848,6 +853,23 @@ index 0000000..f117319
 +   from low). 0 for a turtle's, which is of no kind of that game's. The combo's and the jump attacks' are that
 +   program's tables' (the block mod/tools/build_simpsons.py writes after the enemies'); the others its code's. */
 +#define MOD_BLOWS_SLOT (MOD_GOON_TYPES - 1u)     /* (after the enemies' blocks' addresses: mod_goon_block_of) */
++/* ... and what a move of the turtle game's is as that game's blow, whoever makes it (a turtle's on the other game's
++   stages, where every player's blow is as there: src/objects/mod_goon.c, player_blow): its combo's, its jump kick and
++   its jump attacks, without an extra character's weapon or flurry. 0 without the table. */
++uint32_t mod_blow_of_move(uint32_t move)
++{
++	static const uint8_t k_combo[5] = { 0, 1, 2, 2, 3 };
++	const uint32_t blows = mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_BLOWS_SLOT) : 0u;
++	unsigned which;
++
++	if (!blows)
++		return 0u;
++	if (move == 8u)
++		return 0x0C13u;
++	which = move == 9u || move == 10u ? 4u : move == 11u ? 5u : move < 5u ? k_combo[move] : 0u;
++	return ((uint32_t)mod_data8(blows + 2u * which) << 8) | mod_data8(blows + 2u * which + 1u);
++}
++
 +uint32_t mod_blow(uint32_t player, uint32_t move)
 +{
 +	static const uint8_t k_combo[5] = { 0, 1, 2, 2, 3 };    /* (the turtle's move behind it, 3, as the third) */
@@ -1464,10 +1486,10 @@ index 0000000..c49ab04
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..82e80bb
+index 0000000..addae82
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,395 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -1512,7 +1534,16 @@ index 0000000..82e80bb
 +	struct { int effect; unsigned step, wait; } job[SHADE_JOBS];
 +	uint8_t kept[SHADE_EFFECTS][SHADE_PLACES][2];   /* (each place's colour as loaded, for mod_boss_reset) */
 +	bool have_kept;
-+} g_shade;
++} g_shades[2];                  /* (each stage's boss's: Springfield's wrestler, Krustyland's balloon) */
++unsigned mod_stage_chosen(void);
++static unsigned g_shade_which;  /* (whose: the stage being played's, or the one being loaded) */
++#define g_shade g_shades[g_shade_which]
++
++/* the stage being played's boss's colours from here on */
++static void shade_of_stage(void)
++{
++	g_shade_which = mod_stage_chosen() == 2u ? 1u : 0u;
++}
 +
 +/* (the 'SHD2' block's: the extra palette's page, how many effects, then each) */
 +static void shade_load(const uint8_t *at, size_t left)
@@ -1559,7 +1590,8 @@ index 0000000..82e80bb
 +{
 +	*backdrop = (place & 0x8000u) != 0u;
 +	if (*backdrop)
-+		return (place & 0x7FFFu) < 16u * (unsigned)g_view.rows ? (uint8_t *)g_view.palette + 3u * (place & 0x7FFFu) : NULL;
++		return (place & 0x7FFFu) < 16u * (unsigned)g_views[g_shade_which].rows
++			? (uint8_t *)g_views[g_shade_which].palette + 3u * (place & 0x7FFFu) : NULL;
 +	return (g_shade.page * 256u + place) * 2u + 1u < sizeof(mod_palette) ? mod_palette + (g_shade.page * 256u + place) * 2u : NULL;
 +}
 +
@@ -1621,6 +1653,7 @@ index 0000000..82e80bb
 +/* the boss's colours as loaded, and no effects running (at his coming in, and the stage's start) */
 +void mod_boss_reset(void)
 +{
++	shade_of_stage();
 +	shade_keep();
 +	for (unsigned job = 0; job < SHADE_JOBS; job++)
 +		g_shade.job[job].effect = -1;
@@ -1634,6 +1667,8 @@ index 0000000..82e80bb
 +{
 +	const unsigned number = 6u + which;
 +	unsigned job, free_job = SHADE_JOBS;
++
++	shade_of_stage();
 +
 +	for (job = 1; job < SHADE_JOBS; job++)
 +	{
@@ -1649,6 +1684,7 @@ index 0000000..82e80bb
 +   every job */
 +void mod_boss_shade(unsigned level)
 +{
++	shade_of_stage();
 +	if (level < 6u && g_shade.job[0].effect != (int)level)
 +		shade_start(0, level);
 +	for (unsigned job = 0; job < SHADE_JOBS; job++)
@@ -1738,8 +1774,11 @@ index 0000000..82e80bb
 +
 +			if (length > rest_left - 8u)
 +				break;
-+			if (memcmp(rest, "SHD2", 4) == 0 && which == 0u)
++			if (memcmp(rest, "SHD2", 4) == 0)
++			{
++				g_shade_which = which;
 +				shade_load(payload, length);
++			}
 +			else if (memcmp(rest, "FLR1", 4) == 0 && length >= 3u && length >= 3u + (size_t)(payload[0] << 8 | payload[1]) * payload[2])
 +			{
 +				view->floor_columns = payload[0] << 8 | payload[1];
@@ -1933,7 +1972,7 @@ index 45098b8..c5bb1e1 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 7f83bcc..a6ada09 100644
+index 7f83bcc..203c736 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -44,7 +44,21 @@
@@ -1974,16 +2013,52 @@ index 7f83bcc..a6ada09 100644
  /* A bit plane's byte of a row (its leftmost pixel in bit 7) with its bits a nibble apart, the leftmost pixel's the
     lowest: the four planes' put together are the row's 8 pens, pixel n's in bits 4n to 4n + 3 (row_pens) */
  #define SPREAD(byte)    ((uint32_t)(((byte) >> 7 & 1) | ((byte) >> 6 & 1) << 4 | ((byte) >> 5 & 1) << 8 \
-@@ -87,7 +109,7 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
+@@ -86,8 +108,34 @@ static const uint32_t k_spread[256] = { SPREAD_64(0), SPREAD_64(64), SPREAD_64(1
+ 
  static layer g_layers[3];
  static uint8_t g_sprite_buffer[TMNT_SPRITE_RAM_SIZE];  /* the K051960's DMA copy */
++/* MOD: what a zoomed sprite has past what its 8 bytes can hold (src/engine/sprites.c): its zoom up and down when it is
++   not its zoom across (0: the same), and whether it is behind the front layer; with the sprite's bytes as they were
++   then, so that it is only taken for that sprite (copied with the sprites, as the chip's DMA copies them) */
++typedef struct
++{
++	uint8_t zoom_y, behind;
++	uint8_t bytes[8];
++} sprite_extra;
++static sprite_extra g_sprite_extras[TMNT_SPRITE_RAM_SIZE / 8], g_sprite_extras_buffer[TMNT_SPRITE_RAM_SIZE / 8];
++
++void mod_sprite_extra(unsigned index, unsigned zoom_y, int behind)
++{
++	if (index >= TMNT_SPRITE_RAM_SIZE / 8u)
++		return;
++	g_sprite_extras[index].zoom_y = (uint8_t)zoom_y;
++	g_sprite_extras[index].behind = behind ? 1u : 0u;
++	memcpy(g_sprite_extras[index].bytes, &tmnt_board.sprite_ram[8u * index], 8u);
++}
++
++/* (a sprite of the copy's extras, when they are its) */
++static const sprite_extra *extra_of(int offset)
++{
++	const sprite_extra *extra = &g_sprite_extras_buffer[offset / 8];
++
++	return memcmp(extra->bytes + 1, &g_sprite_buffer[offset + 1], 7u) == 0 ? extra : NULL;
++}
  static uint16_t g_bitmap[BITMAP_HEIGHT * BITMAP_WIDTH];
 -static uint32_t g_colours[2 * PENS];                   /* the pens' colours, the shaded ones' after them */
 +static uint32_t g_colours[2 * ALL_PENS];               /* the pens' colours, the shaded ones' after them */
  static uint8_t g_palette_seen[TMNT_PALETTE_SIZE];      /* the palette RAM g_colours was made from */
  
  uint8_t *tmnt_video_tiles_shown = NULL;
-@@ -226,14 +248,107 @@ typedef struct
+@@ -104,6 +152,8 @@ void tmnt_video_reset(void)
+ 	for (int index = 0; index < 3; index++)
+ 		g_layers[index].rows = g_layers[index].cols = 1;
+ 	memset(g_sprite_buffer, 0, sizeof(g_sprite_buffer));
++	memset(g_sprite_extras, 0, sizeof(g_sprite_extras));
++	memset(g_sprite_extras_buffer, 0, sizeof(g_sprite_extras_buffer));
+ }
+ 
+ /* k052109.cpp's update_scroll, for layers A and B */
+@@ -226,14 +276,107 @@ typedef struct
  	bool empty;             /* all its pixels pen 0 */
  } tile;
  
@@ -2093,7 +2168,7 @@ index 7f83bcc..a6ada09 100644
  	if (!(ram[REG_ADDRESS_MAP] & 0x40))
  		attribute = (attribute & 0xF3) | ((bank & 3) << 2);
  	bank >>= 2;
-@@ -243,6 +358,14 @@ static void take_tile(int map, int index, tile *into)
+@@ -243,6 +386,14 @@ static void take_tile(int map, int index, tile *into)
  	into->colour = k_colour_base[map] + ((attribute & 0xE0) >> 5);
  	into->flip_y = (attribute & 0x02) && (ram[REG_FLIP] & 0x04);
  	into->data = &game_tiles[(size_t)into->code * 32u];
@@ -2108,7 +2183,7 @@ index 7f83bcc..a6ada09 100644
  	memcpy(rows, into->data, sizeof(rows));
  	into->empty = !(rows[0] | rows[1] | rows[2] | rows[3]);
  }
-@@ -411,7 +534,9 @@ static void draw_layer(int map, bool opaque)
+@@ -411,7 +562,9 @@ static void draw_layer(int map, bool opaque)
     left out, pen 15 a shadow when the sprite casts one; a row at a time, its 16 pens in one number */
  static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left, int top, bool shadow)
  {
@@ -2119,7 +2194,7 @@ index 7f83bcc..a6ada09 100644
  	/* (the cell's columns on the screen) */
  	const int first = CLIP_LEFT - left > 0 ? CLIP_LEFT - left : 0;
  	const int last = CLIP_RIGHT - left < 15 ? CLIP_RIGHT - left : 15;
-@@ -449,14 +574,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -449,14 +602,14 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  				continue;
  			if (pen == 15 && shadow)
  			{
@@ -2137,7 +2212,7 @@ index 7f83bcc..a6ada09 100644
  	{
  		tmnt_video_sprites_shown[code % SPRITES] = 1;
  		if (tmnt_video_sprite_palettes)
-@@ -464,11 +589,119 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
+@@ -464,11 +617,120 @@ static void draw_cell(int code, int colour, bool flip_x, bool flip_y, int left,
  	}
  }
  
@@ -2224,17 +2299,18 @@ index 7f83bcc..a6ada09 100644
 +   are one above another). The middle given is then the whole sprite's, and this piece's cells are drawn where
 +   they are in it, so the pieces meet as the cells of one sprite do.) */
 +static void draw_zoomed(int code, int colour, bool flip_x, bool flip_y, int w, int h, int middle_x, int middle_y, bool shadow, int value,
-+	int piece)
++	int piece, int value_y)
 +{
 +	const int zoom = (0x400000 + (value >> 1)) / value;     /* (16.16: 10000 its own size) */
++	const int zoom_y = value_y ? (0x400000 + (value_y >> 1)) / value_y : zoom;      /* (MOD: up and down, when not as across) */
 +	const int count = !piece ? 1 : (piece & 7) >= 3 ? 4 : 2, index = !piece ? 0 : (piece & 7) - (count == 4 ? 3 : 1);
 +	const bool down = (piece & 8) != 0;
 +	const int all_w = down ? w : count * w, all_h = down ? count * h : h, from_x = down ? 0 : index * w, from_y = down ? index * h : 0;
-+	const int ox = middle_x - ((zoom * all_w) >> 13), oy = middle_y - ((zoom * all_h) >> 13);
++	const int ox = middle_x - ((zoom * all_w) >> 13), oy = middle_y - ((zoom_y * all_h) >> 13);
 +
 +	for (int y = 0; y < h; y++)
 +	{
-+		const int sy = oy + ((zoom * (from_y + y) + (1 << 11)) >> 12), high = oy + ((zoom * (from_y + y + 1) + (1 << 11)) >> 12) - sy;
++		const int sy = oy + ((zoom_y * (from_y + y) + (1 << 11)) >> 12), high = oy + ((zoom_y * (from_y + y + 1) + (1 << 11)) >> 12) - sy;
 +
 +		for (int x = 0; x < w; x++)
 +		{
@@ -2259,11 +2335,19 @@ index 7f83bcc..a6ada09 100644
  	static const int width[8] = { 1, 2, 1, 2, 4, 2, 4, 8 };
  	static const int height[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
  	int sorted[128];
-@@ -488,12 +721,29 @@ static void draw_sprites(void)
+@@ -482,18 +744,37 @@ static void draw_sprites(void)
+ 	for (int priority = 0; priority < 128; priority++)
+ 	{
+ 		const uint8_t *sprite;
++		const sprite_extra *extra;
+ 		int code, colour, size, w, h, ox, oy;
+ 		bool shadow, flip_x, flip_y;
+ 
  		if (sorted[priority] < 0)
  			continue;
  		sprite = &g_sprite_buffer[sorted[priority]];
-+		if (g_sprite_pass && (g_sprite_pass == 1) != ((sprite[6] & 0xFC) == 0 && (sprite[4] & 0x80) != 0))
++		extra = (sprite[6] & 0xFC) != 0 ? extra_of(sorted[priority]) : NULL;
++		if (g_sprite_pass && (g_sprite_pass == 1) != (((sprite[6] & 0xFC) == 0 && (sprite[4] & 0x80) != 0) || (extra && extra->behind)))
 +			continue;
  		code = sprite[2] + ((sprite[1] & 0x1F) << 8);
  		colour = sprite[3];
@@ -2290,7 +2374,7 @@ index 7f83bcc..a6ada09 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -515,6 +765,15 @@ static void draw_sprites(void)
+@@ -515,6 +796,15 @@ static void draw_sprites(void)
  			flip_x = !flip_x;
  			flip_y = !flip_y;
  		}
@@ -2300,13 +2384,13 @@ index 7f83bcc..a6ada09 100644
 +			   sprite this is; the place is the sprite's as if it were its own size about its middle, or about the
 +			   middle of the sprite it is a piece of) */
 +			draw_zoomed(code, colour, flip_x, flip_y, w, h, ((ox + 8 * w) & 0x1FF) - 96, oy + 8 * h, shadow,
-+				(sprite[6] & 0xFC) | ((sprite[4] >> 2) & 3), sprite[4] >> 4);
++				(sprite[6] & 0xFC) | ((sprite[4] >> 2) & 3), sprite[4] >> 4, extra ? extra->zoom_y : 0);
 +			continue;
 +		}
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -553,16 +812,228 @@ static void update_colours(void)
+@@ -553,16 +843,228 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -2536,7 +2620,7 @@ index 7f83bcc..a6ada09 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -570,7 +1041,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -570,7 +1072,72 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -2609,6 +2693,17 @@ index 7f83bcc..a6ada09 100644
  		/* the pens into colours, a line at a time */
  		for (int y = 0; y < TMNT_VIDEO_HEIGHT; y++)
  		{
+@@ -583,7 +1150,10 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+ 	}
+ 	/* the K051960's DMA, unless the 051937 has the sprites off */
+ 	if (!(tmnt_board.sprite_control & 0x10))
++	{
+ 		memcpy(g_sprite_buffer, tmnt_board.sprite_ram, sizeof(g_sprite_buffer));
++		memcpy(g_sprite_extras_buffer, g_sprite_extras, sizeof(g_sprite_extras_buffer));
++	}
+ }
+ 
+ uint64_t tmnt_video_hash(const tmnt_frame *frame)
 diff --git a/runtime/src/ym2151.c b/runtime/src/ym2151.c
 index c4bde8c..dd34d2d 100644
 --- a/runtime/src/ym2151.c
@@ -2634,7 +2729,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index ae4773a..fb97c12 100644
+index ae4773a..0753668 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -2768,7 +2863,7 @@ index ae4773a..fb97c12 100644
  		t1 = count - 1u;
  		count = t1;
  		object += 0x50u;
-@@ -128,18 +150,54 @@ uint32_t draw_sprites(uint32_t object)
+@@ -128,18 +150,57 @@ uint32_t draw_sprites(uint32_t object)
  			do
  			{
  				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
@@ -2777,6 +2872,9 @@ index ae4773a..fb97c12 100644
 +				   a sprite goes for each pixel it is from it at its own size */
 +				static const uint8_t mod_heights[8] = { 16, 16, 32, 32, 32, 64, 64, 128 };
 +				const int mod_zoom = (int)mod_object_zoom(object), mod_step = mod_zoom ? (int)mod_zoom_step((unsigned)mod_zoom) : 0;
++				/* (... and up and down, when that is not the same: 0 the same) */
++				const int mod_zoom_y = mod_zoom ? (int)mod_object_zoom_y(object) : 0;
++				const int mod_step_y = mod_zoom_y ? (int)mod_zoom_step((unsigned)mod_zoom_y) : mod_step;
 +				const int mod_height = mod_heights[(SPRITE(sprite)->size_code & 0xE0u) >> 5];
 +				/* (a sprite of that game's that is two or four here, side by side or one above another: which of them
 +				   this is, in the low bits of its flips (mod/tools/build_simpsons.py, convert_list), so that zoomed
@@ -2815,7 +2913,7 @@ index ae4773a..fb97c12 100644
 +						/* (how far above the object's place the whole sprite's middle is) */
 +						const int middle = SPRITE(sprite)->y - (mod_down ? (mod_count - 2 * mod_index) * mod_height : mod_height) / 2;
 +
-+						t2 = (uint16_t)(OBJECT(object)->height_whole + (middle < 0 ? -((mod_step * -middle) >> 8) : (mod_step * middle) >> 8)
++						t2 = (uint16_t)(OBJECT(object)->height_whole + (middle < 0 ? -((mod_step_y * -middle) >> 8) : (mod_step_y * middle) >> 8)
 +							+ mod_height / 2 + OBJECT(object)->screen_y);
 +					}
  					bottom = t2;
@@ -2825,7 +2923,7 @@ index ae4773a..fb97c12 100644
  					{
  						left &= 0x1FFu;
  						screen_x_high = left;
-@@ -160,7 +218,12 @@ uint32_t draw_sprites(uint32_t object)
+@@ -160,11 +221,18 @@ uint32_t draw_sprites(uint32_t object)
  						if ((int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu)
  							io_write8(sprite_place + 3u, SPRITE(sprite)->colour);
  						else
@@ -2839,7 +2937,13 @@ index ae4773a..fb97c12 100644
  						io_write16(sprite_place + 6u, left);
  						io_write8(sprite_place + 7u, (uint8_t)left);
  						io_write16(sprite_place + 4u, bottom);
-@@ -294,7 +357,7 @@ void check_attacks(void)
+ 						io_write8(sprite_place + 5u, (uint8_t)bottom);
++						if (mod_zoom)   /* MOD: its zoom up and down, and whether it is behind the front layer */
++							mod_sprite_extra((sprite_place - SPRITE_RAM) / 8u, (unsigned)mod_zoom_y, mod_object_behind(object));
+ 						sprite_place += 8u;
+ 					}
+ 				}
+@@ -294,7 +362,7 @@ void check_attacks(void)
  	if ((frame_count & 1u) != 0u)
  		first_enemy = OBJECT_ADDRESS(5);
  	turtle = OBJECT_ADDRESS(0);
@@ -2848,7 +2952,21 @@ index ae4773a..fb97c12 100644
  	do
  	{
  		if ((OBJECT(turtle)->flags & 4u) != 0u)
-@@ -350,8 +413,13 @@ void check_attacks(void)
+@@ -339,19 +407,24 @@ void check_attacks(void)
+ 										OBJECT(object_2)->flags &= ~2u;
+ 										OBJECT(object_2)->hit = OBJECT(turtle)->attack;
+ 										health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
+-										t4 = (uint8_t)OBJECT(turtle)->damage;
++										t4 = (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);        /* MOD: on the other game's stages its blow there */
+ 										t5 = (uint8_t)health_bars;
+ 										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)(t5 - t4));
+ 										if (t5 <= t4)
+ 										{
+-											health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)OBJECT(turtle)->damage);
+-											damage = OBJECT(turtle)->damage;
++											health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage));
++											damage = mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);
+ 											t6 = health_bars;
  											health_bars = (uint16_t)(t6 - damage);
  											if (t6 <= damage)
  											{
@@ -2864,7 +2982,21 @@ index ae4773a..fb97c12 100644
  												health_bars = 0u;
  											}
  										}
-@@ -381,8 +449,13 @@ void check_attacks(void)
+@@ -370,19 +443,24 @@ void check_attacks(void)
+ 									OBJECT(object_2)->flags &= ~2u;
+ 									OBJECT(object_2)->hit = OBJECT(turtle)->attack;
+ 									health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
+-									t4 = (uint8_t)OBJECT(turtle)->damage;
++									t4 = (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);
+ 									t5 = (uint8_t)health_bars;
+ 									health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)(t5 - t4));
+ 									if (t5 <= t4)
+ 									{
+-										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)OBJECT(turtle)->damage);
+-										damage = OBJECT(turtle)->damage;
++										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage));
++										damage = mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);
+ 										t6 = health_bars;
  										health_bars = (uint16_t)(t6 - damage);
  										if (t6 <= damage)
  										{
@@ -2880,7 +3012,7 @@ index ae4773a..fb97c12 100644
  											health_bars = 0u;
  										}
  									}
-@@ -401,6 +474,8 @@ void check_attacks(void)
+@@ -401,6 +479,8 @@ void check_attacks(void)
  		t8 = count - 1u;
  		count = t8;
  		turtle += 0x50u;
@@ -2889,7 +3021,7 @@ index ae4773a..fb97c12 100644
  	} while (t8 != 0xFFFFu);
  	object = first_enemy;
  	count = 0x11u;
-@@ -412,7 +487,7 @@ void check_attacks(void)
+@@ -412,7 +492,7 @@ void check_attacks(void)
  			if (ATTACK_FRAME(attack)->attack_depth >= 0)
  			{
  				turtle_2 = OBJECT_ADDRESS(0);
@@ -2898,7 +3030,7 @@ index ae4773a..fb97c12 100644
  				do
  				{
  					if ((OBJECT(turtle_2)->flags & 2u) != 0u)
-@@ -498,6 +573,8 @@ void check_attacks(void)
+@@ -498,6 +578,8 @@ void check_attacks(void)
  					t15 = count_2 - 1u;
  					count_2 = t15;
  					turtle_2 += 0x50u;
@@ -2907,7 +3039,7 @@ index ae4773a..fb97c12 100644
  				} while (t15 != 0xFFFFu);
  			}
  		}
-@@ -902,6 +979,18 @@ void start_player_slots(void)
+@@ -902,6 +984,18 @@ void start_player_slots(void)
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->mouser_sides = 0u;
  	AT32(PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->grab_time, -3) = 0u;
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->unused = 0u;
@@ -2926,7 +3058,7 @@ index ae4773a..fb97c12 100644
  	nearest_slot = PLAYER_SLOT_ADDRESS(0);
  	nearest_turtle = OBJECT_ADDRESS(0);
  	stairs_top_height = area_stairs_top_heights[area & 0xFu];
-@@ -921,8 +1010,12 @@ void run_objects(void)
+@@ -921,8 +1015,12 @@ void run_objects(void)
  	{
  		if (OBJECT(object)->flags != 0u)
  		{
@@ -2941,7 +3073,7 @@ index ae4773a..fb97c12 100644
  			switch (routine_entry)
  			{
  			case krang_appear_ADDRESS:
-@@ -2102,10 +2195,27 @@ void update_player_slots(void)
+@@ -2102,10 +2200,27 @@ void update_player_slots(void)
  	uint32_t per_turtle = 0, player_slot = 0, turtle = 0;
  	uint16_t t1 = 0;
  
@@ -2971,7 +3103,7 @@ index ae4773a..fb97c12 100644
  	do
  	{
  		turtle = PLAYER_SLOT(player_slot)->turtle;
-@@ -2126,7 +2236,7 @@ void update_player_slots(void)
+@@ -2126,7 +2241,7 @@ void update_player_slots(void)
  		player_slot += 0x10u;
  	} while (t1 != 0xFFFFu);
  	per_turtle = 0u;
@@ -2980,7 +3112,7 @@ index ae4773a..fb97c12 100644
  	if ((uint8_t)turtle_count == 0u)
  	{
  		enemies_per_turtle = per_turtle;
-@@ -2157,7 +2267,8 @@ void update_object_screen_place(uint32_t object)
+@@ -2157,7 +2272,8 @@ void update_object_screen_place(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -2990,7 +3122,7 @@ index ae4773a..fb97c12 100644
  		edge_x = (uint16_t)screen_x;
  		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= 0x1C0 || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < 0x40 || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2282,9 @@ void update_object_screen_place(uint32_t object)
+@@ -2171,6 +2287,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -3001,10 +3133,10 @@ index ae4773a..fb97c12 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..118e334 100644
+index 886f6e7..4edded5 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,89 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,91 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -3058,6 +3190,8 @@ index 886f6e7..118e334 100644
 +void mod_title_heads(void);
 +uint32_t mod_goon_run(uint32_t object);    /* MOD: objects/mod_goon.c */
 +uint32_t mod_object_zoom(uint32_t object);
++uint32_t mod_object_zoom_y(uint32_t object);
++uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage);
 +int mod_object_in_front(uint32_t object);
 +/* MOD: objects/mod_pickups.c */
 +uint32_t mod_pickup_run(uint32_t object);
@@ -3096,10 +3230,10 @@ index 886f6e7..118e334 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..8b71277
+index 0000000..12a5180
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,8306 @@
+@@ -0,0 +1,9231 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -3143,7 +3277,8 @@ index 0000000..8b71277
 +	ANIMAL = 29,            /* an animal that harms nobody */
 +	WRESTLER = 30,          /* the first stage's boss */
 +	ROBOT_HURT = 26, PIECE = 27, PART = 28,         /* the robot hit or beaten; a piece of it; the part it sends off */
-+	TEACUP = 31 };          /* Krustyland's teacup goon */
++	TEACUP = 31,            /* Krustyland's teacup goon */
++	KRUSTY = 32 };          /* Krustyland's boss, the Krusty balloon */
 +
 +/* the animations of its set */
 +enum
@@ -3240,6 +3375,7 @@ index 0000000..8b71277
 +	uint8_t variant;        /* which of its table's seven ways in and ways to sweep it has */
 +	uint8_t zoom;           /* its zoom as the other game's sprite chip has it, while it is not its own size: 40 its own,
 +	                           a smaller number bigger (20 twice), a bigger one smaller (80 half); 0: its own */
++	uint8_t zoom_y;         /* ... and up and down, when that is not its zoom across (the Krusty balloon's squash): 0 the same */
 +	uint8_t front;          /* it is drawn in front of everything (as there while it rises on its way in) */
 +	uint8_t life;           /* a man in a suit's life with its helmet, as that game counts it */
 +	uint8_t block;          /* the block its data is in when that is not its type's (0: its type's) */
@@ -6010,6 +6146,36 @@ index 0000000..8b71277
 +}
 +
 +/* the engine set it here (a blow landed on it), or the player it held threw it off */
++
++/* ---- the players' blows ---- */
++
++/* A player's blow as the other game counts it (what it takes of an enemy's life there, and its kind), by the stage.
++   On that game's stages every player's blow is as there: an extra character's its own (mod_blow: its combo's 4, its
++   jump kick's 12, a weapon's swing 8), a turtle's that of its move (mod_blow_of_move), of no kind of that game's. On
++   the turtle game's every player's takes what a turtle's does: an ordinary blow's 4 (an extra character's is still
++   of its own kind). 0: a turtle's on the turtle game's stages (4, of the mod's pairing). */
++static unsigned player_blow(unsigned seat, unsigned move)
++{
++	const unsigned own = (unsigned)mod_blow(seat, move);
++
++	if (mod_springfield())
++		return own ? own : (unsigned)mod_blow_of_move(move) & 0xFF00u;
++	return own ? 0x400u | (own & 0xFFu) : 0u;
++}
++
++/* The damage a player's blow does to one of the mod's enemies as the engine takes it (src/engine/sprites.c): its own,
++   the turtle game's for its move; but on the other game's stages that game's blow (player_blow), as half what it takes
++   there of a life there (an enemy of the mod's has half its life there: enter) */
++uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage)
++{
++	unsigned takes;
++
++	if (!mod_springfield() || enemy < OBJECT_ADDRESS(0) || (OBJECT(enemy)->kind & 0x7Fu) != GOON_KIND || !is_seat_object(player))
++		return damage;
++	takes = player_blow(seat_of(player), (OBJECT(player)->attack & 0x7Fu) % 12u) >> 8;
++	return takes ? (damage & 0xFF00u) | (takes / 2u ? takes / 2u : 1u) : damage;
++}
++
 +static void hit(uint32_t object, goon *g)
 +{
 +	static unsigned knock_turn;
@@ -6071,7 +6237,7 @@ index 0000000..8b71277
 +	   frames and get up; any other is a flinch. */
 +	if (as_there(g->type))
 +	{
-+		const unsigned blow = thrown_blow ? thrown_blow : by_player ? (unsigned)mod_blow(seat_of(attacker), move) : 0u,
++		const unsigned blow = thrown_blow ? thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u,
 +			kind = blow & 0xFFu;
 +		const bool paired = by_player && (move == 2u || move == 4u || move == 5u || move >= 8u);
 +		const bool down = (kind ? kind >= 0x13u : paired) || in_air(object);
@@ -6718,9 +6884,24 @@ index 0000000..8b71277
 +		if (forced >= 0x10 && g->hat == 0u)
 +			return forced == 0x40 ? 0u : (uint32_t)forced;
 +	}
-+	if (g->zoom == 0u || g->zoom == 0x40u)
++	if ((g->zoom == 0u || g->zoom == 0x40u) && (g->zoom_y == 0u || g->zoom_y == 0x40u))
 +		return 0u;
++	if (g->zoom == 0u)
++		return 0x40u;
 +	return g->zoom < 0x10u ? 0x10u : g->zoom;       /* (that game's program takes it no bigger than four times) */
++}
++
++/* ... its zoom up and down, when that is not its zoom across (0: the same) */
++uint32_t mod_object_zoom_y(uint32_t object)
++{
++	const goon *g;
++
++	if (object < OBJECT_ADDRESS(0) || (OBJECT(object)->kind & 0x7Fu) != GOON_KIND)
++		return 0u;
++	g = goon_of(object);
++	if (g->zoom_y == 0u || g->zoom_y == (g->zoom ? g->zoom : 0x40u))
++		return 0u;
++	return g->zoom_y < 0x10u ? 0x10u : g->zoom_y;
 +}
 +
 +/* whether an object is drawn in front of every other, for the engine's list of what it draws */
@@ -7828,7 +8009,7 @@ index 0000000..8b71277
 +	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
-+	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? (unsigned)mod_blow(seat_of(attacker), move) : 0u;
++	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
 +	const unsigned takes = blow ? blow >> 8 : 4u;
 +	const bool heavy = blow ? (blow & 0xFFu) == 0x13u : by_player && (move == 4u || move >= 8u);
 +
@@ -8154,6 +8335,11 @@ index 0000000..8b71277
 +/* ---- the goon ---- */
 +
 +static void teacup_enter(uint32_t object, goon *g);
++static void kb_enter(uint32_t object, goon *g);
++static void kb_hit(uint32_t object, goon *g);
++static void kb(uint32_t object, goon *g);
++static void run_kb_shot(uint32_t shot, goon *s);
++static void krusty_balloon_put(void);
 +
 +static void enter(uint32_t object, goon *g)
 +{
@@ -8184,12 +8370,23 @@ index 0000000..8b71277
 +	                                   is bars no blow uses up, so that it never counts it beaten, and scores it,
 +	                                   while it has its helmet) */
 +	{
-+		g->life = (uint8_t)(getenv("TMNT_GOONS_LIFE") ? 2 * atoi(getenv("TMNT_GOONS_LIFE")) : (int)life);
++		g->life = (uint8_t)(getenv("TMNT_GOONS_LIFE") ? 2 * atoi(getenv("TMNT_GOONS_LIFE"))
++			: mod_springfield() ? (int)life : (int)(3u * life / 2u));      /* (half as much again on the turtle game's stages) */
 +		OBJECT(object)->health = 0x10u;
 +		OBJECT(object)->health_bars = 0x40u;
 +	}
 +	else if (g->type >= 21u && g->type <= 26u)
 +		OBJECT(object)->health = 1u;
++	else if (!mod_springfield() && !getenv("TMNT_GOONS_LIFE"))
++	{
++		/* (on the turtle game's stages, as much as one of its own enemies: a plain goon is a Foot soldier, 3 bars and
++		   6 of health, three of a turtle's ordinary blows; the others half as much again of their life there as
++		   it, so many of a turtle's blows more) */
++		const unsigned health = 3u * life / 4u;
++
++		OBJECT(object)->health_bars = 3u;
++		OBJECT(object)->health = (uint8_t)(health ? health : 1u);
++	}
 +	{
 +		const unsigned n = ((object - OBJECT_ADDRESS(0)) / 0x50u) & 63u;
 +
@@ -8208,6 +8405,9 @@ index 0000000..8b71277
 +	                                   sparks are twice an ordinary one there, here a bar a time) */
 +	{
 +		OBJECT(object)->health = (players() & 1u) != 0u ? 0x18u : 0x20u;
++		if (!mod_springfield())         /* (half as much again on the turtle game's stages) */
++			OBJECT(object)->health = (uint8_t)(3u * OBJECT(object)->health / 2u);
++		OBJECT(object)->health_bars = 0u;
 +		OBJECT(object)->damage = 0x102u;
 +	}
 +	if (g->type == 29u)             /* (the man with a mallet's is three times an ordinary one there: here every blow
@@ -8241,6 +8441,11 @@ index 0000000..8b71277
 +	if (g->type == 50u)
 +	{
 +		wrestler_enter(object, g);
++		return;
++	}
++	if (g->type == 52u)             /* (Krustyland's boss: the Krusty balloon's section) */
++	{
++		kb_enter(object, g);
 +		return;
 +	}
 +	if (g->type == 51u)             /* (Krustyland's teacup goon: on its ride: system's teacup section) */
@@ -9663,8 +9868,8 @@ index 0000000..8b71277
 +}
 +
 +/* The other game's second stage, Krustyland, is played the same way, from its own file (mod/tools/build_stage.py:
-+   stage2.bin): its backdrop, its enemies from its list with its locks, its floor and its tune. Not yet: its things,
-+   its boss (the Krusty balloon) and its closing scene; for now it is over once the screen is at its end. After
++   stage2.bin): its backdrop, its enemies from its list with its locks, its floor, its tune and its boss (the Krusty
++   balloon). Not yet: its things and its closing scene; it is over once its boss is beaten. After
 +   Springfield it comes next, and after it the turtle game's own stages. */
 +int mod_krustyland(void)
 +{
@@ -11070,6 +11275,851 @@ index 0000000..8b71277
 +	g->step = TS_KNOCKED;
 +}
 +
++/* ---- the second stage's boss, the Krusty balloon ---- */
++
++/* As there (its bosses/krusty_balloon.c), with its tables (the block's): once the camera has stopped at the stage's
++   end it rises from behind the scenery (its tune, the backdrop's colours turning to evening), comes forward growing
++   and goes back shrinking, drops onto the floor with a thud and bounces up to 32 above it. Then it chases its
++   target (a player it keeps 64 frames at a time) at a pixel a frame, toward a place 64 to its own side of it, and
++   with it 16 to 64 across and level or up to 16 behind, it claps (at once by the players' chance, or when it lost
++   12 of its life since, else after half a second): both its sides strike, out of the blows' reach. Hit, it
++   squashes and stretches; every fifth hit it flies up and drops onto the nearest player at 6 a frame (now and then
++   it flies back instead, grows, throws eleven little balloons that sway, burst open and drop what they held, and
++   then drops). The hit that leaves its life at or under the players' mark (64, 32, 16, 0 for 1 to 4) sends it up
++   beaten: it swells to twice its size at the screen's middle, falls, and the stage is over. Its colours flash on a
++   hit and flicker as its life goes (runtime/src/mod_stage.c, stage2.bin's 'SHD2').
++   Its places are that game's, turned: that game's x on the screen is the turtle game's less 20; its y less the
++   camera's is the turtle game's depth plus 88 less the camera's y (the stage's list's own turn), larger further
++   back in both; its height is the object's (below the floor, as it rises, the object goes lower on the screen). */
++enum { KB_BEATEN = 0x00, KB_PIECES = 0x04, KB_ANIMATIONS = 0x08, KB_HIT_LIMITS = 0x52, KB_QUICK = 0x56, KB_FLY_OFF = 0x5A,
++	KB_SPEEDS = 0x6A, KB_THROW_Y = 0x7A };
++/* (its animations: the entries of its table) */
++enum { KA_HOVER = 0, KA_CHASE = 1, KA_CLAP = 2, KA_THROW = 4, KA_HIT = 7, KA_SHOT = 8, KA_SHOT_DRIFT = 9, KA_SHOT_OPEN = 10,
++	KA_SPARKS = 11, KA_CRASH = 12 };
++/* (its states there: -3 beaten, -2 knocked up, -1 flinching, 0 coming in, 1 chasing, 2 attacking, 3 throwing, 4
++   dropping onto a player, 5 waiting for a target; and its shots': -1 bursting, 0 flying, 1 drifting, 2 opening,
++   3 falling) */
++enum { KS_BEATEN = -3, KS_KNOCKED_UP = -2, KS_FLINCH = -1, KS_COME_IN = 0, KS_CHASE = 1, KS_ATTACK = 2, KS_VOLLEY = 3,
++	KS_STOMP = 4, KS_WAIT = 5 };
++#define KRUSTY_TYPE 52u
++#define KRUSTY_SHOT 13u                 /* (a goon's 'hat' for its shots) */
++
++/* (its own: its state and step there, its squash's step, its full life, its hits toward its limit, its throws and
++   their side, its height (signed: below the floor as it rises), the state and step kept while it waits) */
++static struct
++{
++	int state;
++	unsigned step, squash, full, hits, throws, side, saved_state, saved_step, shade;
++	int z;
++	uint32_t object;
++	bool beaten_over;
++} g_kb;
++
++static uint32_t kb_table(unsigned offset)
++{
++	return DATA32(behaviour() + 188u) + offset;
++}
++
++/* an entry of its table of animations, as the block has it: its own set's by their number, then the three of
++   other sets after them (the block's 11 to 13) */
++static unsigned kb_animation(unsigned entry)
++{
++	if (entry >= KA_SHOT_OPEN)
++		return entry + 1u;
++	return DATA8(kb_table(KB_ANIMATIONS + 2u * entry + 1u)) & 0x7Fu;
++}
++
++static void kb_play(uint32_t object, goon *g, unsigned entry)
++{
++	replay(object, g, kb_animation(entry));
++}
++
++static unsigned kb_players(void)
++{
++	return players() > 0u ? (players() < 4u ? players() : 4u) : 1u;
++}
++
++/* its blow by its hit box record's damage (12 of a life of 40) as bars, of the turtle game's kind that knocks down */
++static uint16_t kb_damage(unsigned damage, unsigned kind)
++{
++	return (uint16_t)((damage / 4u ? damage / 4u : 1u) << 8 | kind);
++}
++
++/* (that game's x on the screen, and y less the camera's) */
++static int kb_x(uint32_t object)
++{
++	return (int16_t)OBJECT(object)->screen_x - 0x20;
++}
++
++static int kb_y(uint32_t object)
++{
++	return (int16_t)OBJECT(object)->screen_y + 0x88 - mod_simpsons_camera_y();
++}
++
++static void kb_log(uint32_t object, const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the Krusty balloon %s (state %d step %u life %u x %d y %d z %d)\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, what, g_kb.state,
++			g_kb.step, goon_of(object)->life, kb_x(object), kb_y(object), g_kb.z);
++}
++
++static void kb_set_state(int state)
++{
++	g_kb.state = state;
++	g_kb.step = 0u;
++	g_kb.squash = 0u;
++}
++
++static void kb_zoom(goon *g, unsigned x, unsigned y)
++{
++	g->zoom = (uint8_t)x;
++	g->zoom_y = (uint8_t)y;
++}
++
++/* (its height: the object's, and its own below the floor) */
++static void kb_set_z(uint32_t object, int z)
++{
++	g_kb.z = z;
++	OBJECT(object)->height = (uint16_t)((z > 0 ? z : 0) << 8);
++}
++
++/* (its height as the object has it: up to 255, or under the floor a little, as it has gone round) */
++static int kb_height(uint32_t object)
++{
++	const int whole = OBJECT(object)->height_whole;
++
++	return whole >= 0xE0 ? whole - 0x100 : whole;
++}
++
++/* its target, a seat, when it is in play and not down */
++static bool kb_target_up(const goon *g)
++{
++	return g->target < NOBODY && in_play(g->target) && OBJECT(SEAT_OBJECT(g->target))->routine != 4u;
++}
++
++/* a speed of 'speed' (in 256ths of a pixel a frame) toward a place 'dx' across and 'dy' back of it */
++static void kb_head(uint32_t object, int dx, int dy, int speed)
++{
++	const int ax = abs(dx), ay = abs(dy), length = ax > ay ? ax + ay / 2 : ay + ax / 2;
++
++	OBJECT(object)->x_speed = (int16_t)(length ? dx * speed / length : 0);
++	OBJECT(object)->y_speed = (int16_t)(length ? dy * speed / length : 0);
++}
++
++/* stops and waits for a target (state 5), keeping its state and step */
++static void kb_lose_target(uint32_t object, goon *g)
++{
++	g_kb.saved_state = (unsigned)g_kb.state;
++	g_kb.saved_step = g_kb.step;
++	stand_still(object);
++	kb_set_state(KS_WAIT);
++	if (g->animation != kb_animation(KA_HOVER))
++		kb_play(object, g, KA_HOVER);
++}
++
++/* keeps its target 64 frames, or while it is up; else the nearest; with none, waits */
++static bool kb_keep_target(uint32_t object, goon *g)
++{
++	const unsigned nearest = nearest_player(object);
++
++	if (nearest >= NOBODY)
++	{
++		kb_lose_target(object, g);
++		return false;
++	}
++	if (kb_target_up(g) && g->aim != 0u)
++	{
++		g->aim--;
++		return true;
++	}
++	g->aim = 0x40u;
++	g->target = (uint8_t)nearest;
++	return true;
++}
++
++/* back to chasing, as its own size, out of the blows' reach no more */
++static void kb_start_chase(uint32_t object, goon *g)
++{
++	kb_play(object, g, KA_CHASE);
++	OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags | 2u) & ~0x4Cu);
++	kb_set_state(KS_CHASE);
++	g->timer = 0u;
++}
++
++/* drops onto the nearest player: out of the blows' reach, its box below it, at 6 a frame that way and falling fast */
++static void kb_stomp(uint32_t object, goon *g)
++{
++	const unsigned nearest = nearest_player(object);
++
++	OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x4Au) | 4u);
++	OBJECT(object)->damage = kb_damage(0x0Cu, 3u);
++	OBJECT(object)->attack = 0u;
++	if (nearest < NOBODY)
++		kb_head(object, across(object, SEAT_OBJECT(nearest)), in_depth(object, SEAT_OBJECT(nearest)), 0x600);
++	else
++		stand_still(object);
++	OBJECT(object)->height_speed = -0x400;
++	kb_set_state(KS_STOMP);
++	replay(object, g, DATA32(mod_goon_block_of(KRUSTY_TYPE)) - 1u);         /* (its chase's animation, with its box) */
++}
++
++/* a frame of a fall under that game's gravity (60, a fall of 8 a frame at most): true when it lands */
++static bool kb_fall(uint32_t object)
++{
++	if (OBJECT(object)->height_speed < -0x800 + 0x60)
++		OBJECT(object)->height_speed = -0x800 + 0x60;
++	if (!fall(object, 0x60))
++	{
++		g_kb.z = kb_height(object);
++		return false;
++	}
++	g_kb.z = 0;
++	return true;
++}
++
++/* its bounce up off the floor (32 up at half a pixel a frame), then chasing */
++static void kb_rebound(uint32_t object, goon *g)
++{
++	if (g_kb.squash == 0u)
++	{
++		OBJECT(object)->flags &= (uint8_t)~0x46u;
++		OBJECT(object)->height_speed = 0x80;
++		g_kb.squash = 1u;
++		return;
++	}
++	if (g_kb.z < 0x20)
++		return;
++	OBJECT(object)->height_speed = 0;
++	kb_set_z(object, 0x20);
++	kb_keep_target(object, g);
++	kb_start_chase(object, g);
++}
++
++/* its squash as it flinches (four steps of its zoom across and up and down, 4 a frame); true once over */
++static bool kb_wobble(goon *g)
++{
++	switch (g_kb.squash)
++	{
++	case 0:         /* (narrower) */
++		if (g->zoom >= 0x60u)
++			g_kb.squash++;
++		else
++			g->zoom = (uint8_t)(g->zoom + 4u);
++		break;
++	case 1:
++		if (g->zoom <= 0x40u)
++			g_kb.squash++;
++		else
++			g->zoom = (uint8_t)(g->zoom - 4u);
++		break;
++	case 2:         /* (twice as wide and two thirds as high) */
++		if (g->zoom <= 0x20u)
++			g_kb.squash++;
++		else
++		{
++			g->zoom = (uint8_t)(g->zoom - 4u);
++			g->zoom_y = (uint8_t)(g->zoom_y + 4u);
++		}
++		break;
++	default:
++		if (g->zoom >= 0x40u)
++		{
++			kb_zoom(g, 0x40u, 0x40u);
++			g_kb.squash = 0u;
++			return true;
++		}
++		g->zoom = (uint8_t)(g->zoom + 4u);
++		g->zoom_y = (uint8_t)(g->zoom_y - 4u);
++		break;
++	}
++	return false;
++}
++
++static void kb_enter(uint32_t object, goon *g)
++{
++	memset(&g_kb, 0, sizeof(g_kb));
++	g_kb.object = object;
++	OBJECT(object)->flags = 0x81u;          /* (shown, out of the blows' reach) */
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->depth = 16u;
++	stand_still(object);
++	{
++		const unsigned life = 0xA0u + 0x10u * (players_all() - players());     /* (16 more a player past four) */
++
++		g->life = (uint8_t)(life < 0xFFu ? life : 0xFFu);
++	}
++	g_kb.full = g->life;
++	g_kb.shade = 5u;                /* (its colours as they are) */
++	g->kept = g->life;              /* (its life at its last attack at once) */
++	g->target = NOBODY;
++	g->front = 2u;                  /* (behind the scenery's front as it rises) */
++	kb_zoom(g, 0x60u, 0x60u);
++	kb_play(object, g, KA_HOVER);
++	/* (below the floor, 64: the object that much lower on the screen; it rises a pixel a frame) */
++	OBJECT(object)->y -= 0x40u << 8;
++	kb_set_z(object, -0x40);
++	kb_set_state(KS_COME_IN);
++	g->timer = 0x80u;
++	g_kb.step = 1u;
++	mod_boss_reset();
++	mod_boss_effect(MOD_BALLOON_RISE_A);    /* (the backdrop's colours turn to evening) */
++	mod_boss_effect(MOD_BALLOON_RISE_B);
++	mod_boss_effect(MOD_BALLOON_RISE_C);
++	mod_music(0xCD00u);             /* (the stage's tune's next part: boss_arrived) */
++	OBJECT(object)->routine = KRUSTY;
++	kb_log(object, "rises");
++}
++
++/* in reach to attack its target: 16 to 64 across and level with it or up to 16 behind */
++static bool kb_over_target(uint32_t object, const goon *g)
++{
++	const uint32_t target = SEAT_OBJECT(g->target);
++	const int behind = -in_depth(object, target), apart = abs(across(object, target));
++
++	return behind >= 0 && behind <= 0x10 && apart >= 0x10 && apart <= 0x40;
++}
++
++static void kb_chase(uint32_t object, goon *g)
++{
++	uint32_t target;
++	int side;
++
++	if (!kb_target_up(g))
++	{
++		kb_lose_target(object, g);
++		return;
++	}
++	if (kb_over_target(object, g))  /* (its clap: at once, or after half a second) */
++	{
++		stand_still(object);
++		kb_set_state(KS_ATTACK);
++		kb_play(object, g, KA_HOVER);
++		g->timer = 0x20u;
++		if (roll(object) < DATA8(kb_table(KB_QUICK + kb_players() - 1u)) || (uint8_t)(g->kept - g->life) >= 0x0Cu)
++		{
++			g->kept = g->life;
++			g->timer = 0u;
++		}
++		return;
++	}
++	if (!kb_keep_target(object, g))
++		return;
++	if (g->animation != kb_animation(KA_CHASE))
++		kb_play(object, g, KA_CHASE);
++	target = SEAT_OBJECT(g->target);
++	side = across(object, target) < 0 ? 0x40 : -0x40;      /* (64 to its own side of its target, level with it) */
++	kb_head(object, across(object, target) + side, in_depth(object, target), 8 * DATA8(kb_table(KB_SPEEDS + (rank() >> 1))));
++}
++
++static void kb_attack(uint32_t object, goon *g)
++{
++	switch (g_kb.step)
++	{
++	case 0:
++		if (g->timer != 0u)
++		{
++			g->timer--;
++			break;
++		}
++		strike(object, g, kb_animation(KA_CLAP));       /* (its box out on its marked frame: both its sides) */
++		OBJECT(object)->damage = kb_damage(0x0Cu, 3u);
++		OBJECT(object)->attack = 0u;
++		OBJECT(object)->flags &= (uint8_t)~0x42u;
++		g_kb.step = 1u;
++		break;
++	case 1:
++		if (over(object, g))
++		{
++			OBJECT(object)->flags &= (uint8_t)~0xCu;
++			g->timer = 0x20u;
++			g_kb.step = 2u;
++		}
++		break;
++	default:
++		if (--g->timer == 0u)
++		{
++			kb_start_chase(object, g);
++			kb_keep_target(object, g);
++		}
++		break;
++	}
++}
++
++/* (a shot: a goon of its type that is a thing it threw) */
++static void kb_throw(uint32_t object, goon *g, unsigned side, bool *no_room)
++{
++	uint32_t shot;
++	goon *s;
++	const unsigned r = roll(object);
++	int x_speed;
++
++	if (!free_for_thing(object, &shot))
++	{
++		*no_room = true;
++		return;
++	}
++	*no_room = false;
++	memcpy(OBJECT(shot), OBJECT(object), 0x50u);
++	s = goon_of(shot);
++	memset(s, 0, sizeof(*s));
++	s->hat = KRUSTY_SHOT;
++	s->type = (uint8_t)KRUSTY_TYPE;
++	s->target = NOBODY;
++	s->animation = 0xFFu;
++	s->seen = tmnt_board.frame + 1u;
++	s->front = 0u;
++	OBJECT(shot)->flags = 0x83u;            /* (shown, and a blow pops it) */
++	OBJECT(shot)->health_bars = 0x40u;
++	OBJECT(shot)->health = 0x10u;
++	OBJECT(shot)->depth = 6u;
++	OBJECT(shot)->routine = 0u;     /* (its state: flying) */
++	/* (right, at random or left, with a random part as there: 2R, or 2R less 300 from R 80 on) */
++	x_speed = side == 0u ? 0x280 : side == 2u ? -0x280 : 0;
++	x_speed += r < 0x80u ? (int)(2u * r) : (int)(2u * r) - 0x300;
++	OBJECT(shot)->x_speed = (int16_t)x_speed;
++	OBJECT(shot)->y_speed = (int16_t)-(int)((DATA8(kb_table(KB_THROW_Y + 2u * (r & 7u))) << 8) | r);  /* (forward) */
++	OBJECT(shot)->height_speed = 0x280;
++	g_type = KRUSTY_TYPE;
++	replay(shot, s, kb_animation(KA_SHOT));
++	effect(0x2600u, 0u);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the Krusty balloon throws a shot (goon %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, (unsigned)((shot - OBJECT_ADDRESS(0)) / 0x50u));
++	(void)g;
++}
++
++static void kb_volley(uint32_t object, goon *g)
++{
++	switch (g_kb.step)
++	{
++	case 0:         /* (back to the arena's back, 38 up and smaller; its x speed as there: only near E0) */
++		if (abs(kb_x(object) - 0xE0) > 0x10)
++			OBJECT(object)->x_speed = 0;
++		if (kb_y(object) >= 0x100)
++			OBJECT(object)->y_speed = 0;
++		if (g_kb.z >= 0x38)
++			OBJECT(object)->height_speed = 0;
++		if (g->zoom <= 0x60u)
++			kb_zoom(g, g->zoom + 1u, g->zoom + 1u);
++		if (OBJECT(object)->x_speed == 0 && OBJECT(object)->y_speed == 0 && OBJECT(object)->height_speed == 0 && g->zoom > 0x60u)
++		{
++			effect(0x7900u, 0u);
++			g_kb.throws = 0u;
++			g->timer = 4u;
++			g_kb.side = 0u;
++			g_kb.step = 1u;
++		}
++		break;
++	case 1:         /* (a shot every 4 to 11 frames, right, at random and left in turn: eleven) */
++		if (--g->timer != 0u)
++			break;
++		if (++g_kb.throws != 0x0Cu)
++		{
++			bool no_room;
++
++			kb_throw(object, g, g_kb.side, &no_room);
++			if (!no_room)
++			{
++				kb_play(object, g, KA_THROW + g_kb.side);
++				g_kb.side = (g_kb.side + 1u) % 3u;
++				g->timer = (uint8_t)((roll(object) & 7u) + 4u);
++				break;
++			}
++		}
++		kb_play(object, g, KA_HOVER);
++		g->timer = 1u;
++		g_kb.step = 2u;
++		break;
++	case 2:
++		if (--g->timer == 0u)
++		{
++			g->timer = 0x40u;
++			g_kb.step = 3u;
++		}
++		break;
++	case 3:
++		if (--g->timer == 0u)
++			g_kb.step = 4u;
++		break;
++	default:        /* (its own size again, a step a frame; then it drops) */
++		if (g->zoom - 1u > 0x40u)
++		{
++			kb_zoom(g, g->zoom - 1u, g->zoom - 1u);
++			break;
++		}
++		OBJECT(object)->y += (uint32_t)((0xFF - 2 * mod_simpsons_camera_y() - kb_y(object)) << 8);
++		kb_zoom(g, 0x40u, 0x40u);
++		kb_stomp(object, g);
++		break;
++	}
++}
++
++static void kb_beaten_start(uint32_t object, goon *g)
++{
++	stand_still(object);
++	OBJECT(object)->height_speed = 0;
++	g->life = 0u;
++	OBJECT(object)->flags &= (uint8_t)~0x4Eu;
++	kb_set_state(KS_BEATEN);
++	kb_log(object, "is beaten");
++}
++
++/* the engine set it here: a blow landed on it */
++static void kb_hit(uint32_t object, goon *g)
++{
++	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++	const bool by_player = is_seat_object(attacker);
++	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
++	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
++	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned seat = kb_players() - 1u;
++
++	g->thrown_blow = 0u;
++	OBJECT(object)->routine = KRUSTY;
++	OBJECT(object)->health_bars = 0x40u;    /* (the engine's count of its life is not what it goes by) */
++	OBJECT(object)->health = 0x10u;
++	g->hitter = by_player ? (uint8_t)(seat_of(attacker) + 1u) : 0u;
++	g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
++	effect(0x6501u, 0xA8u);
++	OBJECT(object)->flags &= (uint8_t)~0x46u;
++	kb_play(object, g, KA_HIT);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the Krusty balloon is hit (takes %u, life %u)\n",
++			(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, takes, g->life);
++	if (g->life > DATA8(kb_table(KB_BEATEN + seat)))
++	{
++		mod_boss_effect(MOD_BALLOON_HIT);
++		if (++g_kb.hits < DATA8(kb_table(KB_HIT_LIMITS + seat)))
++		{
++			stand_still(object);
++			kb_set_state(KS_FLINCH);
++			return;
++		}
++		g_kb.hits = 0u;
++		if (roll(object) <= DATA8(kb_table(KB_FLY_OFF + (rank() >> 1))))       /* (now and then off to throw) */
++		{
++			kb_play(object, g, KA_HOVER);
++			OBJECT(object)->x_speed = kb_x(object) > 0xE0 ? -0x600 : 0x600;
++			OBJECT(object)->y_speed = 0x600;
++			OBJECT(object)->height_speed = 0x600;
++			kb_set_state(KS_VOLLEY);
++			kb_log(object, "flies off to throw");
++			return;
++		}
++	}
++	/* (knocked up, away from its hitter) */
++	OBJECT(object)->height_speed = 0x300;
++	OBJECT(object)->x_speed = by_player && across(object, attacker) < 0 ? 0x600 : -0x600;
++	kb_set_state(KS_KNOCKED_UP);
++}
++
++/* its colours by its life (boss_shade_by_vitality, row 1): as the wrestler's (wrestler_shade) */
++static void kb_shade(goon *g)
++{
++	const unsigned piece = DATA8(kb_table(KB_PIECES + kb_players() - 1u));
++	const uint8_t over = (uint8_t)(g->life - (uint8_t)(g_kb.full - 5u * piece));
++	unsigned level = 1u, threshold = piece;
++
++	if (g->life == 0u)
++		g_kb.shade = 0u;
++	else if (piece != 0u && over < 0x80u)
++	{
++		while (threshold < over && level < 5u)
++		{
++			threshold += piece;
++			level++;
++		}
++		if (level < g_kb.shade)
++			g_kb.shade = level;
++	}
++	mod_boss_shade(g_kb.shade);
++}
++
++static void kb_keep_in_arena(uint32_t object)
++{
++	const int next_x = kb_x(object) + mod_simpsons_camera_x() + (OBJECT(object)->x_speed >> 8);
++
++	if (next_x <= 0x76F || next_x >= 0x8E0)
++		OBJECT(object)->x_speed = 0;
++	if (g_kb.state != KS_COME_IN && g_kb.state != KS_VOLLEY)
++	{
++		const int next_y = kb_y(object) + (OBJECT(object)->y_speed >> 8);
++
++		if (next_y <= 0x60 || next_y >= 0x100)
++			OBJECT(object)->y_speed = 0;
++	}
++}
++
++static void kb(uint32_t object, goon *g)
++{
++	if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u)     /* (once a blow: its first frame that lands) */
++	{
++		static uint64_t logged;
++
++		if (tmnt_board.frame > logged + 1u)
++			kb_log(object, g_kb.state == KS_STOMP ? "drops onto a player" : "claps a player");
++		logged = tmnt_board.frame;
++	}
++	switch (g_kb.state)
++	{
++	case KS_COME_IN:
++		switch (g_kb.step)
++		{
++		case 1:         /* (rising, 128 frames) */
++			kb_set_z(object, g_kb.z + 1);
++			if (g_kb.z <= 0)
++				OBJECT(object)->y += 0x100u;    /* (still below the floor: the object goes up the screen) */
++			if (--g->timer == 0u)
++			{
++				effect(0x7900u, 0u);
++				OBJECT(object)->y_speed = -0x80;        /* (forward, growing) */
++				g->timer = 0xC0u;
++				g->front = 0u;
++				g_kb.step = 2u;
++			}
++			break;
++		case 2:
++			move_object(object);
++			if (--g->timer == 0u)
++			{
++				OBJECT(object)->y_speed = 0x80;         /* (back, shrinking) */
++				g->timer = 0x50u;
++				g_kb.step = 3u;
++			}
++			else if ((tmnt_board.frame & 3u) == 0u)
++				kb_zoom(g, g->zoom - 1u, g->zoom - 1u);
++			break;
++		case 3:
++			move_object(object);
++			if (--g->timer != 0u)
++			{
++				if ((tmnt_board.frame & 3u) == 0u)
++					kb_zoom(g, g->zoom + 1u, g->zoom + 1u);
++				break;
++			}
++			kb_zoom(g, 0x40u, 0x40u);
++			OBJECT(object)->y_speed = 0;
++			g_kb.step = 4u;
++			break;
++		case 4:         /* (down onto the floor with a thud) */
++			if (!kb_fall(object))
++				break;
++			effect(0x6500u, 0u);
++			mod_stage_shake(16u);
++			g_kb.step = 5u;
++			kb_log(object, "lands");
++			break;
++		default:
++			move_object_with_height(object);
++			g_kb.z = kb_height(object);
++			kb_rebound(object, g);
++			break;
++		}
++		break;
++	case KS_CHASE:
++		kb_chase(object, g);
++		break;
++	case KS_ATTACK:
++		kb_attack(object, g);
++		break;
++	case KS_VOLLEY:
++		kb_volley(object, g);
++		break;
++	case KS_STOMP:
++		if (g_kb.step == 0u)
++		{
++			if (kb_y(object) < 0x90 - mod_simpsons_camera_y())      /* (no further forward than y 90 there) */
++				OBJECT(object)->y += (uint32_t)((0x90 - mod_simpsons_camera_y() - kb_y(object)) << 8);
++			if (!kb_fall(object))
++				break;
++			effect(0x6500u, 0u);
++			stand_still(object);
++			mod_stage_shake(16u);
++			OBJECT(object)->flags &= (uint8_t)~0xCu;
++			g_kb.step = 1u;
++			break;
++		}
++		move_object_with_height(object);
++		g_kb.z = kb_height(object);
++		kb_rebound(object, g);
++		break;
++	case KS_WAIT:           /* (while its target is down it waits; else back to chasing) */
++		if (g->target < NOBODY && in_play(g->target) && OBJECT(SEAT_OBJECT(g->target))->routine == 4u)
++			break;
++		kb_start_chase(object, g);
++		kb_keep_target(object, g);
++		break;
++	case KS_FLINCH:
++		if (kb_wobble(g))
++			kb_start_chase(object, g);
++		break;
++	case KS_KNOCKED_UP:
++		if (g_kb.step == 0u)
++		{
++			if (g_kb.z < 0x80)
++			{
++				if (kb_x(object) < 0x40 || kb_x(object) > 0x17F)
++					OBJECT(object)->x_speed = (int16_t)-OBJECT(object)->x_speed;
++				break;
++			}
++			OBJECT(object)->x_speed = 0;
++			OBJECT(object)->height_speed = 0;
++			if (g->life <= DATA8(kb_table(KB_BEATEN + kb_players() - 1u)))
++				kb_beaten_start(object, g);
++			else
++				g_kb.step = 1u;
++			break;
++		}
++		kb_stomp(object, g);
++		break;
++	default:        /* (beaten: at the screen's middle, swelling to twice its size, then down) */
++		OBJECT(object)->x_speed = kb_x(object) > 0xD0 ? -0x400 : 0x400;
++		if (g_kb.step == 0u)
++		{
++			if (g->zoom >= 0x20u)
++				kb_zoom(g, g->zoom - 1u, g->zoom - 1u);
++			else
++			{
++				g->timer = 0x20u;
++				g_kb.step = 1u;
++			}
++		}
++		else if (g_kb.step == 1u)
++		{
++			if (--g->timer == 0u)
++				g_kb.step = 2u;
++		}
++		else if (kb_fall(object))
++		{
++			stand_still(object);
++			effect(0u, 0u);
++			mod_music(0u);
++			effect(0x6C00u, 0u);
++			mod_stage_shake(16u);
++			if (g->hitter && g->hitter <= 4u)       /* (its point to whoever beat it; a player 5 to 8's straight to its score) */
++				queue_job((uint16_t)(0x400u | TABLE8(attack_hit_jobs, 3u - ((g->hitter - 1u) & 3u))));
++			else if (g->hitter)
++				add_point_to_score(SEAT_RECORD(g->hitter - 1u) + 6u);
++			kb_log(object, "lands beaten: the stage is over");
++			effect(0x4F00u, 0u);
++			g_kb.beaten_over = true;
++			mod_simpsons_stage_won();       /* (its enemies cleared, the players stopped: then the stage's end) */
++			mod_boss_reset();
++			g_kb.object = 0u;
++			remove_object(object);
++			return;
++		}
++		break;
++	}
++	if (g_kb.state != KS_COME_IN || g_kb.step >= 4u)
++	{
++		kb_keep_in_arena(object);
++		if (g_kb.state != KS_STOMP && !(g_kb.state == KS_COME_IN) && !(g_kb.state == KS_BEATEN && g_kb.step >= 2u))
++		{
++			move_object_with_height(object);
++			g_kb.z = kb_height(object);
++		}
++	}
++	kb_shade(g);
++}
++
++/* a shot of its: flying, drifting, opening, falling and bursting (its 'routine' its state) */
++static void run_kb_shot(uint32_t shot, goon *s)
++{
++	g_type = KRUSTY_TYPE;
++	g_block = KRUSTY_TYPE;
++	if (OBJECT(shot)->routine == 4u)        /* (a blow pops it: it stops and bursts) */
++	{
++		stand_still(shot);
++		OBJECT(shot)->height_speed = 0;
++		OBJECT(shot)->routine = s->step < 3u ? 2u : 3u;
++		s->step = 0xFFu;
++	}
++	if (s->step == 0xFFu || OBJECT(shot)->routine == 0xFFu)         /* (it bursts) */
++	{
++		if (s->step == 0xFFu)
++		{
++			effect(0x6F00u, 0u);
++			OBJECT(shot)->flags &= (uint8_t)~0x0Eu;
++			replay(shot, s, kb_animation(OBJECT(shot)->routine < 3u ? KA_SPARKS : KA_CRASH));
++			s->step = 0xFEu;
++			OBJECT(shot)->routine = 0xFFu;
++		}
++		if (over(shot, s))
++		{
++			s->hat = 0u;
++			remove_object(shot);
++		}
++		return;
++	}
++	switch (s->step)
++	{
++	case 0:         /* (flying, its throw's speeds, as long as its animation) */
++		move_object_with_height(shot);
++		if (!over(shot, s))
++			break;
++		replay(shot, s, kb_animation(KA_SHOT_DRIFT));
++		stand_still(shot);
++		s->timer = 0x20u;
++		s->step = 1u;
++		/* fall through */
++	case 1:         /* (swaying, sinking, 32 frames) */
++		OBJECT(shot)->x_speed = (((shot & 0xFFu) + tmnt_board.frame) & 0x20u) == 0u ? -0x80 : 0x80;
++		OBJECT(shot)->height_speed = -0x40;
++		move_object_with_height(shot);
++		if (--s->timer == 0u)
++		{
++			effect(0x6F00u, 0u);
++			replay(shot, s, kb_animation(KA_SPARKS));
++			s->step = 2u;
++		}
++		break;
++	case 2:         /* (bursting open: then what it held falls, striking) */
++		move_object_with_height(shot);
++		if (!over(shot, s))
++			break;
++		OBJECT(shot)->x_speed = 0;
++		OBJECT(shot)->height_speed = 0;
++		OBJECT(shot)->damage = kb_damage(0x08u, 1u);
++		OBJECT(shot)->attack = 0u;
++		OBJECT(shot)->flags = (uint8_t)((OBJECT(shot)->flags & ~0x48u) | 0x06u);
++		replay(shot, s, kb_animation(KA_SHOT_OPEN));
++		s->step = 3u;
++		break;
++	default:        /* (falling: on the floor it crashes) */
++		if (getenv("TMNT_GOONS_LOG") && (OBJECT(shot)->flags & 8u) != 0u)
++			fprintf(stderr, "goon %u frame %llu: a Krusty balloon's shot strikes a player\n", (unsigned)((shot - OBJECT_ADDRESS(0)) / 0x50u),
++				(unsigned long long)tmnt_board.frame);
++		if (OBJECT(shot)->height_speed < -0x800 + 0x60)
++			OBJECT(shot)->height_speed = -0x800 + 0x60;
++		if (fall(shot, 0x60))
++		{
++			OBJECT(shot)->routine = 3u;
++			s->step = 0xFFu;
++		}
++		break;
++	}
++}
++
++/* Krustyland's boss put in, once its camera has stopped at the stage's end and there is room (that game's list
++   puts it in from its record, 2112 across, and it waits there unseen until the camera stops) */
++static void krusty_balloon_put(void)
++{
++	static uint64_t last_frame;
++	static bool put;
++
++	if (tmnt_board.frame > last_frame + 60u || last_frame == 0u)
++		put = false;
++	last_frame = tmnt_board.frame;
++	if (put || getenv("TMNT_NO_BOSS") || mod_simpsons_full() || mod_simpsons_camera_x() < 0x74F)
++		return;
++	/* (at that game's x C0 and y 100 back of the camera's) */
++	if (springfield_put(KRUSTY_TYPE, 0xC0 + 0x20, 0x100 - 0x88 + mod_simpsons_camera_y(), 0u, 0u, 0u, 0u))
++		put = true;
++}
++
 +/* That game's things of the stage, as its own list has them (the stage's file: mod/tools/build_stage.py from its
 +   program's list), when its stage engine takes them (src/system/mod_simpsons_stage.c, which walks the list as that
 +   game's does): each comes in at the screen's side it is on, or behind the floor's back where a door or a car lets it
@@ -11175,7 +12225,9 @@ index 0000000..8b71277
 +	mod_simpsons_spawns();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
-+	mod_simpsons_stage_end(!mod_krustyland() && !getenv("TMNT_NO_BOSS"));   /* (its end: Springfield's when its boss is gone) */
++	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS"));        /* (its end: when its boss is gone) */
++	if (mod_krustyland())
++		krusty_balloon_put();
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
 +	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS") && !mod_krustyland())
 +	{
@@ -11247,6 +12299,8 @@ index 0000000..8b71277
 +			run_prop(object, g);
 +		else if (g->hat == 12u)
 +			run_teacup_man(object, g);
++		else if (g->hat == 13u)
++			run_kb_shot(object, g);
 +		else if (g->hat == 8u)
 +			run_piece(object, g);
 +		else if (g->hat == 9u)
@@ -11341,6 +12395,8 @@ index 0000000..8b71277
 +			wrestler_hit(object, g);
 +		else if (g->type == 51u)
 +			teacup_hit(object, g);
++		else if (g->type == 52u)
++			kb_hit(object, g);
 +		else
 +			hit(object, g);
 +		break;
@@ -11373,6 +12429,9 @@ index 0000000..8b71277
 +		break;
 +	case TEACUP:
 +		teacup(object, g);
++		break;
++	case KRUSTY:
++		kb(object, g);
 +		break;
 +	case FLY_IN:
 +	case FLY:
@@ -11408,10 +12467,10 @@ index 0000000..8b71277
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..dea8174
+index 0000000..23ceb39
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,807 @@
+@@ -0,0 +1,809 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -11881,9 +12940,11 @@ index 0000000..dea8174
 +		g_shot_in[player] = (uint8_t)(1u + DATA32(set_of(player, weapon) + 4u));
 +	else
 +	{
-+		/* (a swing's blow is 8 there to a bare-handed blow's 4; the mop's swing has its own sound as it starts,
-+		   the hammer's at its hit frame) */
-+		OBJECT(turtle)->damage = (uint16_t)(2u * OBJECT(turtle)->damage);
++		/* (a swing's blow is 8 there to a bare-handed blow's 4, on that game's stages: on the turtle game's a blow
++		   takes what a turtle's does, which swings none; the mop's swing has its own sound as it starts, the
++		   hammer's at its hit frame) */
++		if (mod_springfield())
++			OBJECT(turtle)->damage = (uint16_t)(2u * OBJECT(turtle)->damage);
 +		if (weapon == 6u)
 +		{
 +			if (!mod_sound_command(MOD_SOUND_MOP))  /* (that game's own sound board, or without it the sample) */

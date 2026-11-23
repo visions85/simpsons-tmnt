@@ -3,7 +3,8 @@
 # the order they come in. Krustyland (TMNT_STAGE=2), with the other game's characters and with the turtles: its
 # enemies must come in from its list (30 or more), its lock and its waves must come and go, its teacup ride must
 # put in its riders, go once the police car stops and be over, its camera must reach its record's last entry (the
-# screen at 1871 across, the boss's part) and then the turtle game's first area must follow (the backdrop no longer
+# screen at 1871 across, the boss's part), its boss, the Krusty balloon, must come in and be beaten, and then the
+# turtle game's first area must follow (the backdrop no longer
 # wanted, the layer at the area's own height, 256; a game over shows another). Springfield
 # (TMNT_STAGE=1): its camera must reach its last entry (1359), its closing scene must end, and Krustyland must follow
 # (its camera starting at 0, 0). Krustyland again with eight players (mod/tests/stages_eight.txt): the same, and its
@@ -20,7 +21,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|teacup ride|^trace " > "$results/$1"
+		| grep -E "comes in on the other game's stage|^stage: wanted|^simpsons stage: |closing scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -31,13 +32,16 @@ krustyland() {
 		/its waves are over/ { waves = 1 }
 		/the teacup ride is over/ { ride = 1 }
 		/goes on to its record.s entry 1/ { at_end = 1 }
+		/Krusty balloon rises/ { boss = 1 }
+		/Krusty balloon lands beaten/ { beaten = 1 }
 		at_end && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
 		/^trace / { if ($8 + 0 > level) level = $8 + 0 }
 		END {
-			bad = came < 30 || !locks || !waves || !ride || !at_end || !after || (want_level && level < want_level)
-			printf "%s: %s %d enemies from its list, %d locks, its waves %s, its teacup ride %s, %s, %s%s\n", name,
+			bad = came < 30 || !locks || !waves || !ride || !at_end || !boss || !beaten || !after || (want_level && level < want_level)
+			printf "%s: %s %d enemies from its list, %d locks, its waves %s, its teacup ride %s, %s, %s, %s%s\n", name,
 				bad ? "FAILED" : "passed", came, locks, waves ? "over" : "NOT OVER", ride ? "over" : "NOT OVER",
 				at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
+				beaten ? "its boss beaten" : boss ? "ITS BOSS NOT BEATEN" : "NO BOSS",
 				after ? "the turtle game'"'"'s first area after it" : "NO TURTLE AREA AFTER IT",
 				want_level ? sprintf(", its spawn level up to %d", level) : ""
 		}' want_level="${3:-0}" "$results/$1"
