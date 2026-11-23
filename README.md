@@ -352,11 +352,26 @@ in hand and throwing one away, the slingshot's 20 shots and its pellet, the mop'
   has 20 shots, and the mop and the hammer last, through blows too, until you throw them away: jump and attack
   together, and the weapon flies ahead and hits what it meets. A new stage starts with empty hands.
 
-Where they come from is this mod's own: the turtle game's stages have no places for them, so a beaten enemy
-leaves one now and then (one in four; of those one in three a weapon, when a character who can hold it plays).
+Where they come from is this mod's own, as the turtle game's stages have no places for them:
+
+- **Lying in the stages.** The things that lie in the other game's stages, or are brought in by a passer-by
+  there, lie in the turtle game's too, in the order that game's stages have them: the hammer; the slingshot; a
+  plate, a hot dog and the slingshot; the slingshot; the mop, a plate, the hammer, a burger and the slingshot.
+  Then the list starts again, and it starts over with each new game. One is put each 480 pixels the screen moves
+  on, just past the side it moves toward and at the depth of a player in play. It lies there until the screen
+  comes to it, as that game's list puts one 48 pixels past the screen's side. As it comes on the screen it is moved
+  to the nearest depth with floor under it, within 32 pixels, so it does not lie in a wall or off a ledge; with no
+  floor that near, it is left out. The hot dog and the burger
+  come there only from its level 3, so here only from the turtle game's difficulty 4 (the setting plus the
+  players). As with what enemies leave, the mop and the hammer come only while an extra character plays. None
+  come in the demo, on the highway, while three things lie, or once an area is down to its boss.
+- **Left by enemies.** A beaten enemy leaves one now and then: one in four, and of those one in three is a weapon
+  when a character who can hold it plays.
+
 For tests, `TMNT_PICKUPS=0` makes every beaten enemy leave that thing (a food's number, or 64 to 66 for the mop,
-the hammer and the slingshot), `TMNT_WEAPONS=6,7,8,7` puts a weapon in each seat's hand from the start, and
-`TMNT_PICKUPS_LOG=1` writes what becomes of them to the terminal.
+the hammer and the slingshot), `TMNT_NO_PLACED=1` leaves out the things lying in the stages, `TMNT_WEAPONS=6,7,8,7`
+puts a weapon in each seat's hand from the start, and `TMNT_PICKUPS_LOG=1` writes what becomes of them to the
+terminal.
 
 ## What is here
 

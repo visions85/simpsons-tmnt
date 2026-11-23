@@ -2920,10 +2920,10 @@ index ae4773a..fb97c12 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 886f6e7..bd991e4 100644
+index 886f6e7..1923540 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2815,6 +2815,63 @@ void queue_jobs(uint32_t jobs);
+@@ -2815,6 +2815,64 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -2981,6 +2981,7 @@ index 886f6e7..bd991e4 100644
 +/* MOD: objects/mod_pickups.c */
 +uint32_t mod_pickup_run(uint32_t object);
 +void mod_enemy_beaten(uint32_t object);
++void mod_things_placed(int list_through);
 +void mod_attack_started(uint32_t turtle);
 +uint32_t mod_weapon_buttons(uint32_t turtle, uint32_t pressed);
 +void mod_pickups_frame(void);
@@ -10725,10 +10726,10 @@ index 0000000..6327425
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..b32b5e1
+index 0000000..dea8174
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,807 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -10751,7 +10752,9 @@ index 0000000..b32b5e1
 + *              over the head (an animal, a thing of a scene's: objects/mod_goon.c) a turtle carries and throws
 + *              too, walking and attacking as it always does.
 + *    Where they come from is this mod's: the turtle game's stages have no places for them, so a beaten enemy
-+ *    leaves one now and then (mod_enemy_beaten), jumping out as food does there.
++ *    leaves one now and then (mod_enemy_beaten), jumping out as food does there; and the things that lie in that
++ *    game's stages, or are brought in there, lie in the turtle game's too, in the order that game's stages have
++ *    them, one each 480 pixels the screen moves on (mod_things_placed).
 + */
 +#include "game.h"
 +
@@ -10762,7 +10765,7 @@ index 0000000..b32b5e1
 +#define PICKUP_KIND 0x7Du       /* a kind none of the game's tables has: run_objects hands it here (by mod_goon_run) */
 +#define LYING_AT_MOST 3u        /* things lying at a time */
 +
-+enum { FALLING = 1, LYING = 2, TAKEN = 3, GOING = 4, FLYING = 5 };      /* its routines */
++enum { FALLING = 1, LYING = 2, TAKEN = 3, GOING = 4, FLYING = 5, COMING = 6 };  /* its routines */
 +/* what it is: a food's number; a weapon's (0-2) with WEAPON; the pellet; a weapon thrown away, flying (both, and its number) */
 +enum { WEAPON = 0x40, PELLET = 0x80 };
 +
@@ -10944,6 +10947,128 @@ index 0000000..b32b5e1
 +	if (logging())
 +		fprintf(stderr, "pickup %u frame %llu: thing %02x jumps out\n", (unsigned)((made - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, what);
++}
++
++/* ---- the things that lie in the stages ---- */
++
++/* What lies in the other game's stages, or is brought in by a passer-by there, in the order its stages have them
++   (its spawn lists: objects of list 1 types FC, the thing lying, 27, the food lying, and F9, the one who brings a
++   thing): the hammer; the slingshot; a plate, a hot dog, the slingshot; the slingshot; the mop, a plate, the hammer,
++   a burger, the slingshot. The hot dog and the burger come there only from level 3 (the players less one, and the
++   difficulty setting), here from the turtle game's difficulty 4 (the setting, and the players). */
++enum { PLACE_EVERY = 480, PLACE_LEVEL = 4 };
++static const struct { uint8_t what, level; } k_placed[] = {
++	{ WEAPON | 1u, 0 }, { WEAPON | 2u, 0 }, { 3u, 0 }, { 1u, PLACE_LEVEL }, { WEAPON | 2u, 0 }, { WEAPON | 2u, 0 },
++	{ WEAPON | 0u, 0 }, { 2u, 0 }, { WEAPON | 1u, 0 }, { 0u, PLACE_LEVEL }, { WEAPON | 2u, 0 } };
++
++/* The next of them, for the players in the game (the mop and the hammer only with an extra character in it, as a
++   beaten enemy's); NOTHING when there is none. */
++enum { NOTHING = 0xFFu };
++
++static unsigned next_placed(unsigned *turn)
++{
++	for (unsigned tries = 0; tries < sizeof(k_placed) / sizeof(k_placed[0]); tries++)
++	{
++		const unsigned at = (*turn)++ % (sizeof(k_placed) / sizeof(k_placed[0]));
++		const unsigned what = k_placed[at].what;
++
++		if (difficulty < k_placed[at].level || (what & WEAPON && (what & 3u) != 2u && !extra_character_in_play()))
++			continue;
++		return what;
++	}
++	return NOTHING;
++}
++
++/* Every frame of an area of the turtle game's (objects/spawns.c, beside the other game's enemies): once the screen
++   has moved on 480 pixels since the last, the next thing is put just past the side it moves toward (as the other
++   game's list puts one 48 pixels past the screen's side, lying), at the depth of a player in play and on its floor;
++   it lies there, and comes in as the screen does (COMING). None in the demo, none while three things lie, none once
++   the area's own list is through (its end, its boss), and none where the screen moves on by itself (the highway).
++   For tests, TMNT_NO_PLACED=1 leaves them out. */
++void mod_things_placed(int list_through)
++{
++	static uint64_t last_frame, rushing;
++	static uint32_t moved, x_before, y_before;
++	static int heading;
++	static unsigned turn, placed;
++	static uint8_t game_before;
++	unsigned seats[SEATS], playing = 0, what, player;
++	int x_step, y_step, screen_x;
++	uint32_t made;
++
++	if (mod_pickups_block() == 0u || getenv("TMNT_NO_PLACED"))
++		return;
++	if (game_on != 0u && game_before == 0u)         /* (a new game: the first of them again) */
++		turn = 0u;
++	game_before = game_on;
++	if (tmnt_board.frame > last_frame + 60u)        /* (an area starts) */
++	{
++		moved = 0u;
++		x_before = spawn_x;
++		y_before = spawn_y;
++		heading = 0;
++	}
++	last_frame = tmnt_board.frame;
++	x_step = (int)(int32_t)(spawn_x - x_before);
++	y_step = (int)(int32_t)(spawn_y - y_before);
++	x_before = spawn_x;
++	y_before = spawn_y;
++	if (abs(x_step) < 0x2000 && abs(y_step) < 0x2000)       /* (not a jump to another part) */
++	{
++		moved += (uint32_t)(abs(x_step) + abs(y_step));
++		if (x_step != 0)
++			heading = x_step > 0 ? 1 : -1;
++		if (abs(x_step) + abs(y_step) > 0x300)
++			rushing = tmnt_board.frame;
++	}
++	if (game_on == 0u || list_through || (rushing != 0u && tmnt_board.frame < rushing + 120u))
++	{
++		moved = 0u;
++		return;
++	}
++	if (moved < (uint32_t)PLACE_EVERY << 8 || lying() >= LYING_AT_MOST)
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (in_play(seat) && OBJECT(SEAT_OBJECT(seat))->routine != 4u)
++			seats[playing++] = seat;
++	if (playing == 0u)
++		return;
++	moved = 0u;
++	if ((what = next_placed(&turn)) == NOTHING)
++		return;
++	player = seats[placed++ % playing];
++	screen_x = heading < 0 ? 0x60 - 24 : 0x1A0 + 24;
++	if ((made = start(SEAT_OBJECT(player), what, COMING)) == 0u)
++		return;
++	OBJECT(made)->x += (uint32_t)((screen_x - (int16_t)OBJECT(SEAT_OBJECT(player))->screen_x) * 256);
++	OBJECT(made)->screen_x = (uint16_t)screen_x;
++	OBJECT(made)->height = (uint16_t)((uint16_t)OBJECT(SEAT_OBJECT(player))->floor_height << 8);
++	pickup_of(made)->timer = 0u;
++	if (logging())
++		fprintf(stderr, "pickup %u frame %llu: thing %02x placed past the %s side, at player %u's depth\n",
++			(unsigned)((made - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, what,
++			heading < 0 ? "left" : "right", player);
++}
++
++/* A placed thing as it comes on the screen: where there is no floor under it (a wall, a ledge's edge, a floor of
++   another height), the nearest depth that has one, 8 pixels at a time and 32 at most, or it is gone. */
++static bool floor_found(uint32_t object)
++{
++	static const int8_t k_tries[] = { 0, -8, 8, -16, 16, -24, 24, -32, 32 };
++	const uint32_t y = OBJECT(object)->y;
++	const uint16_t screen_y = OBJECT(object)->screen_y;
++
++	for (unsigned at = 0; at < sizeof(k_tries); at++)
++	{
++		OBJECT(object)->y = y + (uint32_t)(k_tries[at] * 256);
++		OBJECT(object)->screen_y = (uint16_t)(screen_y + k_tries[at]);
++		read_floor_cells_on_screen(object);
++		if (floor_cell == 1u)
++			return true;
++	}
++	OBJECT(object)->y = y;
++	OBJECT(object)->screen_y = screen_y;
++	return false;
 +}
 +
 +/* ---- taking one ---- */
@@ -11383,6 +11508,23 @@ index 0000000..b32b5e1
 +		if (--p->timer == 0u)
 +			remove_object(object);
 +		break;
++	case COMING:            /* a placed thing, lying past the screen's side until the screen comes to it */
++		if ((int16_t)OBJECT(object)->screen_x >= 0x60 && (int16_t)OBJECT(object)->screen_x < 0x1A0)
++		{
++			const bool found = floor_found(object);
++
++			if (logging())
++				fprintf(stderr, "pickup %u frame %llu: thing %02x comes on the screen at %d, %d (%s)\n",
++					(unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u), (unsigned long long)tmnt_board.frame, p->what,
++					(int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, found ? "lies there" : "no floor: gone");
++			if (!found)
++				remove_object(object);
++			else
++				OBJECT(object)->routine = LYING;
++		}
++		else if (++p->timer >= 1200u)          /* (the screen went the other way, or stopped: gone, unseen) */
++			remove_object(object);
++		break;
 +	case FLYING:            /* the pellet: straight on until it hits an enemy, leaves the screen or its time is up */
 +		move_object(object);
 +		if (pellet_hits(object, p) || (OBJECT(object)->flags & 0x20u) != 0u || --p->timer == 0u
@@ -11416,15 +11558,17 @@ index 5336a5e..35223c2 100644
  	}
  }
 diff --git a/src/objects/spawns.c b/src/objects/spawns.c
-index 5a6c9ee..97c25a3 100644
+index 5a6c9ee..277bd1b 100644
 --- a/src/objects/spawns.c
 +++ b/src/objects/spawns.c
-@@ -48,6 +48,13 @@ void spawn_enemies(void)
+@@ -48,6 +48,15 @@ void spawn_enemies(void)
  	if ((int8_t)SPAWN_DIRECTION(directions)->y < 0)
  		y_step = (uint16_t)(0u - y_step);
  	spawn_y += (int16_t)y_step;
 +	if (!mod_springfield())         /* MOD: the other game's enemies on this area, on their own timing, from the sides */
 +		mod_turtle_arrivals(SPAWN_RECORD(spawn_next)->x == 0xFFFFu);
++	if (!mod_springfield())         /* MOD: and the things to pick up that lie in its stages, met as the screen moves on */
++		mod_things_placed(SPAWN_RECORD(spawn_next)->x == 0xFFFFu);
 +	if (mod_springfield())          /* MOD: the other game's stage has its own enemies, and none of this area's things */
 +	{
 +		mod_springfield_spawns();

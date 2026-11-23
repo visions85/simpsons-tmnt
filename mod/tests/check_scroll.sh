@@ -1,8 +1,9 @@
 #!/bin/sh
 # Runs mod/tests/scroll.txt, where the screen scrolls, in four ways, and counts what the other game's enemies and
 # things do once it has scrolled past 650: a blow of theirs must land, a hold be taken, a thing be picked up, a
-# slingshot's pellet hit, and none of them may leave the floor. (Before the mod measured a player against its
-# objects on the screen, none of their blows landed here.) Ends with 1 when a count is not what it must be.
+# slingshot's pellet hit, a thing placed in the stage come on the screen lying, and none of them may leave the
+# floor. (Before the mod measured a player against its objects on the screen, none of their blows landed here.)
+# Ends with 1 when a count is not what it must be.
 #
 #   mod/tests/check_scroll.sh [frames, 9000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,21 +33,23 @@ check() {
 		$4 + 0 >= 2400 && /taken by/ { taken++ }
 		$4 + 0 >= 2400 && /shoots/ { shots++ }
 		$4 + 0 >= 2400 && /what flew hits/ { pellets++ }
+		/placed past/ { placed++ }
+		/lies there/ { lay++ }
 		/ routine [0-9]+ x / { if (($10 + 0 > 300 || $10 + 0 < 0) && $12 + 0 == 0) off++ }    # (on the floor, not on its way in through the air)
 		END {
-			count["landed"] = landed; count["holds"] = holds; count["taken"] = taken; count["pellets"] = pellets
+			count["landed"] = landed; count["holds"] = holds; count["taken"] = taken; count["pellets"] = pellets; count["lay"] = lay
 			bad = far < 1000 || off > 0
 			n = split(wanted, names, " ")
 			for (i = 1; i <= n; i++)
 				bad = bad || count[names[i]] + 0 == 0
-			printf "%s scrolled to %d, %d enemies came in; past 650: %d attacks, %d landed, %d holds; %d things left, %d taken; %d shots, %d hits; %d off the floor", bad ? "FAILED" : "passed", far, came, attacks, landed, holds, left, taken, shots, pellets, off
+			printf "%s scrolled to %d, %d enemies came in; past 650: %d attacks, %d landed, %d holds; %d things left, %d taken; %d shots, %d hits; %d placed, %d came lying; %d off the floor", bad ? "FAILED" : "passed", far, came, attacks, landed, holds, left, taken, shots, pellets, placed, lay, off
 		}')
 	echo "$name: $line"
 }
 
 # (the four at once, each writing its line to a file)
-check "turtles, food" landed taken -- TMNT_PICKUPS=0 > "$results/1" &
-check "the extra characters, slingshots" landed taken pellets -- TMNT_CHARACTERS=4,5,6,7 TMNT_PICKUPS=66 > "$results/2" &
+check "turtles, food" landed taken lay -- TMNT_PICKUPS=0 > "$results/1" &
+check "the extra characters, slingshots" landed taken pellets lay -- TMNT_CHARACTERS=4,5,6,7 TMNT_PICKUPS=66 > "$results/2" &
 check "the extra characters, food, goons with more life" landed taken -- TMNT_CHARACTERS=4,5,6,7 TMNT_PICKUPS=0 TMNT_GOONS_LIFE=12 > "$results/3" &
 check "turtles, every goon a plain one that grabs" holds -- TMNT_GOONS_ACTION=f TMNT_GOONS_TYPE=0 TMNT_GOONS_LIFE=12 > "$results/4" &
 wait
