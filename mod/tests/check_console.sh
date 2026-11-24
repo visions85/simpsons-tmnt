@@ -2,9 +2,10 @@
 # Checks the mod in the port's console version, TMNT (tmnt_console_headless): its menus, its choice of eight
 # characters, OPTIONS > MOD, and the other game's stages in WIDE (20:9).
 #
-#   settings   OPTIONS > MOD through the menus (mod/tests/console_mod_page.txt): STAGE to KRUSTYLAND and CROSS-GAME
-#              ENEMIES off, then ARCADE. The game must start on Krustyland (its things come) with no Foot soldier
-#              and none of the other game's enemies on a turtle stage, and the console must say so.
+#   settings   OPTIONS > MOD through the menus (mod/tests/console_mod_page.txt): GAME to SIMPSONS and CROSS-GAME
+#              ENEMIES off, then ARCADE. The game must start on the other game's first stage, Springfield (its list's
+#              enemies come), with no Foot soldier and none of the other game's enemies on a turtle stage, and the
+#              console must say so.
 #   eight      eight players in on the choice (console_eight.txt), each on a seat of their own, Krustyland in 20:9
 #              (mod/tests/stages_eight.txt): its list's enemies, its things, its teacup ride, the Krusty balloon
 #              beaten, its closing and cliff scenes, Foot soldiers beside its own (CROSS-GAME ENEMIES on by default).
@@ -41,15 +42,15 @@ wait
 
 awk '
 	/^frame [0-9]+: page/ { last = $0 }
-	/Krustyland.s thing [0-9]+ .* comes/ { things++ }
+	/comes in on the other game/ { came++ }
 	/Foot soldier of kind/ { foot++ }
 	/comes in from the (left|right)/ { goons++ }
 	END {
-		said = last ~ /stage 2, cross-game enemies off/
-		bad = !said || things < 1 || foot > 0 || goons > 0
-		printf "settings: %s %s, %d of Krustyland'"'"'s things, %d Foot soldiers, %d goons on a turtle stage\n",
-			bad ? "FAILED" : "passed", said ? "KRUSTYLAND and CROSS-GAME ENEMIES OFF taken" : "THE SETTINGS NOT TAKEN",
-			things, foot, goons
+		said = last ~ /stage 1, cross-game enemies off/
+		bad = !said || came < 1 || foot > 0 || goons > 0
+		printf "settings: %s %s, %d of Springfield'"'"'s enemies, %d Foot soldiers, %d goons on a turtle stage\n",
+			bad ? "FAILED" : "passed", said ? "SIMPSONS and CROSS-GAME ENEMIES OFF taken" : "THE SETTINGS NOT TAKEN",
+			came, foot, goons
 	}' "$results/settings" > "$results/1"
 
 # stages LABEL WANT_SPRINGFIELD WANT_EIGHT RUN: the other game's stages played through

@@ -1,6 +1,6 @@
 # tmnt_console_headless --actions (mod/tests/check_console.sh): OPTIONS > MOD from the menu (past ARCADE, SPLINTER WAY
-# and MULTIPLAYER; OPTIONS' eighth line, past CONTROLS, DIFFICULTY, LIVES, COINS, DEMO SOUND, REGION and VIDEO), STAGE
-# twice to the right (KRUSTYLAND), CROSS-GAME ENEMIES off, back to the menu, up to ARCADE, and a game with player 1
+# and MULTIPLAYER; OPTIONS' eighth line, past CONTROLS, DIFFICULTY, LIVES, COINS, DEMO SOUND, REGION and VIDEO), GAME
+# to the right (SIMPSONS), CROSS-GAME ENEMIES off, back to the menu, up to ARCADE, and a game with player 1
 200 accept    # the presentation cut short: the menu at once
 520 down
 530 down
@@ -15,7 +15,6 @@
 760 down
 780 accept
 820 right
-830 right
 840 down
 850 accept
 900 back

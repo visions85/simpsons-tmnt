@@ -42,9 +42,10 @@ the console's continue does with turtles. Without the other game's data, the cho
 
 **OPTIONS > MOD**:
 
-- **STAGE**: **TURTLES** (the turtle game's own stages), **SPRINGFIELD**, **KRUSTYLAND** or **CEMETERY**: where the
-  games start. Springfield is followed by Krustyland, Krustyland by the cemetery, and the cemetery by the turtle game's
-  stages from their first.
+- **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
+  other game's stages from its first, Springfield, then Krustyland, the cemetery and Moe's Tavern, and then the turtle
+  game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
@@ -54,9 +55,9 @@ the console's continue does with turtles. Without the other game's data, the cho
   20:9, and in 16:10, where eight of those do not fit, 40 with the label's number alone before the icon. MINIMAL
   keeps the compact row there too.
 
-All three are kept in `tmnt.ini` (`mod_stage=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `4` (3 the cemetery's forest, 4 its
-cemetery part), `TMNT_GOONS=1` or `0`,
+All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `5` (a later stage of the other game's to
+start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -72,7 +73,7 @@ the window with the characters' icons, unless OPTIONS > MOD > HUD is MINIMAL.
 
 **The other game's music.** Its stages play its own songs on its sound board (each stage's, the bosses', the
 closing and cliff scenes', the robot's), and around them: in TMNT, the choice of characters plays The Simpsons' theme
-(its attract's song) when OPTIONS > MOD > STAGE is one of its stages, until the stage's tune; on its stages, in TMNT and
+(its attract's song) when OPTIONS > MOD > GAME is SIMPSONS, until the stage's tune; on its stages, in TMNT and
 TMNT Arcade, the continue's countdown plays its continue tune, GAME OVER its game over, and the ranking's name entry
 its name entry. A continue taken gives the tune before it back (the stage's, or its boss's), and the stage goes on as
 it was. While one of its tunes plays, the turtle game's own music is quiet. `TMNT_GOONS_NO_TUNE=1` leaves them all out.
@@ -85,7 +86,7 @@ Insert a coin (keys 5 to 8, one a player; players 5 to 8 their game controllers'
 and is not in play, left and right go through the eight characters; the name shows under the player's box, with the
 character's picture and icon. Each character is had by one player at a time: a choice steps past the ones the others
 have. Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way. Up and down
-choose the stage there. The cross-game enemies are as they were before TMNT had the switch: the Foot soldiers on the
+choose the game there (GAME TURTLES or SIMPSONS). The cross-game enemies are as they were before TMNT had the switch: the Foot soldiers on the
 other game's stages, and the goons on the turtle game's with `TMNT_GOONS=1`.
 
 ## The characters
@@ -187,6 +188,10 @@ words in a panel flash white and pink as there, a round of 40 frames. On the ran
 the turtle game's box, with the score and the place over the picture, as the game draws them there; the other game's
 characters' pictures are their portraits.
 
+The other game's stages write their text in that game's own font, converted with its panels (`hud.bin`: its
+printer's tiles for 0 to 9, A to Z, the space and the apostrophe): each stage's title as it begins, STAGE 1 DOWNTOWN
+SPRINGFIELD to STAGE 4 MOE'S TAVERN. Without that data the turtle game's letters stand in.
+
 When players 5 to 8 played in the game, the ranking is all eight's (`src/system/mod_ranking.c`; the game's own is the
 cabinet's four): every player's score goes into the table with the game's rules (above every score no higher, the
 places of those already in it moving down), and the screen has eight columns of 40 pixels, each with the player's
@@ -196,12 +201,11 @@ entry has them (left and right a letter, a button the next), then BEST 10 PLAYER
 
 ### Springfield, a stage of the other game's (a first step)
 
-In TMNT, OPTIONS > MOD > STAGE chooses the stage; in TMNT Arcade, up and down on the screen where the players choose
-their characters: **TURTLES**, the turtle game's own stages as they are; **SPRINGFIELD**, the other game's first
-stage, its downtown; **KRUSTYLAND**, its second; or **CEMETERY**, its third. Nothing of the turtle game's is taken
-away: Springfield is played first, then Krustyland, then the cemetery, and after it the turtle game's stages follow
-from their first (a later stage chosen starts there, and the ones after it follow). `TMNT_STAGE=1` to `4` chooses one
-from the start, for tests.
+In TMNT, OPTIONS > MOD > GAME chooses the game; in TMNT Arcade, up and down on the screen where the players choose
+their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
+the turtle game's is taken away: with SIMPSONS, Springfield, its downtown, is played first, then Krustyland, the
+cemetery and Moe's Tavern, and after it the turtle game's stages follow from their first. `TMNT_STAGE=1` to `5`
+starts on one of the other game's stages, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -352,6 +356,23 @@ turtle game's stages follow (there, Moe's Tavern is next). On the way down the p
 corridor has that game's barrels: standing where they stood there, a raised floor to stand on, broken by a blow,
 some with an apple or an orange in them (by the players' scores, as there). `TMNT_NO_BOSS=1` leaves the gangsters
 and the closing scene out (the stage ends at the corridor's end once its enemies are beaten).
+
+### Moe's Tavern, the other game's fourth stage (under way)
+
+That game's fourth stage (`stage5.bin`; its step 8, map scene 88, its camera's slot 5): its backdrop, both layers, in
+its own colours, 2560 pixels across; its enemies from its list on its own engine, the types Krustyland has and its
+own: the goon with a hat waiting for the screen and stepping in, the goon running in once the screen comes to it,
+the one with a hat jumping in, the fat goons walking in, standing at their place until seen and grabbing; its locks;
+the turtle game's Foot soldiers beside them; its tune (that game's song 85) and its title, STAGE 4, MOE'S TAVERN. For now the stage ends at its camera's end once its enemies are beaten,
+and the turtle game's stages follow. Its things are in, each as there (`src/objects/mod_goon.c`, Moe's Tavern's
+things, in the stage's own palette): its toilets' doors, which swing open as the screen comes, striking, and let its
+goons out; Moe, who comes out behind his bar, and walks about it; Barney, posing until he is hit or the screen moves
+on; the man walking past; the belly dancer's stage, whose curtain rises holding the screen, the dancer dancing on
+it and stepping down, her watchers; Bleeding Gums Murphy, wailing at a blow; the arcade machines and the long table;
+the woman in green, who tosses her barrel at the players; the shops' fronts at the street's end, which swing open
+one after another and let out a goon, a fat goon and a goon with a hat; the booths' scenery, which comes down once
+the screen has stopped there and lays the floor under them; its barrel, crate and the things on its tables to throw,
+its plate and hot dog, and its slingshot. To come: its boss, the football player, and its closing scene.
 
 ### The other game's stage engine
 

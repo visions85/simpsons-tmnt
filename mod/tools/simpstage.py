@@ -52,7 +52,10 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           # blocks are scene 85's, palette set 85; it plays with the bases 2C, 36 only while its map is drawn)
           3: {'map_scene': 0x86, 'map_area': 0, 'palette_request': 0x0F85, 'colour_bases': 0x2C},
           # its second part, the cemetery (stage_3_cemetery_begin: map scene 87, palette set 86 and request 0880)
-          4: {'map_scene': 0x87, 'map_area': 0, 'palette_request': 0x0F86, 'colour_bases': 0x2C}}
+          4: {'map_scene': 0x87, 'map_area': 0, 'palette_request': 0x0F86, 'colour_bases': 0x2C},
+          # stage 4, Moe's Tavern (src/stages/stage_4.c, stage_4_begin: map scene 88 on both layers, palette request
+          # 0E87; it plays with the bases 2C, 36 only while its map is drawn)
+          5: {'map_scene': 0x88, 'map_area': 0, 'palette_request': 0x0E87, 'colour_bases': 0x2C}}
 # src/system/boot.c: the K053251's priorities of the fixed layer, A and B (nothing in stage 1 changes them)
 PRIORITY_FIXED, PRIORITY_A, PRIORITY_B = 0x04, 0x28, 0x18
 

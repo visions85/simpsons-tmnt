@@ -21,7 +21,10 @@ then the tiles, 64 bytes each, a pen a pixel; 11 pictures, each: its column and 
 height, then a tile's number (16 bits) a cell; the gauge's 9 steps, each its upper and lower tile; the 11 big
 digits (0 to 9, then the blank one before a single digit), each its upper and lower tile; the small digits 0 to 9;
 the gauge's colour's steps: how many, the frames less one each is shown, then each row's, 3 bytes each (it goes
-through them and back, the first and the last shown twice as long).
+through them and back, the first and the last shown twice as long); then 'FNT1' and the game's font for the
+characters 20 to 7F, a tile's number (16 bits) each, FFFF for none: its printer's (src/video/text.c, print_text), the
+character less 30 a tile of the fixed layer, so 0 to 9 and A to Z its tiles 00 to 2A, with its blank (10) for a space
+and its apostrophe, which it writes A5 (tile 75: its title cards' MOE'S).
 """
 import os, struct, sys
 import numpy as np
@@ -37,6 +40,8 @@ EFFECTS = 0x5C000                       # the palette's effects: while a stage i
 GAUGE_EFFECT, GAUGE_STEP = 7, 2         # row's 5th) goes through its seat's effect's steps, 7 to 10, and back; its
 #                                         third step is the colour kept in the rows here
 FIRST_COLUMN, FIRST_ROW = 14, 2         # the first panel's place in the fixed layer
+# the font: each character's tile (its printer's, the character less 30), for those the game's texts have
+FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30}
 
 
 def pictures(prog):
@@ -94,7 +99,8 @@ def hud_block(rom_dir):
     big = [(prog[BIG_DIGITS + 4 * i] << 8 | prog[BIG_DIGITS + 4 * i + 1], prog[BIG_DIGITS + 4 * i] << 8 | prog[BIG_DIGITS + 4 * i + 2])
            for i in range(11)]
     small = list(range(10))
-    used = sorted({code for pic in pics for code in pic[4]} | {code for pair in steps + big for code in pair} | set(small))
+    used = sorted({code for pic in pics for code in pic[4]} | {code for pair in steps + big for code in pair} | set(small)
+                  | set(FONT.values()))
     index = {code: number for number, code in enumerate(used)}
     out = bytearray(b'HUD1')
     for colour in palette(prog):
@@ -112,6 +118,7 @@ def hud_block(rom_dir):
     out += bytes((len(effects[0][1]), effects[0][0]))
     for delay, colours in effects:
         out += b''.join(bytes(int(part) for part in simpstage.rgb(colour)) for colour in colours)
+    out += b'FNT1' + b''.join(struct.pack('>H', index[FONT[chr(c)]] if chr(c) in FONT else 0xFFFF) for c in range(0x20, 0x80))
     return bytes(out)
 
 

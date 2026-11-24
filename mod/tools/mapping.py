@@ -289,9 +289,22 @@ OWN_ROWS = {2: (14, {7: 'f34f29', 8: '009edd', 14: 'd83628'})}
 # ... and in the cliff scene, whose family's row (the page 7's 6) has his shirt's pen his alone: that pen red, and
 # his shirt's shading lines (his shorts' pen there too) to a pen nothing in the scene shows (9), red too (its
 # 'bart_cliff' split, KRUSTYLAND_CLIFF's set_rows)
-ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'}}
-# ... rows made copies of others first (page, row: from page, row), for a character whose row there others share
-ROW_COPIES = {}
+ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'},
+               # Barney in Moe's Tavern (its page 9's row 9): his shirt salmon, not green (his pens 4 and 5 there,
+               # which nothing else of the page's shows), and his sandals blue and white, not brown and green (his
+               # pens split by his frames, build_simpsons.py's barney_pens, MOES_ROWS)
+               (9, 9): {4: 'f89868', 5: 'c87050'},
+               # Moe there, in a row of his own (ROW_COPIES): his hair grey, not dark green (5), his shirt light blue,
+               # not blue (7, its shading 8), his apron and bow tie dark teal, not pink (4)
+               (9, 2): {4: '384850', 5: '828486', 7: 'c0d0f0', 8: '98a8d0'}}
+# ... rows made copies of others first, for a character whose row there others share: Moe's, Moe's Tavern's row 10
+# (the woman in green's, Bleeding Gums Murphy's and its scenery's too), to that page's row 2 (one of the rows its
+# palette set leaves as the first page's, which nothing of the page's shows)
+ROW_COPIES = {(9, 2): (9, 10)}
+# ... and Barney's animations there (MOES_LOOKS' 8C's) with his pens split for it
+MOES_ROWS = {(0x8C, number): {9: (9, 9, 'barney')} for number in (0x0F, 0x06, 0x10, 0x11, 0x09, 0x01)}
+# ... and Moe's (9E's) in his row
+MOES_ROWS.update({(0x9E, number): {10: (9, 2)} for number in (0x06, 0x00, 0x01, 0x02, 0x03, 0x04)})
 
 # Smithers in the show's colours, not that game's (his hair brown, not blue; an olive jacket, not white; teal trousers,
 # not grey; a white shirt, not pink; a purple bow tie, not red; black shoes, not tan, and white socks), in a row of his own
@@ -333,6 +346,23 @@ WRESTLER_BODY_BOX = 192
 # the sign leaves
 FAT_CARRIED = ((0x05, 0x04, None), (0x05, 0x05, (0, 8, 8, 8, 8)), (0x05, 0x00, None))
 FAT_THROW = {0x27: (0, 4, 0, 4)}
+# Moe's Tavern's things (that game's objects/doors.c, stage_4_figures.c, stage_props.c, floor_scenery.c,
+# scripted_object.c), their looks (kind, animation): its toilets' door (0F's 0E shut, 0F opening and open, 10 closing),
+# the shops' fronts at its end (10's 08 shut; 0F's 15 swinging open), the man walking past (87's 00, 01), the belly
+# dancer's watchers (8E's 01, 04), the figure on its script (D6's 00 walking, 01 turning), Bleeding Gums Murphy (CB's
+# 00, 01 hit), Moe (9E's 06 at his door, 00 to 04 out), the curtain that rises (10's 07), the booths' scenery that
+# comes down and that rises after the boss (10's 00, 01; 02, 03), the props (AA's 00 to 02), Barney (8C's 0F, 06, 10,
+# 11 his poses, 09 hit, 01 walking), the woman in green (8A's 01 to 04) and the barrel she brings in (05's 86, 87
+# tossed)
+MOES_LOOKS = [(0x0F, 0x0E), (0x0F, 0x0F), (0x0F, 0x10), (0x10, 0x08), (0x0F, 0x15), (0x87, 0x00), (0x87, 0x01),
+              (0x8E, 0x01), (0x8E, 0x04), (0xD6, 0x00), (0xD6, 0x01), (0xCB, 0x00), (0xCB, 0x01), (0x9E, 0x06),
+              (0x9E, 0x00), (0x9E, 0x01), (0x9E, 0x02), (0x9E, 0x03), (0x9E, 0x04), (0x10, 0x07), (0x10, 0x00),
+              (0x10, 0x01), (0x10, 0x02), (0x10, 0x03), (0xAA, 0x00), (0xAA, 0x01), (0xAA, 0x02), (0x8C, 0x0F),
+              (0x8C, 0x06), (0x8C, 0x10), (0x8C, 0x11), (0x8C, 0x09), (0x8C, 0x01), (0x8A, 0x01), (0x8A, 0x02),
+              (0x8A, 0x03), (0x8A, 0x04), (0x05, 0x86 & 0x7F), (0x05, 0x87 & 0x7F)]
+# the doors strike as they swing open (door_kind_0f_open: attack 08, which knocks a player down): a box 24 a side of
+# the door's middle, from the ground to 56 up, 8 deep, as Springfield's shop door's
+MOES_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x15): (0, 24, 0, 56, 8)}
 MORE_GOONS = (
     dict(kind=0x84, behaviour=0x29D37, setup=0x29E5D),
     dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40, rows={4: 6},
@@ -580,6 +610,15 @@ MORE_GOONS = (
     # ... and the plaques of the shaft's floors that go by behind the elevator (stage_props.c, cemetery_piece: the
     # set C6's animations 00 to 0A, one a floor), in the cemetery's palette
     dict(kind=0xC6, table_size=12, page=8, strikes={}, flying={}),
+    # Moe's Tavern's things (src/objects/mod_goon.c, Moe's Tavern's things), in the stage's palette (page 9): their
+    # looks (MOES_LOOKS) after the set's first, look n its animation n + 1, the doors' with the boxes they strike with
+    dict(kind=0x0F, table_size=1, page=9, strikes={}, flying={}, set_rows=MOES_ROWS,
+         extras=tuple((kind, number, MOES_STRIKES.get((kind, number))) for kind, number in MOES_LOOKS)),
+    # ... and its things to throw, as Springfield's, on the set 05's burst, in its palette: the crate that stands on
+    # the floor (05's 08 lying, 09 flying), and those on its tables (04's 02, 03; 04's 16, 17)
+    dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x05, 0x08, None), (0x05, 0x09, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x04, 0x02, None), (0x04, 0x03, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x04, 0x16, None), (0x04, 0x17, (0, 16, 4, 8, 16)))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -595,4 +634,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   6  set 81, its first stage: the goon with a hose's
 #   7  set 89: Krustyland's cliff scene's (the family falling)
 #   8  set 86: the cemetery's (its boss, the two gangsters, and their door)
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86}
+#   9  set 87: Moe's Tavern's (its things and its people)
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86, 9: 0x87}

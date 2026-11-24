@@ -15,7 +15,10 @@
 # Foot soldiers beside them, and then what follows it. The cemetery (TMNT_STAGE=4), with the other game's
 # characters: its elevator's enemies (15 or more), its six floors' plaques going by, a barrel of its corridor broken,
 # its boss, the two gangsters, out of their door, one carrying the other at least once, both beaten, its closing scene
-# (the players through the door), and then the turtle game's first area. Ends with 1 when a run is not so.
+# (the players through the door), and then what follows it (Moe's Tavern). Moe's Tavern (TMNT_STAGE=5), with the other
+# game's characters: 40 or more enemies from its list, its locks, its things (its toilets' doors opening, its curtain
+# rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera at its
+# record's end, the stage over, and then the turtle game's first area. Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -70,6 +73,7 @@ run springfield 1 0,1,2,3 &
 run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
 run forest 3 4,5,6,7 &
 run cemetery 4 4,5,6,7 &
+run moes 5 4,5,6,7 &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -109,16 +113,36 @@ awk '
 	/gangster comes out of the door/ { out++ }
 	/gangster carries the other/ { carried = 1 }
 	/the gangsters are beaten/ { beaten = 1 }
-	beaten && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	closing && (/the camera starts at / || (/^stage: wanted 0/ && $10 + 0 == 256)) { after = 1 }
 	END {
 		bad = came < 15 || plaques < 6 || barrels < 1 || out < 2 || !carried || !beaten || !closing || !after
 		printf "the cemetery, the other game'"'"'s characters: %s %d enemies from its list, %d plaques, %d barrels broken, %d gangsters out of their door, %s, %s, %s, %s\n",
 			bad ? "FAILED" : "passed", came, plaques, barrels, out, carried ? "one carrying the other" : "NEVER CARRYING",
 			beaten ? "both beaten" : "NOT BEATEN", closing ? "its closing scene over" : "NO CLOSING SCENE",
-			after ? "the turtle game after it" : "NOTHING AFTER IT"
+			after ? "on after it" : "NOTHING AFTER IT"
 	}' "$results/cemetery" > "$results/6"
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"; then
+# Moe's Tavern (TMNT_STAGE=5): its enemies, its locks, its camera at its end, the stage over, then the turtle game's
+awk '
+	/comes in on the other game/ { came++ }
+	/a lock while/ { locks++ }
+	/goes on to its record.s entry 1/ { at_end = 1 }
+	/the stage is over/ { over = 1 }
+	/Moe.s Tavern.s toilet door opens/ { doors++ }
+	/Moe.s Tavern.s curtain rises/ { curtain = 1 }
+	/Moe.s Tavern.s shop front swings open/ { fronts++ }
+	/Moe.s Tavern.s booths. scenery comes down/ { booths = 1 }
+	/Moe.s Tavern.s Moe comes out/ { moe = 1 }
+	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	END {
+		bad = came < 40 || locks < 5 || doors < 2 || !curtain || fronts < 3 || !booths || !moe || !at_end || !over || !after
+		printf "Moe'"'"'s Tavern, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %d toilet doors open, %s, %d shop fronts open, %s, %s, %s, %s, %s\n",
+			bad ? "FAILED" : "passed", came, locks, doors, curtain ? "its curtain up" : "ITS CURTAIN NOT UP", fronts,
+			booths ? "its booths down" : "ITS BOOTHS NOT DOWN", moe ? "Moe out" : "NO MOE",
+			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+	}' "$results/moes" > "$results/7"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7"; then
 	rm -r "$results"
 	exit 1
 fi

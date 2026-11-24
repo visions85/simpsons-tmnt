@@ -376,7 +376,8 @@ def floor_block(rom_dir, layer):
 # extra_enemies_by_scene), its tune and its boss's tune (stage_music_lists by scene), and its camera's record
 # (stage_slots: entries of an x and 19 bytes of checks, the last's x FFFF; stages/scroll.c, camera_update).
 STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)},
-                  3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)}}
+                  3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)},
+                  5: {'scene': 5, 'slot': 5, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -442,6 +443,7 @@ def write(rom_dir, out_dir):
     write_stage2(rom_dir, out_dir)
     write_stage3(rom_dir, out_dir)
     write_stage4(rom_dir, out_dir)
+    write_stage5(rom_dir, out_dir)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -605,6 +607,85 @@ def write_stage4(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage4.bin'), 'wb') as file:
         file.write(out)
     print(f"stage4.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# Stage 4, Moe's Tavern (that game's step 8: src/stages/stage_4.c, its scene 5, its camera's slot 5): its enemies by
+# their type in its list 0, as the mod's types and ways in. Those Krustyland has too as there (KRUSTYLAND_ENEMIES),
+# and its own: 06 the one with a hat waiting for the screen to come to it and stepping in, 17 the goon hidden until
+# the screen comes to it and running in, 18 the one with a hat jumping in, 28 the fat goon walking in, 3A the fat goon
+# standing at its place until it is seen or hit, FB the fat goon that grabs. (19 is its boss, the football player, and
+# 21 and 22 its own figures, the woman bringing a goon in on her back and Barney: not yet.) Its locks (list 3 type
+# 00); no waves
+MOES_SCENE = 5
+LEAP = 4
+MOES_ENEMIES = {**KRUSTYLAND_ENEMIES, 0x06: (1, PLAIN), 0x17: (0, RUN), 0x18: (1, LEAP), 0x28: (5, PLAIN),
+                0x3A: (5, PLAIN), 0xFB: (6, PLAIN)}
+MOES_PLACED = (0x3A,)           # (at its place on the map)
+# its things (src/objects/mod_goon.c, Moe's Tavern's things): a record of type MOES_THING each, its 'way' which, its
+# number that game's param, its height its z, at its place on the map: by their type in its list 1, the toilets'
+# doors, the shops' fronts at its end, the man walking past, the belly dancer's watchers, the figure on its script,
+# Bleeding Gums Murphy, Moe, the curtain that rises, the booths' scenery that comes down and that rises after the
+# boss, the props; and by their type in its list 0, Barney and the woman in green
+MOES_THING = 0xF9
+# its things to throw, lying (by their animation: list 1 type 00, the obstacles, and type 01) as the mod's types: the
+# barrel and the crate on the floor, and the two on its tables; its food (type 27: food 3, a plate, or 1, a hot dog,
+# by that game's param) and the slingshot (type FC) lying, as things of its own (way 13 and 14, the number the
+# mod's food's, or a weapon's)
+MOES_OBSTACLES = {0x06: 44, 0x08: 65}
+MOES_THROWABLES = {0x02: 66, 0x16: 67}
+MOES_FOODS = {6: 3, 2: 1}
+MOES_LAID_FOOD, MOES_LAID_ITEM, MOES_SLINGSHOT = 13, 14, 66
+MOES_THINGS = {0x0C: 0, 0x0B: 1, 0x1D: 2, 0x20: 3, 0xE9: 4, 0xEB: 5, 0xDD: 6, 0x16: 7, 0x1F: 8, 0x21: 9, 0x3D: 10}
+MOES_PEOPLE = {0x22: 11, 0x21: 12}
+
+
+def moes_spawns(rom_dir):
+    import simpspawns
+    made = []
+
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=0):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst)))
+
+    for record in simpspawns.decode_spawns(rom_dir, MOES_SCENE):
+        left = LEFT if record.get('side') == 'left' else 0
+        due, x, map_y = record['trigger_value'], record['x'], record.get('map_y') or 0
+        level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
+        if record['list'] == 3 and record['type'] == 0x00:          # a lock
+            add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
+        elif record['list'] == 1 and record['type'] == 0x00 and record.get('animation') in MOES_OBSTACLES:
+            add(due, x, map_y, record.get('z') or 0, MOES_OBSTACLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x01 and record.get('animation') in MOES_THROWABLES:
+            add(due, x, map_y, record.get('z') or 0, MOES_THROWABLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x27 and record['param'] in MOES_FOODS:
+            add(due, x, map_y, record.get('z') or 0, MOES_THING, MOES_LAID_FOOD, MOES_FOODS[record['param']], level,
+                players, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0xFC:
+            add(due, x, map_y, record.get('z') or 0, MOES_THING, MOES_LAID_ITEM, MOES_SLINGSHOT, 0, players, PLACED,
+                lst=1)
+        elif record['list'] == 1 and record['type'] in MOES_THINGS:
+            add(due, x, map_y, record.get('z') or 0, MOES_THING, MOES_THINGS[record['type']], record['param'] or 0, 0,
+                players, PLACED, lst=1)
+        elif record['list'] == 0 and record['type'] in MOES_PEOPLE:
+            add(due, x, map_y, record.get('z') or 0, MOES_THING, MOES_PEOPLE[record['type']], record['param'] or 0, 0,
+                players, PLACED)
+        elif record['list'] == 0 and record['type'] in MOES_ENEMIES:
+            kind, way = MOES_ENEMIES[record['type']]
+            add(due, x, map_y, 0, kind, way, timing.get('run_in_frames', 0), level, players,
+                left | (WEAK if timing.get('weak') else 0) | (PLACED if record['type'] in MOES_PLACED else 0))
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+def write_stage5(rom_dir, out_dir):
+    """stage5.bin: Moe's Tavern's backdrop, its enemies, its floor and its camera"""
+    layers = simpstage.decode_stage(rom_dir, 5)
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 5))
+    out += moes_spawns(rom_dir)
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 5)
+    with open(os.path.join(out_dir, 'stage5.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage5.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):
