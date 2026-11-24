@@ -332,16 +332,18 @@ game's sounds and its tune's next part, the shaft drawn by that game's offsets (
 On the elevator the players push nothing. Its enemies come by the ride, from its list: goons, strikers and fat goons
 riding the shaft's ledges up from under the elevator, behind it, some running in from its sides, and leaping up onto
 it (the mod's way in E_RISE), and goons with umbrellas floating down. When the elevator stops, its floor is joined
-to the corridor's (that game's six rows of nine cells), and the players walk off it to the corridor's end, the Moe's
-Tavern door on its red carpet. There, once the corridor's enemies are beaten, **its boss, two gangsters**
+to the corridor's (that game's six rows of nine cells). As there, the screen stays where it is until two of the
+ride's enemies or fewer are left (the Foot soldiers beside them not counted); then the players walk off it to the
+corridor's end, the Moe's Tavern door on its red carpet, and once the screen stops there, **its boss, two gangsters**
 (`src/objects/mod_goon.c`, from that game's `bosses/stage_3_boss.c` and its tables, in the cemetery's own colours):
 the door opens, the two come out of it and it shuts behind them, with their tune (that game's E8); they cry out and
 go each for a player, strike from close in (one of them further against a player down, the other leaping off across
 the screen), taunt a player who is down, and every while one jumps onto the other's shoulders and he fights carrying
 it until a blow knocks both away apart. Hit hard or beaten they are knocked away; once both lie beaten their
-defeat's tune plays, they blink out and the door opens again. Then its closing scene, as there: the players are
-taken and walk off through the door, and once all are in the stage is over and the turtle game's stages follow
-(there, Moe's Tavern is next). On the way down the plaques of the shaft's floors go by behind the elevator, and the
+defeat's tune plays, they blink out and the door opens again. Then its closing scene, as there (that game's story
+scripts 58 and 59): once the players stand still they wait a moment, walk to a mark before the door for two seconds,
+and walk off to the right through the doorway, behind its wall; 224 frames after it began the stage is over and the
+turtle game's stages follow (there, Moe's Tavern is next). On the way down the plaques of the shaft's floors go by behind the elevator, and the
 corridor has that game's barrels: standing where they stood there, a raised floor to stand on, broken by a blow,
 some with an apple or an orange in them (by the players' scores, as there). `TMNT_NO_BOSS=1` leaves the gangsters
 and the closing scene out (the stage ends at the corridor's end once its enemies are beaten).

@@ -5140,10 +5140,10 @@ index 83e666c..a5e5cb2 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..5e583ec
+index 0000000..8fb0596
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,11848 @@
+@@ -0,0 +1,11850 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -8843,8 +8843,12 @@ index 0000000..5e583ec
 +}
 +
 +/* ... or behind the front layer of a stage of the other game's (it is in a doorway: its 'front' is 2) */
++static bool cem_behind(uint32_t object);
++
 +int mod_object_behind(uint32_t object)
 +{
++	if (cem_behind(object))         /* (a player gone through the cemetery's door: cemetery_closing) */
++		return 1;
 +	return object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND
 +		&& (!goon_of(object)->hat || goon_of(object)->hat == 14u) && goon_of(object)->front == 2u;
 +}
@@ -12686,23 +12690,23 @@ index 0000000..5e583ec
 +	}
 +}
 +
-+/* The cemetery's closing (that game's story actor on script 58, after its boss: story_stage_3_end): its door open, the
-+   players are taken and walk off through it, each gone as it is in; then that game goes on into Moe's Tavern, its
-+   next step, and here the stage is over. Each player is steered to the doorway's foot as with its stick (stage
-+   engine, mod_closing_stick), and once there (or walking against the screen's side there) it is gone; when all are,
-+   or after ten seconds, a second later the stage ends. */
-+#define CEM_CLOSING_MOST        600u
++/* The cemetery's closing, as there (its story actor on script 58 after its boss, story_stage_3_end; each player on
++   script 59): the door open, once the players stand still each of them waits 68 frames (its landing, then 42), walks
++   to the place the script puts a mark at (that game's x 140 and y E0, before the doorway) for 128 frames, and then is
++   drawn behind the scenery (its attributes 20) and walks off to the right at 2 a frame, through the doorway and out
++   of sight behind its wall; 224 frames after it began (the actor's waits, 40 and A0) the scene is over, and there
++   that game goes on into Moe's Tavern, its next step: here the stage is over. The players are steered as with their
++   sticks (the stage engine, mod_closing_stick), so they walk as they do; behind the scenery as an enemy in a
++   doorway is (mod_object_behind). */
++#define CEM_TO_MARK     68u             /* (frames before they walk to the mark) */
++#define CEM_TO_DOOR     (68u + 128u)    /* (... and before they walk off through the door) */
++#define CEM_CLOSING_END 224u
 +static unsigned g_cem_closing;          /* (its frames since it began, plus one; 0 none) */
-+static uint8_t g_cem_gone;              /* (the players gone through the door) */
-+static unsigned g_cem_over;             /* (frames since all are gone, plus one) */
++static uint8_t g_cem_gone;              /* (the players gone through the door: behind the scenery) */
 +
-+/* the doorway's foot on the screen: across, and in depth */
-+static int cem_door_x(void)
-+{
-+	return 0x2E0 + 0x20 - mod_simpsons_camera_x() + 0x08;
-+}
-+
-+#define CEM_DOOR_DEPTH  0x28    /* (the floor's back there) */
++/* the mark on the screen: across, and in depth (that game's x less 20, its y less 88) */
++#define CEM_MARK_X      (0x140 + 0x20)
++#define CEM_MARK_DEPTH  (0xE0 - 0x88)
 +
 +unsigned mod_closing_stick(unsigned seat)
 +{
@@ -12710,67 +12714,52 @@ index 0000000..5e583ec
 +	int dx, dy;
 +	unsigned stick = 0;
 +
-+	if (g_cem_closing == 0u || !mod_cemetery() || !in_play(seat) || (g_cem_gone & (1u << seat)))
++	if (g_cem_closing <= CEM_TO_MARK || !mod_cemetery() || !in_play(seat))
 +		return 0u;
-+	dx = cem_door_x() - (int16_t)OBJECT(object)->screen_x;
-+	dy = CEM_DOOR_DEPTH - (int16_t)OBJECT(object)->screen_y;
-+	if (dx > 4)
++	if (g_cem_closing > CEM_TO_DOOR)
++		return 2u;              /* (off to the right) */
++	dx = CEM_MARK_X - (int16_t)OBJECT(object)->screen_x;
++	dy = CEM_MARK_DEPTH + mod_simpsons_camera_y() - (int16_t)OBJECT(object)->screen_y;
++	if (dx > 2)
 +		stick |= 2u;
-+	else if (dx < -4)
++	else if (dx < -2)
 +		stick |= 1u;
-+	if (dy > 3)
++	if (dy > 2)
 +		stick |= 4u;            /* (up the screen: its depth growing) */
-+	else if (dy < -3)
++	else if (dy < -2)
 +		stick |= 8u;
 +	return stick;
 +}
 +
++/* (a player gone through the door: drawn behind the scenery) */
++static bool cem_behind(uint32_t object)
++{
++	return g_cem_gone != 0u && mod_cemetery() && is_seat_object(object) && (g_cem_gone & (1u << seat_of(object)));
++}
++
 +static void cemetery_closing(void)
 +{
-+	unsigned playing = 0;
-+
-+	if (g_cem_closing == 0u)        /* (over: those gone through the door out of sight until the next stage) */
++	if (g_cem_closing == 0u)        /* (over: out of sight until the next stage) */
 +	{
 +		for (unsigned seat = 0; seat < SEATS && g_cem_gone != 0u && mod_cemetery(); seat++)
 +			if (g_cem_gone & (1u << seat))
 +				OBJECT(SEAT_OBJECT(seat))->flags &= (uint8_t)~0x80u;
 +		return;
 +	}
-+	g_cem_closing++;
-+	for (unsigned seat = 0; seat < SEATS; seat++)
++	if (g_cem_closing++ == CEM_TO_DOOR)
 +	{
-+		const uint32_t object = SEAT_OBJECT(seat);
-+
-+		if (!in_play(seat))
-+			continue;
-+		playing |= 1u << seat;
-+		if (g_cem_gone & (1u << seat))
-+		{
-+			OBJECT(object)->flags &= (uint8_t)~0x80u;       /* (in: out of sight) */
-+			continue;
-+		}
-+		if (abs((int16_t)OBJECT(object)->screen_y - CEM_DOOR_DEPTH) <= 8
-+			&& ((int16_t)OBJECT(object)->screen_x >= cem_door_x() - 6 || (int16_t)OBJECT(object)->screen_x >= 0x15C))
-+		{
-+			g_cem_gone |= (uint8_t)(1u << seat);
-+			OBJECT(object)->flags &= (uint8_t)~0x80u;
-+			if (getenv("TMNT_STAGE_LOG"))
-+				fprintf(stderr, "frame %llu: player %u goes through the cemetery's door\n", (unsigned long long)tmnt_board.frame, seat + 1u);
-+		}
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (in_play(seat))
++				g_cem_gone |= (uint8_t)(1u << seat);
++		if (getenv("TMNT_STAGE_LOG"))
++			fprintf(stderr, "frame %llu: the players go through the cemetery's door\n", (unsigned long long)tmnt_board.frame);
 +	}
-+	if (g_cem_over == 0u && ((g_cem_gone & playing) == playing || g_cem_closing > CEM_CLOSING_MOST))
-+	{
-+		g_cem_over = 1u;
-+		for (unsigned seat = 0; seat < SEATS && getenv("TMNT_STAGE_LOG"); seat++)
-+			if ((playing & ~g_cem_gone) & (1u << seat))
-+				fprintf(stderr, "frame %llu: player %u did not get to the cemetery's door (at %d, %d; the door's foot %d, %d)\n",
-+					(unsigned long long)tmnt_board.frame, seat + 1u, (int16_t)OBJECT(SEAT_OBJECT(seat))->screen_x,
-+					(int16_t)OBJECT(SEAT_OBJECT(seat))->screen_y, cem_door_x(), CEM_DOOR_DEPTH);
-+	}
-+	if (g_cem_over != 0u && g_cem_over++ == 60u)
++	if (g_cem_closing > CEM_CLOSING_END)
 +	{
 +		g_cem_closing = 0u;
-+		g_cem_over = 0u;
++		for (unsigned seat = 0; seat < SEATS; seat++)        /* (out of sight until the next stage) */
++			if (g_cem_gone & (1u << seat))
++				OBJECT(SEAT_OBJECT(seat))->flags &= (uint8_t)~0x80u;
 +		if (getenv("TMNT_STAGE_LOG"))
 +			fprintf(stderr, "frame %llu: the cemetery's closing scene is over\n", (unsigned long long)tmnt_board.frame);
 +		mod_simpsons_stage_closed();
@@ -12787,7 +12776,6 @@ index 0000000..5e583ec
 +			return false;
 +		g_cem_closing = 1u;
 +		g_cem_gone = 0u;
-+		g_cem_over = 0u;
 +		if (getenv("TMNT_STAGE_LOG"))
 +			fprintf(stderr, "frame %llu: the cemetery's closing scene: through the door\n", (unsigned long long)tmnt_board.frame);
 +		return true;
@@ -15903,7 +15891,7 @@ index 0000000..5e583ec
 +	unsigned phase[2], wait[2];
 +	uint8_t walk_time[2], join_wait[2];
 +	unsigned apart_time;
-+	bool together, put, door_put, arrived;
++	bool together, put, door_put, arrived, due;
 +	uint32_t door, half;
 +	unsigned plaques;               /* (the shaft's plaques put in so far) */
 +	bool barrels;                   /* (the corridor's barrels put in) */
@@ -16599,14 +16587,29 @@ index 0000000..5e583ec
 +	}
 +}
 +
-+/* The cemetery's door and its boss: the door put in once the screen is near it, after the ride (that game's list 1
-+   has it, ED); the two gangsters once the screen is at the stage's end with the corridor's enemies gone */
++/* The cemetery's door and its boss, as there (scroll.c, cemetery_put_in_boss and cemetery_follow_camera; its boss's
++   stage_3_boss_enter): after the ride the camera stays where it is until two of its enemies or fewer are about (the
++   turtle game's Foot soldiers beside them not counted), and then its boss and its door are due and it follows the
++   players again; the door is put in once the screen is near it, and the two gangsters come out once the screen has
++   stopped at the stage's end */
 +static void cemetery_boss_frame(void)
 +{
 +	const int door_x = GANG_DOOR_X + 0x20 - mod_simpsons_camera_x();
 +
 +	if (!mod_cemetery() || mod_simpsons_riding())
 +		return;
++	if (!g_gang.due)
++	{
++		if (springfield_enemies() > 2u)
++		{
++			mod_simpsons_camera_hold(true, true);
++			return;
++		}
++		g_gang.due = true;
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: the cemetery's boss is due (%u enemies about)\n", (unsigned long long)tmnt_board.frame,
++				springfield_enemies());
++	}
 +	if (!g_gang.door_put && door_x <= MOD_SCREEN_RIGHT + 0x40 && mod_goon_block_of(GANG_DOOR) != 0u)
 +	{
 +		/* (there the door is at y 108 and its other half at C8, each drawn its height off, both at E8, flipped:
@@ -16626,8 +16629,7 @@ index 0000000..5e583ec
 +		}
 +		g_gang.door_put = g_gang.door != 0u;
 +	}
-+	if (g_gang.put || !g_gang.door_put || getenv("TMNT_NO_BOSS") || mod_simpsons_camera_x() < mod_simpsons_camera_most() - 8
-+		|| springfield_enemies() != 0u)
++	if (g_gang.put || !g_gang.door_put || getenv("TMNT_NO_BOSS") || mod_simpsons_camera_x() < mod_simpsons_camera_most())
 +		return;
 +	/* (there they come in at x 1A0 on the screen with its camera at 1BF, 7F past the door: here as far past it) */
 +	g_gang.object[0] = springfield_put(GANG_FIRST, door_x + 0x7F, 0xE8 - 0x88 + mod_simpsons_camera_y(), 0u, 0u, 0u, 0u);
