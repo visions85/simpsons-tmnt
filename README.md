@@ -512,7 +512,8 @@ WIDE as wide as the screen: sides made when they are converted (`mod/tools/build
 title card's TV set goes on across as a wall of TV sets; the first's backdrop is turned over at its edges above its
 horizon (the hills, the river) and below it the road's lines are drawn on toward the edges from where they meet; the
 second's grass and bushes are turned over at its edges. The car scene after the second stays that game's width:
-its family is cut off at the picture's edges, which a wider screen would show.
+its family is cut off at the picture's edges, which a wider screen would show. The helicopter over Channel 6 there
+has its own colours (a row of that scene's palette in the bonus stages' page).
 
 With more than four players and a screen wide enough for a seat of 48 pixels at least (16:9 and 20:9), everyone
 plays in one row instead of two, in the middle, players 1 to 8 from the left (a seat not shown leaves no gap): a

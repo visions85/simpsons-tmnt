@@ -35,7 +35,7 @@ from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
-from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, ROW_COLOURS, ROW_COPIES
+from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -1255,7 +1255,7 @@ def main():
     # then a page a scene of the other game's (STAGE_PAGES): its sixteen sprite palettes as its palette set loads
     # them (the set's loads that go to its sprite palettes, at 0000 on in its palette RAM; 32 bytes a row, the
     # words as the turtle game's), for its enemies of that scene
-    for page, request in sorted(STAGE_PAGES.items()):
+    def rows_of_set(request):
         table = 0x7EAEB if request & 0x80 else 0x7E9CB
         at = Sp.r16(sp, table + 2 * (request & 0x7F))
         at = Sp.place(0x2D, at) if at < 0x8000 else 0x78000 + at - 0x8000
@@ -1265,7 +1265,12 @@ def main():
             if destination < 16 * 32:
                 count = min(count, 16 - destination // 32)
                 rows_of_page[destination:destination + 32 * count] = sp[Sp.place(0x2D, source):Sp.place(0x2D, source) + 32 * count]
-        palette += bytes(page * 16 * 32 - len(palette)) + rows_of_page
+        return rows_of_page
+    for page, request in sorted(STAGE_PAGES.items()):
+        palette += bytes(page * 16 * 32 - len(palette)) + rows_of_set(request)
+    # ... and rows of other scenes' sets put in a page's rows it leaves black (SET_ROWS)
+    for (page, row), (request, from_row) in SET_ROWS.items():
+        palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = rows_of_set(request)[32 * from_row:32 * from_row + 32]
     # ... and rows of those pages made copies of others (ROW_COPIES), then colours of rows changed to the show's
     # (ROW_COLOURS)
     for (page, row), (from_page, from_row) in ROW_COPIES.items():

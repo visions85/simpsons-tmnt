@@ -326,6 +326,9 @@ ROW_COPIES = {(9, 2): (9, 10),
               # Bart's bonus looks in his row of the show's colours, as in the game (OWN_ROWS), in the bonus
               # stages' page (its row 9, which its palette set leaves black: BONUS_ROWS)
               (10, 9): (0, OWN_ROWS[2][0])}
+# ... and rows of a scene's palette set put in a page's row it leaves black: the helicopter over Channel 6 in the car
+# scene after bonus 2 (A4's 08, its sprites' row 11 there: the scene's set 8C's), in the bonus stages' page
+SET_ROWS = {(10, 11): (0x8C, 11)}
 # ... the bonus stages' family's rows (their sets 0A to 0D), by the set: Bart's (0C) his own, his pens split
 BONUS_ROWS = {0x0C: {0: (10, 9, 'bart')}}
 # ... and Barney's animations there (MOES_LOOKS' 8C's) with his pens split for it
@@ -742,7 +745,8 @@ MORE_GOONS = (
                extras=((kind, 0x10, None, {1: (10, 1, 'tag%d' % (5 + kind - 0x0A))}),))      # (98: the tag 5P to 8P)
           for kind in (0x0A, 0x0B, 0x0C, 0x0D)) + (
     dict(kind=0x0F, table_size=1, page=10, strikes={}, flying={}, extras=((0x80, 0x0D, None), (0x80, 0x0E, None), (0x90, 0x13, None),
-                                                                   (0xA4, 0x08, None))),   # (and the CHANNEL 6 sign)
+                                                                   (0xA4, 0x08, None))),   # (and the helicopter over
+    #                                                                        Channel 6, in its row: SET_ROWS)
     # ... and the turtles' own frames for them (TURTLE_POSES), the mod's type 93
     dict(kind=0xFF, turtle_poses=TURTLE_POSES),
 )

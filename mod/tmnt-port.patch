@@ -6231,7 +6231,7 @@ index 83e666c..a5e5cb2 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..3c33366
+index 0000000..416e41d
 --- /dev/null
 +++ b/src/objects/mod_goon.c
 @@ -0,0 +1,18371 @@
@@ -22670,7 +22670,7 @@ index 0000000..3c33366
 +		int fx;
 +	} s[BN_SEATS + 1u];
 +	unsigned last_result, place, placed, results_state, results_timer, tag_time;
-+	int car_back, car_front, car_sign;      /* (the car scene's scrolls and its sign's place, in 256ths) */
++	int car_back, car_front, car_sign;      /* (the car scene's scrolls and its helicopter's place, in 256ths) */
 +	bool flying, pumped;                    /* (bonus 1's: its flights begun; a pump this frame, for its puff) */
 +	unsigned pump_count;
 +	unsigned posed, car_timer;
