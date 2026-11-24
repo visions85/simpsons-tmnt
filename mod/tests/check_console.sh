@@ -9,7 +9,7 @@
 #   eight      eight players in on the choice (console_eight.txt), each on a seat of their own, Krustyland in 20:9
 #              (mod/tests/stages_eight.txt): its list's enemies, its things, its teacup ride, the Krusty balloon
 #              beaten, its closing and cliff scenes, Foot soldiers beside its own (CROSS-GAME ENEMIES on by default).
-#   wide       four players (console_four.txt) on Springfield in 20:9 (stages.txt): its closing scene, Krustyland after
+#   wide       four players (console_four.txt) on Springfield in 20:9 (stages_wide.txt): its closing scene, Krustyland after
 #              it, and all of Krustyland's as above.
 #
 # The control scripts are the arcade checks', from the frame the console's game has begun (their coins and jumps
@@ -37,7 +37,7 @@ run() {
 
 run settings 8000 console_mod_page.txt stages.txt 1700 &
 TMNT_STAGE=2 run eight "$frames" console_eight.txt stages_eight.txt 900 --wide 2 &
-TMNT_STAGE=1 run wide "$frames" console_four.txt stages.txt 900 --wide 2 &
+TMNT_STAGE=1 run wide "$frames" console_four.txt stages_wide.txt 900 --wide 2 &
 wait
 
 awk '

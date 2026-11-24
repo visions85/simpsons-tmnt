@@ -377,7 +377,8 @@ def floor_block(rom_dir, layer):
 # (stage_slots: entries of an x and 19 bytes of checks, the last's x FFFF; stages/scroll.c, camera_update).
 STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)},
                   3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)},
-                  5: {'scene': 5, 'slot': 5, 'start': (0, 0)}}
+                  5: {'scene': 5, 'slot': 5, 'start': (0, 0)},
+                  6: {'scene': 6, 'slot': 6, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -444,6 +445,7 @@ def write(rom_dir, out_dir):
     write_stage3(rom_dir, out_dir)
     write_stage4(rom_dir, out_dir)
     write_stage5(rom_dir, out_dir)
+    write_stage6(rom_dir, out_dir)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -692,6 +694,83 @@ def write_stage5(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage5.bin'), 'wb') as file:
         file.write(out)
     print(f"stage5.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# Stage 5, Springfield Butte (that game's step 9: src/stages/stage_5.c, its scene 6, its camera's slot 6; its floor map
+# from layer A): its enemies by their type in its list 0, as the mod's types and ways in: those Krustyland and Moe's
+# Tavern have too, as there, and its own: 08 the one with an umbrella floating down, 2F the lumberjack, 31 the gorilla
+# walking in, E6 the fat goon that grabs and jumps. (20 is its boss, the bear: not yet.) Each at its record's height,
+# as that game puts them (spawn_stage_objects: its z, 80 on the plateau and the strip across the river, 240 dropping
+# in). Its locks (list 3 type 00) and its waves (type 01, its list 6 of object_15_spawn_lists)
+BUTTE_SCENE = 6
+# its colours' effects, as the bosses': the stage's own, which its start asks for (0F: the river's colours, going round)
+# and its boss's, the bear's (its colours as its life goes by row 3 of hurt_effect_rows, its gauge's number, and its
+# hit's flash, 27), on the extra palette's page of its sprites (2)
+BUTTE_HURT_ROW = 3
+BUTTE_EFFECTS = (0x27, 0x0F)                    # (the runtime's MOD_BUTTE_ numbers, in order)
+BUTTE_WAVES = [6]
+# its things to throw, lying, by their animation (as Moe's Tavern's): the rock, the boulder, the tree stump (05's 34, 0E,
+# 10), and the stone (04's 2A)
+BUTTE_OBSTACLES = {0x34: 69, 0x0E: 70, 0x10: 71}
+BUTTE_THROWABLES = {0x2A: 72}
+# its things that are Krustyland's (records of type THING, as KRUSTYLAND_THINGS): the tree that drops food (06), the
+# one who carries a thing in (F9)
+BUTTE_THINGS = {0x06: 1, 0xF9: 8}
+# ... and its own (src/objects/mod_goon.c, Springfield Butte's things: their 'which' from 16 on): the gorge rocks
+# (2B), the boulder (2C), the prop (3D: its 9, the bear peeking out of the bushes), that game's script 1 (E9: the
+# bluebird) and Sideshow Bob (FA)
+BUTTE_OWN_THINGS = {0x2B: 16, 0x2C: 17, 0x3D: 18, 0xE9: 19, 0xFA: 20}
+WALK = 8
+BUTTE_ENEMIES = {**MOES_ENEMIES, 0x08: (2, 5), 0x2F: (10, PLAIN), 0x31: (11, WALK), 0xE6: (8, PLAIN)}
+
+
+def butte_spawns(rom_dir):
+    import simpspawns
+    made = []
+
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=0):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst)))
+
+    for record in simpspawns.decode_spawns(rom_dir, BUTTE_SCENE):
+        left = LEFT if record.get('side') == 'left' else 0
+        due, x, map_y = record['trigger_value'], record['x'], record.get('map_y') or 0
+        level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
+        if record['list'] == 3 and record['type'] == 0x00:          # a lock
+            add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
+        elif record['list'] == 3 and record['type'] == 0x01 and record['param'] in BUTTE_WAVES:    # its waves
+            add(due, x, 0, 0, WAVES, 0, BUTTE_WAVES.index(record['param']), lst=3)
+        elif record['list'] == 1 and record['type'] == 0x00 and record.get('animation') in BUTTE_OBSTACLES:
+            add(due, x, map_y, record.get('z') or 0, BUTTE_OBSTACLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x01 and record.get('animation') in BUTTE_THROWABLES:
+            add(due, x, map_y, record.get('z') or 0, BUTTE_THROWABLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x03:        # a running animal, as Krustyland's (its param 1:
+            add(due, x, map_y, record.get('z') or 0, 37 + record['param'], PLAIN)       # the 89, the mod's type 38)
+        elif record['list'] == 1 and record['type'] in BUTTE_OWN_THINGS:
+            add(due, x, map_y, record.get('z') or 0, THING, BUTTE_OWN_THINGS[record['type']], record['param'] or 0, 0,
+                players, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] in BUTTE_THINGS:
+            add(due, x, map_y, record.get('z') or 0, THING, BUTTE_THINGS[record['type']], record['param'] or 0, 0,
+                players, PLACED, lst=1)
+        elif record['list'] == 0 and record['type'] in BUTTE_ENEMIES:
+            kind, way = BUTTE_ENEMIES[record['type']]
+            add(due, x, map_y, record.get('z') or 0, kind, way, timing.get('run_in_frames', 0), level, players,
+                left | (WEAK if timing.get('weak') else 0) | (PLACED if record['type'] in MOES_PLACED else 0))
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+def write_stage6(rom_dir, out_dir):
+    """stage6.bin: Springfield Butte's backdrop, its enemies, its floor (from its layer A), its camera and its waves"""
+    layers = simpstage.decode_stage(rom_dir, 6)
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 6))
+    out += butte_spawns(rom_dir)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW, BUTTE_EFFECTS)[4:])
+    out += floor_block(rom_dir, layers['a'])
+    out += camera_block(rom_dir, 6)
+    out += waves_block(rom_dir, BUTTE_WAVES, BUTTE_ENEMIES)
+    with open(os.path.join(out_dir, 'stage6.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage6.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):

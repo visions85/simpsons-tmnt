@@ -43,8 +43,8 @@ the console's continue does with turtles. Without the other game's data, the cho
 **OPTIONS > MOD**:
 
 - **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
-  other game's stages from its first, Springfield, then Krustyland, the cemetery and Moe's Tavern, and then the turtle
-  game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern and Springfield Butte,
+  and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
@@ -56,8 +56,8 @@ the console's continue does with turtles. Without the other game's data, the cho
   keeps the compact row there too.
 
 All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `5` (a later stage of the other game's to
-start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern), `TMNT_GOONS=1` or `0`,
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `6` (a later stage of the other game's to
+start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -204,8 +204,8 @@ entry has them (left and right a letter, a button the next), then BEST 10 PLAYER
 In TMNT, OPTIONS > MOD > GAME chooses the game; in TMNT Arcade, up and down on the screen where the players choose
 their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
 the turtle game's is taken away: with SIMPSONS, Springfield, its downtown, is played first, then Krustyland, the
-cemetery and Moe's Tavern, and after it the turtle game's stages follow from their first. `TMNT_STAGE=1` to `5`
-starts on one of the other game's stages, for tests.
+cemetery, Moe's Tavern and Springfield Butte, and after it the turtle game's stages follow from their first.
+`TMNT_STAGE=1` to `6` starts on one of the other game's stages, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -242,8 +242,8 @@ restaurant; hit its door and she runs over and it swings open as she steps into 
 runs in, turns away off the pavement, stops, and walks and dashes off to the left; the two bystanders are startled
 when the police car stops and run off; the pig poses in the pet shop's window. The tree's three bluebirds fly in as
 it comes on the screen (the third swooping from the front, four times its size), perch on it, look about, and fly
-off when hit or once the tree has scrolled by. The girl with the burger walks in, the tree drops a food each time
-it is hit (five) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
+off when hit or once the tree has scrolled by. The girl with the burger walks in, the tree drops an apple each time
+it is hit, one for each player (up to eight) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
 street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
 solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's
 HURRY arrow does not show there. The doors that swing out strike as there, with their boxes' reach: the shop's
@@ -301,8 +301,8 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   - Milhouse walks in with a hammer, stands a while and walks off: an extra character with nothing in hand that
     touches him and presses attack takes it. The girl with a hot dog (with three players or more, two) walks in,
     stands and walks off; walk into her food to eat it
-  - the orange tree: each blow shakes it and, by the players, an orange jumps out (one to four of its five blows;
-    the others drop a leaf); after that a rabbit pops out of it with a sign, "all gone, beat it!"
+  - the orange tree: each blow shakes it and an orange jumps out, one for each player (up to eight); after that a
+    rabbit pops out of it with a sign, "all gone, beat it!"
   - the Krusty ice-cream cart: stand on it; once a player is in front of it and to its left it charges down the
     screen and off it, striking players and enemies, and one or two goons with hats rise from behind it to fight
   - the gorilla in its cage calls out as the screen comes to it; touch or hit it and it swipes through the bars
@@ -380,7 +380,38 @@ wanders, taunts a player who is down, flinches or is knocked back, and once, low
 and his colours go to red as his life goes (that game's palette effects, as the other bosses'). Beaten, his defeat's tune, he
 lies, blinks out, and the scenery there rises. Then its closing scene, as there (story scripts 0C to 0F): the
 players walk to a mark, then onto a platform behind the booths, which rises with them out of sight to the stage's
-last tune (97); and the turtle game's stages follow.
+last tune (97); and Springfield Butte follows.
+
+### Springfield Butte, the other game's fifth stage (a first step)
+
+That game's fifth stage (`stage6.bin`; its step 9, map scene 89, its camera's slot 6): its backdrop, both layers, in
+its own colours, 3072 pixels across and climbing as it goes (its camera goes up to 31); its river's and its lake's
+water going round as there (the palette effect 0F its start asks for); its floor, that game's floor map: a ledge 32
+high and the plateau 80 high at the back, the low ground before them, the strip across the river at the plateau's
+height, and the river a wall. Its enemies from its list on its own engine, at the heights the list puts them (the
+plateau's and the strip's on them), the types Krustyland and Moe's Tavern have and its own: the one with an umbrella
+floating down, the lumberjack, the gorilla walking in, the fat goon that grabs; its locks, its waves, the turtle
+game's Foot soldiers beside them (on the strip as high as the player they come for). Its tune (that game's song 86)
+goes on through its parts as the screen comes to them, as there (7F01 to 7F07, then 7F00); its title, STAGE 5,
+SPRINGFIELD BUTTE. Its things are in, each as there (`src/objects/mod_goon.c`, Springfield Butte's things, in its
+palette): its tree, which drops an orange when hit, one for each player (up to eight), and at its first blow lets its beehive fall, which lies as a thing
+to throw and lets out its swarm; Nelson, who walks in and hands an extra character his slingshot; the gorge rocks
+on the strip, which break when walked into or hit (an extra character that walks into one trips, its own pose of it
+32 frames, and says so); the bluebird flying off under the strip, from four times its size to its own; the boulder
+that drops from high up, knocking players up and striking enemies, and bounces off toward the front into the gorge,
+growing; the raccoon that runs through the forest, to pick up and throw; the bear peeking out of the bushes; and
+Sideshow Bob with his cart, whose roast a player walking into it eats. Its things to throw: the rocks, a boulder, a
+tree stump and a stone. The food and the weapons that enemies leave lie on the raised floor they were on, and what
+comes down in the river is gone.
+
+At the stage's end **its boss, the bear** (from that game's `bosses/bear.c` and its tables), in his cave behind a
+pile of logs: once the screen has stopped the stage's tune fades, his own begins (that game's 8E), the logs shake,
+and he breaks out, the logs flying, steps out and roars. He walks at a player, each of his steps a stomp that shakes
+the screen and now and then brings a boulder bouncing down from the back of the scene; in reach he rears up and
+swipes, a blow that knocks down; every so often he winds up and charges across the arena; a player down, he taunts.
+Hit he flinches, or is knocked away, bringing boulders down as he lands, and gets up slowly; he flashes when hit and
+his colours go as his life goes (that game's palette effects). Beaten (his defeat's tune), he lies, puffs into smoke
+and turns into the man in the bear suit, who blinks out; and the stage is over, the turtle game's stages after it.
 
 ### The other game's stage engine
 
@@ -412,8 +443,15 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   that foot to a player only while the player is as high as it (so the turtle game's collision lets a jump carry
   it over); and after the turtle game has moved a player, undoes a move onto a floor higher than the player was and
   sets its floor to the one it is over (and, where it undoes a step into a raised floor's side, gives the player
-  back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). The goons stay on
-  the floor below (the feet stay walls to them).
+  back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). In Springfield
+  Butte, for now its own: as there, a move that a wall stops is tried across alone, then up or down alone (that only
+  as the stick pushes), so that a player slides along a ledge or a bank it walks into at a slant; a player the
+  turtle game's knock down has landed below the raised floor it was on is back on it; and one inside a wall (where
+  the screen's side has pushed it) steps out onto the nearest floor. The goons stay on the
+  floor below (the feet stay walls to them), but in Springfield Butte, where they fight on the plateau and the
+  strip: there each enemy stands on the floor it is over, stepping up and down the ledges as it goes (that game's
+  enemies climb and hop down them), only its walls stopping them (the river, the cliffs), back on its floor after a
+  knock down, and out of the river onto the nearest floor.
 - **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand: up at 7.5 a
   frame, however long the button is held, under a gravity of 0.25; 116 high and 59 frames in the air, where the
   turtle game's is 57 high), so the awnings are in reach. The jump kick and the attacks in the air keep their own.
@@ -665,10 +703,10 @@ mod/tools/sheets.py           review sheets of both games' animations (needs Pil
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
-mod/tests/check_stages.sh     plays both of the other game's stages through on its engine (mod/tests/stages.txt, and
-                              Krustyland with eight players: stages_eight.txt), and checks the camera, the locks, the
-                              waves, the teacup ride, Krustyland's boss beaten, the ends, players 5 to 8's spawn
-                              level, and the stages' order
+mod/tests/check_stages.sh     plays the other game's stages through on its engine (mod/tests/stages.txt, Krustyland
+                              with eight players: stages_eight.txt, Springfield Butte: butte.txt), and checks the
+                              camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
+                              to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 mod/tests/check_ranking.sh    eight players with set scores to the ranking of eight, two of them typing their initials
@@ -676,7 +714,7 @@ mod/tests/check_ranking.sh    eight players with set scores to the ranking of ei
 mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken by
                               the game (console_mod_page.txt), eight players in on its choice playing Krustyland
                               through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in
-                              20:9 (console_four.txt)
+                              20:9 (console_four.txt, stages_wide.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.

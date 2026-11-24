@@ -19,7 +19,13 @@
 # game's characters: 40 or more enemies from its list, its locks, its things (its toilets' doors opening, its curtain
 # rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera at its
 # record's end, its boss, the football player, coming out, throwing and beaten, its closing scene over, and then the
-# turtle game's first area. Ends with 1 when a run is not so.
+# fifth stage. Springfield Butte (TMNT_STAGE=6), with the other game's characters (mod/tests/butte.txt): 40 or more
+# enemies from its list, its locks, its waves over, its camera climbing (up to 24 or more) and at its record's end
+# (1980 across), its tune's eight parts, its things (8 or more come: its tree, whose beehive falls and lets its swarm
+# out, Nelson, the gorge rocks, the bluebird, the boulder landing, the bear peeking, Sideshow Bob, his roast eaten),
+# its boss, the bear, out of his cave, charging, beaten and the man in the bear suit, the stage over, and then the
+# turtle game's first area.
+# Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,7 +38,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player" > "$results/$1"
+		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -75,6 +81,7 @@ run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
 run forest 3 4,5,6,7 &
 run cemetery 4 4,5,6,7 &
 run moes 5 4,5,6,7 &
+run butte 6 4,5,6,7 butte.txt &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -122,7 +129,7 @@ awk '
 			beaten ? "both beaten" : "NOT BEATEN", closing ? "its closing scene over" : "NO CLOSING SCENE",
 			after ? "on after it" : "NOTHING AFTER IT"
 	}' "$results/cemetery" > "$results/6"
-# Moe's Tavern (TMNT_STAGE=5): its enemies, its locks, its camera at its end, the stage over, then the turtle game's
+# Moe's Tavern (TMNT_STAGE=5): its enemies, its locks, its camera at its end, the stage over, then Springfield Butte
 awk '
 	/comes in on the other game/ { came++ }
 	/a lock while/ { locks++ }
@@ -137,7 +144,7 @@ awk '
 	/the football player throws a football/ { throws++ }
 	/the football player is beaten/ { beaten = 1 }
 	/Moe.s Tavern.s closing scene is over/ { closing = 1 }
-	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	over && /the camera starts at 0, 0/ { after = 1 }       # (the fifth stage after it: Springfield Butte)
 	END {
 		bad = came < 40 || locks < 5 || doors < 2 || !curtain || fronts < 3 || !booths || !moe || !at_end || !boss || throws < 1 \
 			|| !beaten || !closing || !over || !after
@@ -147,10 +154,42 @@ awk '
 			boss ? "the football player out" : "NO BOSS", throws, beaten ? "beaten" : "NOT BEATEN",
 			closing ? "its closing scene over" : "NO CLOSING SCENE",
 			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
-			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "Springfield Butte after it" : "NO BUTTE AFTER IT"
 	}' "$results/moes" > "$results/7"
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7"; then
+# Springfield Butte (TMNT_STAGE=6): its enemies, its locks, its waves, its camera up and at its end, its tune's parts,
+# the stage over, then the turtle game's
+awk '
+	/comes in on the other game/ { came++ }
+	/a lock while/ { locks++ }
+	/its waves are over/ { waves = 1 }
+	/the camera at/ { x = $8 + 0; y = $9 + 0; if (x > most) most = x; if (y > high) high = y }
+	/Springfield Butte.s tune goes on to its part/ { parts++ }
+	/Springfield Butte.s thing [0-9]+ .* comes/ { things++ }
+	/Springfield Butte.s tree.s beehive falls/ { hive = 1 }
+	/Springfield Butte.s beehive.s swarm buzzes out/ { swarm = 1 }
+	/Springfield Butte.s bluebird comes out of the distance/ { bird = 1 }
+	/Springfield Butte.s boulder lands/ { boulder = 1 }
+	/Springfield Butte.s Sideshow Bob.s roast is eaten/ { bob = 1 }
+	/the bear breaks out of his cave/ { bear = 1 }
+	/the bear charges/ { charges++ }
+	/the bear is beaten/ { beaten = 1 }
+	/the bear is the man in the bear suit/ { man = 1 }
+	/the stage is over/ { over = 1 }
+	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	END {
+		bad = came < 40 || locks < 5 || !waves || high < 24 || most < 1980 || parts < 8 || !over || !after \
+			|| things < 8 || !hive || !swarm || !bird || !boulder || !bob || !bear || charges < 1 || !beaten || !man
+		printf "Springfield Butte, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %s, its camera up to %d and across to %d, %d parts of its tune, %d things (%s, %s, %s, %s, %s), %s, %d charges, %s, %s, %s\n",
+			bad ? "FAILED" : "passed", came, locks, waves ? "its waves over" : "ITS WAVES NOT OVER", high, most, parts,
+			things, hive ? "the beehive down" : "NO BEEHIVE", swarm ? "its swarm out" : "NO SWARM",
+			bird ? "the bluebird" : "NO BLUEBIRD", boulder ? "the boulder down" : "NO BOULDER",
+			bob ? "Sideshow Bob'"'"'s roast eaten" : "BOB'"'"'S ROAST NOT EATEN",
+			bear ? "the bear out of his cave" : "NO BEAR", charges, beaten ? "the bear beaten" : "THE BEAR NOT BEATEN",
+			man ? "the man in the bear suit" : "NO MAN IN THE BEAR SUIT",
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+	}' "$results/butte" > "$results/8"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8"; then
 	rm -r "$results"
 	exit 1
 fi

@@ -33,7 +33,7 @@ from mapping import ZOOM_STEPS_POINTER, ZOOM_STEPS_BANK
 from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
-from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
+from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
 from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, ROW_COLOURS, ROW_COPIES
 
 DATA_BASE = 0x200000
@@ -861,7 +861,8 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
     jumping = [(sp[a], sp[a + 1], struct.unpack_from('>HHH', sp, a + 2)) for a in FOOD_MOVES]
     foods = [(number, sp[PICKUP_VITALITY + ((sp[FOOD_HIT_KINDS + number // 2] + 7) & 0xFF)]) for number in FOODS]
     foods += [(number, sp[PICKUP_VITALITY + ((hit + 7) & 0xFF)]) for number, hit, _ in jumping]
-    head = 4 * 5 + 4 + 4 * 4 + 16 * len(WEAPONS) + 16 * len(CHARACTERS) * len(WEAPONS) + 4 * len(CHARACTERS) + 12 * len(foods)
+    head = (4 * 5 + 4 + 4 * 4 + 16 * len(WEAPONS) + 16 * len(CHARACTERS) * len(WEAPONS) + 4 * len(CHARACTERS) * 2
+            + 12 * len(foods))
     body = bytearray()
 
     def still(kind, number):
@@ -874,11 +875,13 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
         body.extend(struct.pack('>BBIHh', 0, len(entries) - 1, at + 10, 0, -1) + b''.join(entries))
         return at
 
-    def played(kind, number, body_box):
+    def played(kind, number, body_box, total=None):
         """An animation of a set as the turtle game plays one, once, with no attack box; where it is, and the
-        time before its marked frame"""
+        time before its marked frame (with 'total', its last frame held so that it lasts that many frames)"""
         bank_s, table = Sp.anim_set(sp, kind)
         frames = [f for f in Sp.frames(sp, bank_s, Sp.anim_table(sp, bank_s, table)[number]) if not f['end']]
+        if total is not None:
+            frames[-1] = dict(frames[-1], time=max(1, total - sum(max(1, f['time']) for f in frames[:-1])))
         lists = [convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
                  for f in frames]
         if len(body) & 1:
@@ -898,15 +901,17 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
     out += b''.join(struct.pack('>I', sp[THROW_HEIGHTS + kind]) for name, kind, turtle in CHARACTERS)
     for weapon in WEAPONS:
         out += struct.pack('>IIII', still(weapon, 0), still(weapon, 1), WEAPON_USES, 0)
-    taking = []
+    taking, stumbling = [], []
     for index, (name, kind, turtle) in enumerate(CHARACTERS):
         pointers, slots, runs, end = walk_set(p, SET_STARTS[turtle], turtle)
         stand = runs[slots[(0, 0)]][0]
         throw_away = played(kind, THROW_AWAY, p[stand + 6:stand + 8])
         taking.append(played(kind, TAKING, p[stand + 6:stand + 8])[0])
+        stumbling.append(played(kind, STUMBLE, p[stand + 6:stand + 8], STUMBLE_FRAMES)[0])
         for weapon in WEAPONS:
             out += struct.pack('>IIII', *weapon_sets[(index, weapon)], *throw_away)
     out += b''.join(struct.pack('>I', at) for at in taking)
+    out += b''.join(struct.pack('>I', at) for at in stumbling)
     for number, gives in foods:
         out += struct.pack('>III', still(FOOD_KIND, number), still(FOOD_KIND, number + 1), gives)
     assert len(out) == head

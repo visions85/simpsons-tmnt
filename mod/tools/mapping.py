@@ -194,6 +194,8 @@ HELD_SLOT = (4, 34)             # the turtle's animation held by a Foot soldier,
 # 49, the weapon flying off as it went by on the ground)
 THROW_AWAY = 49
 TAKING = 62                     # what a character shows on taking a thing (the program's state 1D)
+STUMBLE = 0x17                  # ... and on walking into a gorge rock (its pose blow: state 2A, 32 frames)
+STUMBLE_FRAMES = 32
 # its sound effects that are a sample (the others are the FM chip's): the mop's swing (its sound command 6A)
 EFFECT_SAMPLES = (83,)
 # (those the program's sound board makes on its chips are not converted: that board runs in the game, on the
@@ -280,6 +282,20 @@ KRUSTYLAND_PROPS = ((0xD7, 0x01), (0xD7, 0x02), (0x11, 0x0A),
                     (0xAB, 0x00), (0xAB, 0x01), (0xAB, 0x02), (0xAC, 0x00), (0xAC, 0x02),
                     (0xA7, 0x01), (0xA7, 0x02), (0xA7, 0x04), (0xA7, 0x00), (0xA5, 0x02), (0xA5, 0x03), (0xA5, 0x0A),
                     (0xA5, 0x08), (0xD6, 0x00), (0xD6, 0x01), (0xA0, 0x02), (0x09, 0x0E))
+# Springfield Butte's things (src/objects/mod_goon.c, BT_TYPE): first Krustyland's looks in their order (KL_), for its
+# tree and its carrier, which are Krustyland's (those it does not show stand in as the leaf, the smallest), then its own
+# (BL_, from 38 on)
+# (the carrier's four are Nelson's, A6, in Milhouse's place: walking, standing, putting it down, walking off)
+BUTTE_KRUSTYLAND_LOOKS = (3, 4, 5, 6, 7, 8, 37)
+BUTTE_CARRIER_LOOKS = {26: (0xA6, 0x01), 27: (0xA6, 0x02), 28: (0xA6, 0x04), 29: (0xA6, 0x00)}
+# its own: the gorge rock and its break (AF's 02, 01), the boulder (AF's 03), the bear peeking out of the bushes (A2's
+# 07), the bluebird coming out of the distance (A0's 04), the beehive (10's 1F), and Sideshow Bob with his cart
+# walking, standing, handing the roast over and walking off (A9's 01, 03, 02, 00)
+BUTTE_OWN_LOOKS = ((0xAF, 0x02), (0xAF, 0x01), (0xAF, 0x03), (0xA2, 0x07), (0xA0, 0x04), (0x10, 0x1F),
+                   (0xA9, 0x01), (0xA9, 0x03), (0xA9, 0x02), (0xA9, 0x00),
+                   (0x10, 0x11), (0x05, 0x00))      # (and the bear's: the logs over its cave, a boulder's debris)
+BUTTE_LOOKS = tuple(look if n in BUTTE_KRUSTYLAND_LOOKS else BUTTE_CARRIER_LOOKS.get(n, KRUSTYLAND_PROPS[37])
+                    for n, look in enumerate(KRUSTYLAND_PROPS)) + BUTTE_OWN_LOOKS
 # The players' characters in the show's colours where that game's are not: a row of their own in the extra palette's
 # first page (row 0 there, the one they share, with their colours) and their pens split (build_simpsons.py's
 # OWN_PENS), by their kind there: Bart's shirt red, not light blue (7), with its shading red (14: lines of his
@@ -629,6 +645,25 @@ MORE_GOONS = (
     dict(kind=0x92, table_size=19, page=9, strikes={}, body_box=WRESTLER_BODY_BOX,
          marked={0x04: (0x1C, 0x1C, 0, 0x1E, 12), 0x07: (0, 0x1C, 0, 0x1E, 12)},
          flying={0x08: (0x11, 0x18, 0, 0x18, 8), 0x0B: (3, 0x1D, 0, 0x19, 8), 0x12: (3, 0x1D, 0, 0x19, 8)}),
+    # Springfield Butte's things to throw, as Springfield's, on the set 05's burst, in its palette (page 2): the rock
+    # (05's 34 lying, 35 flying), the boulder (0E, 0F) and the tree stump (10, 11) on its floor, and the stone (04's
+    # 2A, 2B)
+    dict(kind=0x05, table_size=1, page=2, strikes={}, flying={}, extras=((0x05, 0x34, None), (0x05, 0x35, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=2, strikes={}, flying={}, extras=((0x05, 0x0E, None), (0x05, 0x0F, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=2, strikes={}, flying={}, extras=((0x05, 0x10, None), (0x05, 0x11, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=2, strikes={}, flying={}, extras=((0x04, 0x2A, None), (0x04, 0x2B, (0, 16, 4, 8, 16)))),
+    # ... and its things (BUTTE_LOOKS), in its palette, look n the set's animation n + 1
+    dict(kind=0x0F, table_size=1, page=2, strikes={}, flying={}, extras=tuple((kind, number, None) for kind, number in BUTTE_LOOKS)),
+    # ... and the beehive that falls off its tree (shaken_object: 10's 1F), a thing to throw once it lies
+    dict(kind=0x05, table_size=1, page=2, strikes={}, flying={}, extras=((0x10, 0x1F, None), (0x10, 0x1F, (0, 16, 4, 8, 16)))),
+    # A2: Springfield Butte's boss, the bear (its own code there: bosses/bear.c), its 13 animations (00 to 0C), in the
+    # stage's palette, then the man in the bear suit it turns into (the fat goon's set 81's 3B) and the puff of the
+    # change (90's 11). Its blows: the swipe (01) on its marked frame, the body box widened (28 a side, 16 in front,
+    # 36 high, 12 deep), and its charge (0C) on all its frames (03DE90: 32 a side, 5 in front, 24 high, 12 deep). Its
+    # body the big box
+    dict(kind=0xA2, table_size=13, page=2, strikes={}, body_box=WRESTLER_BODY_BOX,
+         marked={0x01: (0x10, 0x1C, 0, 0x24, 12)}, flying={0x0C: (5, 0x20, 0, 0x18, 12)},
+         extras=((0x81, 0x3B, None), (0x90, 0x11, None))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
