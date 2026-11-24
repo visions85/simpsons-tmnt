@@ -46,6 +46,10 @@ YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}
 ALIGN = {(1, 1): 1, (2, 1): 2, (1, 2): 4, (2, 2): 4, (4, 2): 8, (2, 4): 16, (4, 4): 16, (8, 8): 64}
 SET_STARTS = (0x208D0, 0x231F8, 0x25CD4, 0x2883E)
+TURTLE_PICTURES = 0x8BEA     # (the choice screen's pictures of the turtles: two sprites each, 8 bytes a sprite)
+PICTURE_ROWS = (0xC2E4, 0xC344, 0xC324, 0xC304)  # (... their palette rows, the turtles' in turn, as that screen has them)
+PICTURE_PAGE = 11           # (... the extra palette's page they are drawn with: those rows its first four)
+PICTURE_BACKGROUND = (14, 15)   # (... and the pens of their backgrounds, two shades of the turtle's colour)
 RECORD = 40                 # a character's record in data.bin's header
 PORTRAIT_KIND, PORTRAIT_ANIMATION = 0x0A, 6
 ICON_ANIMATION, ICON_EYE_PEN = 5, 10     # the set's small head; the pen of the whites of its eyes
@@ -242,6 +246,44 @@ OWN_PENS = {2: bart_pens}
 FRAME_SPLITS = {'barney': barney_pens}
 PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9),
               'bart': lambda im: bart_pens(im)}
+# The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
+# (kind 0E's 8E: '4T' a sprite of 32 by 16, 'H' another) with its '4' (that sprite's left 16 columns) that game's
+# digit in its place (0E's B5 to B8, its timer's, which it never shows), its pens the sign's (its fill 1 the sign's
+# 4, its edge 8 the same)
+g_nth_digits = {}
+
+
+def nth_pens(im, digit):
+    if im.shape != (16, 32) or digit not in g_nth_digits:
+        return im
+    made = im.copy()
+    glyph = g_nth_digits[digit]
+    made[:, :16] = np.where(glyph == 1, 4, glyph)
+    return made
+
+
+PEN_SPLITS.update({'nth%d' % digit: (lambda im, digit=digit: nth_pens(im, digit)) for digit in range(5, 9)})
+
+
+# ... and the tags 5P to 8P over players 5 to 8's places: the family's tags 1P to 4P (their sets' animation 90: the
+# number and P a sprite of 32 by 16 in the colour of its own, the number white (1) edged (8)), the number's place
+# (its columns 1 to 16, its rows 1 to 14) the tag's colour, the digit in it
+def tag_pens(im, digit):
+    if im.shape != (16, 32) or digit not in g_nth_digits:
+        return im
+    made = im.copy()
+    pens, counts = np.unique(im[(im != 0) & (im != 1) & (im != 8)], return_counts=True)
+    colour = int(pens[np.argmax(counts)]) if len(pens) else 4
+    made[1:15, 1:17] = colour
+    glyph = g_nth_digits[digit]
+    for y in range(1, 15):
+        for x in range(16):
+            if glyph[y, x]:
+                made[y, x + 1] = glyph[y, x]
+    return made
+
+
+PEN_SPLITS.update({'tag%d' % digit: (lambda im, digit=digit: tag_pens(im, digit)) for digit in range(5, 9)})
 g_own = None    # (while a character with a row of its own is made: its row, its sprites' codes and its pens' split)
 
 
@@ -521,10 +563,13 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     if only:                # (a set of many things of which the enemy is a few animations: the others are its first)
         sets = [(bank_s, animations[number if number in only else only[0]], 0) for number in range(len(animations))]
     rows_of = [rows] * len(sets)
-    for other, number, box in extras:       # (animations of other sets, a box on every frame of one or none)
+    for other, number, box, *own_rows in extras:    # (animations of other sets, a box on every frame of one or
+        #                                                none; and the rows of its own, when it has them)
         bank_o, table_o = Sp.anim_set(sp, other)
-        sets.append((bank_o, Sp.anim_table(sp, bank_o, table_o)[number], 0))
-        rows_of.append((set_rows or {}).get((other, number), (set_rows or {}).get(other, rows)))
+        table_walked = Sp.anim_table(sp, bank_o, table_o)
+        # (past the table as its walk finds it, its entry as it is: the family's bonus looks, 24 a set)
+        sets.append((bank_o, table_walked[number] if number < len(table_walked) else Sp.r16(sp, Sp.place(bank_o, table_o) + 2 * number), 0))
+        rows_of.append(own_rows[0] if own_rows else (set_rows or {}).get((other, number), (set_rows or {}).get(other, rows)))
         boxes.append(box)
         always.append(box is not None)
     if charge:              # (and one more, the last: an animation of the set with a strike's box on every frame,
@@ -992,11 +1037,78 @@ def player_markers(p, tmnt_rom, bank, base):
     return bytes(out)
 
 
+def turtle_pictures(tmnt_rom, p, bank):
+    """Each turtle's picture of the choice screen as a sprite list of the extra palette's (bonus stage 1's balloons):
+    the game's two sprites of 64 by 64 (TURTLE_PICTURES), one above the other, the pieces of one sprite (to be zoomed
+    as one), the point at the middle of its bottom edge; without its background (PICTURE_BACKGROUND's pens, then none),
+    drawn with the choice screen's colours (PICTURE_ROWS, in their page PICTURE_PAGE: a row the turtle's number, the
+    object's colour)"""
+    import tmntgfx as TG
+    longs, _ = TG.unscramble(TG.load_sprite_region(tmnt_rom), open(os.path.join(tmnt_rom, '963a30.g7'), 'rb').read())
+    tiles = TG.tiles16(longs)
+    lists = []
+    for turtle in range(4):
+        entries = []
+        for half in range(2):
+            at = TURTLE_PICTURES + 16 * turtle + 8 * half
+            code = (p[at + 1] & 0x1F) << 8 | p[at + 2]
+            im = np.zeros((64, 64), dtype=np.uint8)
+            for y in range(4):
+                for x in range(4):
+                    im[y * 16:y * 16 + 16, x * 16:x * 16 + 16] = tiles[(code + XO[x] + YO[y]) % len(tiles)]
+            im[np.isin(im, PICTURE_BACKGROUND)] = 0
+            cell = CELL_BASE + bank.place(im, PICTURE_PAGE)
+            entries.append(struct.pack('>BBBBhh', SIZE_CODE[(4, 4)] << 5 | (cell >> 8) & 0x1F, cell & 0xFF,
+                                       turtle | ((cell >> 13) & 7) << 4, 8 | (1 + half), -32, 128 - 64 * half))
+        lists.append(b''.join(entries))
+    return lists
+
+
+def turtle_poses_block(p, base, poses, pictures=()):
+    """A block of the turtles' own frames held (the bonus stages' turtles: mapping.TURTLE_POSES): how many
+    animations, their addresses, then each, one of a turtle's frames as its set has it (its sprite list in the game's
+    own ROM) and its end holding it; the first, 0, the same as the next (a block's looks are from 1). For each turtle
+    in turn, its poses"""
+    records = []
+    for turtle, start in enumerate(SET_STARTS):
+        _, slots, runs, _ = walk_set(p, start, turtle)
+        for slot, index in poses:
+            frames = runs[slots[slot]]
+            at = frames[min(index, len(frames) - 1) if index >= 0 else len(frames) + index]
+            length = 18 if T.s16(p, at + 8) >= 0 else 10
+            records.append(bytes([1]) + p[at + 1:at + length] + b'\0\0')
+    # then each turtle's picture of the choice screen (bonus stage 1's balloons: turtle_pictures)
+    for _ in pictures:
+        records.append(None)
+    count = 1 + len(records)
+    out = bytearray(struct.pack('>I', count) + bytes(4 * count))
+    places = []
+    lists = len(out) + sum(12 if record is None else len(record) + (len(record) & 1) for record in records)
+    for record in records:
+        places.append(base + len(out))
+        if record is None:      # (a picture's frame: its list, after the frames)
+            record = struct.pack('>BBIHh', 1, 1, base + lists, 0, -1) + b'\0\0'
+            lists += len(pictures[0])
+        out += record
+        if len(out) & 1:
+            out += b'\0'
+    out += b''.join(pictures)
+    struct.pack_into('>I', out, 4, places[0])
+    for number, place in enumerate(places):
+        struct.pack_into('>I', out, 8 + 4 * number, place)
+    return bytes(out)
+
+
 def main():
     tmnt_rom, simp_rom, simp_assets, out = sys.argv[1:5]
     p = T.load_prog(tmnt_rom)
     sp = Sp.load_prog(simp_rom)
     cells = G.Cells(simp_rom)
+    bank_d, table_d = Sp.anim_set(sp, 0x0E)         # (the digits for the places' signs 5 to 8: nth_pens)
+    for digit in range(5, 9):
+        frame = [f for f in Sp.frames(sp, bank_d, Sp.anim_table(sp, bank_d, table_d)[0x30 + digit]) if not f['end']][0]
+        sprite = Sp.sprites(sp, bank_d, frame['sl'], frame['n'])[0]
+        g_nth_digits[digit] = cells.sprite(sprite['code'], sprite['attr'] & 15)
     bank = Bank()
     # a character's record: its set, the turtle's set's start and end, its portrait's sprite list and count
     # and its icon: the palette row and the code of a sprite of two cells across
@@ -1100,7 +1212,10 @@ def main():
         if len(blob) & 1:
             blob += b'\0'
         struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * number, DATA_BASE + len(blob))
-        blob += goon_block(sp, cells, bank, DATA_BASE + len(blob), p, **goon)
+        if 'turtle_poses' in goon:
+            blob += turtle_poses_block(p, DATA_BASE + len(blob), goon['turtle_poses'], turtle_pictures(tmnt_rom, p, bank))
+        else:
+            blob += goon_block(sp, cells, bank, DATA_BASE + len(blob), p, **goon)
         report.append(f"goon {kind:02X}: cells so far {bank.next}")
     # the players' blows: what each takes and its kind, two bytes each: the combo's four moves', then an attack's
     # from high and from low in a jump
@@ -1160,6 +1275,8 @@ def main():
         for pen, c in colours.items():
             struct.pack_into('>H', palette, (16 * page + row) * 32 + 2 * pen,
                              int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
+    # ... and the turtles' pictures' page (PICTURE_PAGE): the choice screen's rows for them (PICTURE_ROWS)
+    palette += bytes(PICTURE_PAGE * 16 * 32 - len(palette)) + b''.join(p[at:at + 32] for at in PICTURE_ROWS) + bytes(12 * 32)
     # ... and Smithers' row of the show's colours, in its page (SMITHERS_ROW)
     at = (16 * SMITHERS_ROW[0] + SMITHERS_ROW[1]) * 32
     palette[at:at + 32] = b''.join(struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)

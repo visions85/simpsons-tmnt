@@ -62,7 +62,14 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           7: {'map_scene': 0x8A, 'map_area': 0, 'palette_request': 0x0F8B, 'colour_bases': 0x2C},
           # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
           #  colours, 0E89, as Krustyland's cliff scene's)
-          'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C}}
+          'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C},
+          # the bonus stages' (src/stages/bonus_1.c, bonus_2.c: their map scenes 83 and 8B, palette request 0F82), and
+          # the scene after the second (scenes/stage_ends.c, post_bonus_2_scene: 8B's area 2, request 0E8C)
+          'bonus_1': {'map_scene': 0x83, 'map_area': 0, 'palette_request': 0x0F82, 'colour_bases': 0x2C},
+          'bonus_2': {'map_scene': 0x8B, 'map_area': 0, 'palette_request': 0x0F82, 'colour_bases': 0x2C},
+          'bonus_1_contest': {'map_scene': 0x83, 'map_area': 1, 'palette_request': 0x0F82, 'colour_bases': 0x2C},
+          'bonus_2_contest': {'map_scene': 0x8B, 'map_area': 1, 'palette_request': 0x0F82, 'colour_bases': 0x2C},
+          'bonus_car': {'map_scene': 0x8B, 'map_area': 2, 'palette_request': 0x0E8C, 'colour_bases': 0x2C}}
 # src/system/boot.c: the K053251's priorities of the fixed layer, A and B (nothing in stage 1 changes them)
 PRIORITY_FIXED, PRIORITY_A, PRIORITY_B = 0x04, 0x28, 0x18
 

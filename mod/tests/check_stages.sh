@@ -29,7 +29,8 @@
 # donuts by their three ways in, its men in yellow suits, its saxophones, its devils on clouds), its Marge clouds
 # (6 or more rising, 4 or more beaten), its letters falling in (the star and the seven of MAGGIE!), the flag on its
 # school, its locks, its boss dropping in, through its four forms, its chain out, beaten and gone, the stage over,
-# its closing scene (the dream growing white, the family waking) over, and then the turtle game's first area (12000 frames more than the others: its boss's fight is long).
+# its closing scene (the dream growing white, the family waking) over, the second bonus stage (its results and the
+# car scene after it), and then the turtle game's first area (12000 frames more than the others: its boss's fight is long).
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -43,7 +44,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing" > "$results/$1"
+		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -96,10 +97,14 @@ awk '
 	/goes on to its record.s entry 1/ { at_end = 1 }
 	/closing scene is over/ { over = 1 }
 	over && /the camera starts at 0, 0/ { next_stage = 1 }
+	/bonus stage 1: its results/ { bonus_results = 1 }
+	/bonus stage 1: player [0-9] wins/ { winner = 1 }
+	/bonus stage 1: is over/ { bonus = 1 }
 	END {
-		bad = !at_end || !over || !next_stage
-		printf "Springfield, the turtles: %s %s, %s, %s\n", bad ? "FAILED" : "passed",
+		bad = !at_end || !over || !next_stage || !bonus_results || !winner || !bonus
+		printf "Springfield, the turtles: %s %s, %s, %s, %s\n", bad ? "FAILED" : "passed",
 			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END", over ? "its closing scene over" : "ITS CLOSING SCENE NOT OVER",
+			bonus_results && winner && bonus ? "the first bonus stage after it (its results, a winner, the balloons flown)" : "NO BONUS STAGE",
 			next_stage ? "Krustyland after it" : "NO KRUSTYLAND AFTER IT"
 	}' "$results/springfield" > "$results/3"
 # the third stage's forest (TMNT_STAGE=3): its enemies from its list (60 or more), its eight locks, its four waves, its
@@ -214,6 +219,9 @@ awk '
 	/Dreamland.s closing scene: the dream grows white/ { white = 1 }
 	/Dreamland.s closing scene: the family wakes/ { wakes = 1 }
 	/Dreamland.s closing scene is over/ { closing = 1 }
+	/bonus stage 2: its results/ { bonus_results = 1 }
+	/bonus stage 2: the road to Channel 6/ { car = 1 }
+	/bonus stage 2: is over/ { bonus = 1 }
 	/comes in on the other game.s stage \(type 2[135],/ { suits++ }
 	/comes in on the other game.s stage \(type 20,/ { saxophones++ }
 	/comes in on the other game.s stage \(type 19,/ { devils++ }
@@ -225,13 +233,14 @@ awk '
 	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
 	END {
 		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 6 || beaten < 4 \
-			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || locks < 7 || !over || !after
-		printf "Dreamland, the other game'"'"'s characters: %s %d enemies from its list (%d men in yellow suits, %d saxophones, %d devils), its donuts %s, %s and %s, %d Marge clouds risen and %d beaten, %d letters, %s, %s, %d of its forms, %s, %s, %s, %d locks, %s, %s\n",
+			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || !bonus_results || !car || !bonus || locks < 7 || !over || !after
+		printf "Dreamland, the other game'"'"'s characters: %s %d enemies from its list (%d men in yellow suits, %d saxophones, %d devils), its donuts %s, %s and %s, %d Marge clouds risen and %d beaten, %d letters, %s, %s, %d of its forms, %s, %s, %s, %s, %d locks, %s, %s\n",
 			bad ? "FAILED" : "passed", came, suits, saxophones, devils, walk ? "walking in" : "NOT WALKING IN",
 			flight ? "flying across" : "NOT FLYING ACROSS", drop ? "dropping in" : "NOT DROPPING IN", risen, beaten, letters,
 			flag ? "the flag on its school" : "NO FLAG", boss ? "its boss dropping in" : "NO BOSS", forms,
 			chain ? "its chain out" : "NO CHAIN", gone ? "the boss beaten and gone" : "THE BOSS NOT BEATEN",
-			white && wakes && closing ? "its closing scene over (the dream white, the family waking)" : "NO CLOSING SCENE", locks,
+			white && wakes && closing ? "its closing scene over (the dream white, the family waking)" : "NO CLOSING SCENE",
+			bonus_results && car && bonus ? "the second bonus stage after it (its results, the car scene)" : "NO BONUS STAGE", locks,
 			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
 	}' "$results/dreamland" > "$results/9"
 cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9"

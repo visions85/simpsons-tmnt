@@ -452,6 +452,8 @@ def write(rom_dir, out_dir):
     write_stage5(rom_dir, out_dir)
     write_stage6(rom_dir, out_dir)
     write_stage7(rom_dir, out_dir)
+    write_bonus(rom_dir, out_dir, 1)
+    write_bonus(rom_dir, out_dir, 2)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -909,6 +911,150 @@ def write_stage7(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage7.bin'), 'wb') as file:
         file.write(out)
     print(f"stage7.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# ---- the bonus stages ----
+# bonus1.bin and bonus2.bin: each bonus stage's pictures (that game's src/stages/bonus_1.c, bonus_2.c, src/bonus/):
+# 1 its TV title card's screen (layer A of its map scene's area 0: the black screen and the BONUS STAGE board), 2 the
+# TV set over it (layer B, area 0), 3 its contest's backdrop (layer A, area 1); bonus 2's then 4 and 5, the scene after
+# it, the family in their car (8B's area 2, layers A and B: post_bonus_2_scene). As a stage's file: 'STG1' (no layers
+# of its own to scroll: 1 by 1; its colours and its tiles), no list, 'CLF2' (its pictures; no sky) and 'FIX1': that
+# game's fixed layer's tiles 3200 to 32FF (the results' boxes and its font: a cell's attribute B2 or F2, its tiles'
+# high bits 32) in that layer's colour rows 2 and 3 as the bonus's palette set loads them (its rows 34 and 35): the
+# first of the 256 tiles' number among the file's, and the two rows'; then the results' tables (BONUS_RESULTS)
+BONUS_PICTURES = {1: (('bonus_1', 0, 0), ('bonus_1', 1, 0), ('bonus_1_contest', 0, 1)),
+                  2: (('bonus_2', 0, 0), ('bonus_2', 1, 0), ('bonus_2_contest', 0, 1), ('bonus_car', 0, 2), ('bonus_car', 1, 2))}
+BONUS_FIX_TILES, BONUS_FIX_ROWS = 0x3200, (34, 35)
+# ... and for WIDE (the console's wider pictures), each picture's sides past that game's 288 columns, as far as 20:9
+# shows (16 to the board's 320, then its 88; BONUS_SIDE cells), made: put in its map past its columns shown, round
+# its end (the left side's at the map's end: the picture drawn going round, runtime/src/video.c). Each picture's way
+# (BONUS_SIDES, in BONUS_PICTURES' order) and its first column shown, in cells: 'keep' as it is (a TV set, which goes
+# round itself: a wall of them; the car scene's two, drawn no wider, its family cut at its edges), 'blank' nothing
+# (the title card's screen behind its TV), 'mirror' the picture turned over at its edges (bonus 2's grass), and 'road'
+# (bonus 1's): turned over above its horizon
+# (BONUS_ROAD's row: hills, the river) and below it the road's lines drawn on toward the screen's edges, each pixel the
+# edge's on the line from where they meet (BONUS_ROAD's points, the left's and the right's) through it
+BONUS_SIDE = 13
+# ... and colours of theirs in the show's: Bart's shirt red, not light blue, in the car scene's family (its row 50's
+# pen 4, his alone there), as his sprites are (mapping.py's OWN_ROWS)
+BONUS_COLOURS = {('bonus_car', 0x50): {4: 'f34f29'}}
+BONUS_SIDES = {1: (('blank', 0), ('keep', 0), ('road', 0)),
+               2: (('blank', 0), ('keep', 0), ('mirror', 0), ('keep', 0), ('keep', 0))}
+BONUS_ROAD = (159, (130, 147), (157, 147))
+# ... and after them bonus 2's and the results' tables there (bank 10, 021D28 to 021E29; src/bonus/wake_up.c,
+# results.c): bonus 2's (021D28 to 021D9B), then the signs' hop
+# (32 bytes: bonus_results_hop_speeds), the texts typed into the boxes (bonus_result_text, the computer's, then
+# bonus_result_player_text and bonus_result_absent_text: letters less 30 a tile, '$' and 2 bytes moving the cursor,
+# '%' the number, 0 the end) and the boxes' tiles (bonus_result_box_tiles: 8 by 7)
+BONUS_RESULTS, BONUS_RESULTS_END = 0x21D28, 0x21E29     # (from bonus 2's tables before them: its gloves' places
+#                                                        across by the seat, the shake, the squash, the eyes' jumps,
+#                                                        the heads' places, the eyes' by the kind)
+
+
+def widen_picture(picture, how, first, tiles, made):
+    """A bonus stage's picture with its sides made for WIDE (BONUS_SIDES): its cells' codes and rows round its 36
+    columns shown from 'first'; a made tile a code past the ROM's (made: its pens by its code)"""
+    if how == 'keep':
+        return picture
+    wide, high = picture['width'], picture['height']
+    code = np.array(picture['code'], dtype=np.int64).copy()
+    row = np.array(picture['palette_row'], dtype=np.int64).copy()
+
+    def tile(pens):
+        key = np.asarray(pens, dtype=np.uint8).tobytes()
+        for number, known in made.items():
+            if known.tobytes() == key:
+                return number
+        number = len(tiles) + len(made)
+        made[number] = np.asarray(pens, dtype=np.uint8).copy()
+        return number
+
+    def pens_of(number):
+        return made[number] if number in made else np.asarray(tiles[number], dtype=np.uint8)
+
+    shown = [(first + column) % wide for column in range(36)]
+    left = [(first - 1 - k) % wide for k in range(BONUS_SIDE)]          # (the left side's, from the edge out)
+    right = [(first + 36 + k) % wide for k in range(BONUS_SIDE)]
+    assert not set(left) & set(right) and not set(left + right) & set(shown)
+    if how == 'blank':
+        empty = tile(np.zeros((8, 8)))
+        for y in range(high):
+            for x in left + right:
+                code[y][x], row[y][x] = empty, 0
+        return dict(picture, code=code, palette_row=row)
+    # the picture's pens, its 288 columns shown, and its rows, a cell's
+    pens = np.zeros((8 * high, 288), dtype=np.uint8)
+    for y in range(high):
+        for k, x in enumerate(shown):
+            pens[8 * y:8 * y + 8, 8 * k:8 * k + 8] = pens_of(int(code[y][x]))
+    horizon, (left_x, left_y), (right_x, right_y) = BONUS_ROAD
+    for side, columns in ((-1, left), (1, right)):
+        for y in range(high):
+            edge = shown[0] if side < 0 else shown[-1]
+            for k, x in enumerate(columns):
+                if how == 'mirror' or (how == 'road' and 8 * y + 7 <= horizon):
+                    source = shown[k] if side < 0 else shown[35 - k]
+                    out = pens_of(int(code[y][source]))[:, ::-1]
+                    row[y][x] = row[y][source]
+                    code[y][x] = tile(out)
+                    continue
+                else:   # ('road', below its horizon: each pixel the edge's on the line from the point the lines meet)
+                    out = np.zeros((8, 8), dtype=np.uint8)
+                    vx, vy, at = (left_x, left_y, 0) if side < 0 else (right_x, right_y, 287)
+                    for dy in range(8):
+                        for dx in range(8):
+                            px = -8 * (k + 1) + dx if side < 0 else 288 + 8 * k + dx
+                            t = (at - vx) / (px - vx)
+                            sy = int(round(vy + (8 * y + dy - vy) * t))
+                            out[dy][dx] = pens[min(max(sy, horizon + 1), 8 * high - 1)][at]
+                row[y][x] = row[y][edge]
+                code[y][x] = tile(out)
+    return dict(picture, code=code, palette_row=row)
+
+
+def write_bonus(rom_dir, out_dir, which):
+    """bonus1.bin, bonus2.bin: a bonus stage's pictures and its fixed layer's tiles"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    tiles = simpstage.tile_graphics(rom_dir)
+    made = {}
+    pictures = [(name, widen_picture(simpstage.decode_layer(prog, layer, name, area), how, first, tiles, made))
+                for (name, layer, area), (how, first) in zip(BONUS_PICTURES[which], BONUS_SIDES[which])]
+    colours = {name: simpstage.stage_palette(rom_dir, name) for name in set(name for name, _ in pictures)}
+    rows = []                       # (its palette request's name, that game's row)
+    for name, picture in pictures:
+        for row in sorted(set(picture['palette_row'].flatten().tolist())):
+            if (name, row) not in rows:
+                rows.append((name, row))
+    fix_rows = [('bonus_%d' % which, row) for row in BONUS_FIX_ROWS]
+    rows += fix_rows
+    assert len(rows) <= 16
+    used = sorted(set(int(code) for _, picture in pictures for code in picture['code'].flatten()))
+    index = {code: number for number, code in enumerate(used)}
+    first_fix = len(used)
+    out = bytearray(b'STG1' + struct.pack('>HHHH', 1, 1, len(used) + 256, len(rows)))
+    for name, row in rows:
+        for pen, colour in enumerate(colours[name][row]):
+            new = BONUS_COLOURS.get((name, row), {}).get(pen)
+            out += bytes.fromhex(new) if new else bytes(int(part) for part in colour)
+    for code in used:
+        out += (made[code] if code in made else tiles[code]).astype(np.uint8).tobytes()
+    for code in range(BONUS_FIX_TILES, BONUS_FIX_TILES + 256):
+        out += tiles[code].astype(np.uint8).tobytes()
+    out += struct.pack('>HH', 0, 0)         # (its two layers' one cell each)
+    out += struct.pack('>H', 0)             # (its list: none)
+    clf = bytearray(struct.pack('>HH', len(pictures), 0xFFFF))
+    for name, picture in pictures:
+        clf += struct.pack('>HH', picture['width'], picture['height'])
+        for y in range(picture['height']):
+            for x in range(picture['width']):
+                clf += struct.pack('>HBB', index[int(picture['code'][y][x])], rows.index((name, int(picture['palette_row'][y][x]))), 0)
+    out += block(b'CLF2', clf)
+    out += block(b'FIX1', struct.pack('>HBB', first_fix, rows.index(fix_rows[0]), rows.index(fix_rows[1]))
+                 + prog[BONUS_RESULTS:BONUS_RESULTS_END])
+    with open(os.path.join(out_dir, 'bonus%d.bin' % which), 'wb') as file:
+        file.write(out)
+    print(f"bonus{which}.bin {len(out)} bytes: {len(pictures)} pictures, {len(used)} tiles and 256 of its fixed layer, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):

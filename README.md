@@ -83,7 +83,7 @@ game controllers (the eight in the order they are plugged). OPTIONS > CONTROLS g
 
 **WIDE** (OPTIONS > VIDEO): the other game's stages are drawn as wide as the screen, from their own maps, as far as
 each map and the stage's camera go (black past their ends, and the board's 320 columns for the cliff scene's
-pictures); its enemies, the Foot soldiers and the goons come in and go off past the wider screen's sides, and its
+pictures; the bonus stages' pictures with sides of their own, below); its enemies, the Foot soldiers and the goons come in and go off past the wider screen's sides, and its
 things on the map (its props, Krustyland's things, the parked car's top) are put in earlier by the side's width, so
 none of them shows up from nothing. The boxes stay in the middle as the port's do; with eight players, one row across
 the window with the characters' icons, unless OPTIONS > MOD > HUD is MINIMAL.
@@ -490,6 +490,62 @@ the lake's bank (Springfield Butte's end scene's picture, its water's colours go
 nobody plays left out), the bank waving under
 them as the dream's wave dies away; attack or jump skips it. (There the second bonus stage follows; here the turtle
 game's stages do.)
+
+### The bonus stages
+
+That game's two bonus stages (its `src/stages/bonus_1.c`, `bonus_2.c`, `src/bonus/`; `src/objects/mod_goon.c`, the
+bonus stages), for up to eight players: the first after Springfield, the second after Dreamland, before the next
+stage. Their pictures and their fixed layer come from their own files (`bonus1.bin`, `bonus2.bin`), their sprites
+from blocks of their own in their palette. `TMNT_NO_BONUS=1` leaves them out.
+
+So far, as there: the title card (the TV set, its BONUS STAGE board rising behind its screen, its two buttons being
+hit, HIT BUTTONS blinking, and the stage's title in a speech balloon, spoken; attack or jump skips it), the
+contest's backdrop, READY and GO with their voices, the players' tags (CPU where nobody plays one of the four), and
+the results: each group of equal results placed after the last, its sign (WINNER, 2ND, 3RD, 4TH, and for eight
+players 5TH to 8TH, made from that game's 4TH and its digits) hopping onto its box, the box's text typed (PLAYER
+POINTS, C P U POINTS or NO POINTS), and the points counted up together, players 5 to 8's boxes in a second row; each first
+place played has 20 more life of 40. Players 5 to 8 play in a second row, further back and smaller, with their tags
+5P to 8P (made from that game's 1P to 4P and its digits).
+
+Their pictures go past that game's 288 columns (even in 4:3 their 16 black columns at each side are filled), and in
+WIDE as wide as the screen: sides made when they are converted (`mod/tools/build_stage.py`, `BONUS_SIDES`). The
+title card's TV set goes on across as a wall of TV sets; the first's backdrop is turned over at its edges above its
+horizon (the hills, the river) and below it the road's lines are drawn on toward the edges from where they meet; the
+second's grass and bushes are turned over at its edges. The car scene after the second stays that game's width:
+its family is cut off at the picture's edges, which a wider screen would show.
+
+With more than four players and a screen wide enough for a seat of 48 pixels at least (16:9 and 20:9), everyone
+plays in one row instead of two, in the middle, players 1 to 8 from the left (a seat not shown leaves no gap): a
+seat 50 pixels across in 16:9, 60 in 20:9, everyone drawn as small as that needs (three quarters their size in
+20:9). Their results' boxes and signs go every other one higher and lower, so that they do not meet; the boxes may
+be past the board's columns (the fixed layer has 12 columns more at the left, and 64 in all). In 16:10 and 4:3 it
+stays two rows.
+
+Bart is in his show's colours here too (his red shirt, his blue shorts), as in the game: his bonus looks in a row
+of his own of the bonus stages' page, and his shirt red in the car scene's picture.
+
+**The second bonus stage**, waking up (`src/bonus/wake_up.c`): each player's own character lies asleep, slapped by a
+glove; where nobody plays one of the four seats, the computer plays it, with a grey glove, as a character nobody else
+is (of the family first, that seat's own if it can, else a turtle: no one is shown twice): one of the family as its big sleeping
+head, its eyes opening as its level rises; a turtle in its own frames, lying down and getting up in steps as its
+level rises. Each press of attack or jump raises the level (the computer's by chance, as there); it falls, faster
+after a while with none; a press while it lies still slaps it and it reacts (shaking, squashed and stretched, its
+eyes jumping aside, bouncing). The first level full, or the time up, ends it; the winners beam and their gloves make a
+V (a turtle stands up). On the title card the first player's character shows how. Then the scene after it, as
+there: the family in their car on the road to Channel 6 (those nobody plays left out); attack or jump skips it.
+
+**The first bonus stage**, the balloons (`src/bonus/balloon.c`): each player's own character at a pump, its balloon
+its own head (one of the family's), or a turtle's its picture from this game's character choice, in that screen's
+colours and without its background, about as tall as that game's Krusty head (the turtle pumps in its own frames
+beside the pump); a seat nobody plays the computer's, as in the second. Each press pumps, and for a moment the balloon grows,
+up or across by chance (up three times in four, the other way once that one is at its most); with no presses it
+shrinks. The first balloon full, or the time up, ends it. On the title card the first player's character shows how,
+a press every 4 frames. After the results each balloon still too small is pumped up by itself, and each flies off
+with its character hanging from it, in the order of their places. With more than four players everyone is drawn three
+quarters their size, players 5 to 8 just behind on the road and a little to the right; their balloons, on longer hoses,
+float above the front row's, every balloon at most a band's height when full (not twice its height, as with four), so
+the two rows' balloons never meet. (That game's computer stand-ins, whose balloons pop, are not used: the computer
+plays a character as the players do.)
 
 ### The other game's stage engine
 

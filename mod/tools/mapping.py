@@ -322,7 +322,12 @@ ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'},
 # ... rows made copies of others first, for a character whose row there others share: Moe's, Moe's Tavern's row 10
 # (the woman in green's, Bleeding Gums Murphy's and its scenery's too), to that page's row 2 (one of the rows its
 # palette set leaves as the first page's, which nothing of the page's shows)
-ROW_COPIES = {(9, 2): (9, 10)}
+ROW_COPIES = {(9, 2): (9, 10),
+              # Bart's bonus looks in his row of the show's colours, as in the game (OWN_ROWS), in the bonus
+              # stages' page (its row 9, which its palette set leaves black: BONUS_ROWS)
+              (10, 9): (0, OWN_ROWS[2][0])}
+# ... the bonus stages' family's rows (their sets 0A to 0D), by the set: Bart's (0C) his own, his pens split
+BONUS_ROWS = {0x0C: {0: (10, 9, 'bart')}}
 # ... and Barney's animations there (MOES_LOOKS' 8C's) with his pens split for it
 MOES_ROWS = {(0x8C, number): {9: (9, 9, 'barney')} for number in (0x0F, 0x06, 0x10, 0x11, 0x09, 0x01)}
 # ... and Moe's (9E's) in his row
@@ -387,6 +392,12 @@ MOES_LOOKS = [(0x0F, 0x0E), (0x0F, 0x0F), (0x0F, 0x10), (0x10, 0x08), (0x0F, 0x1
 # the doors strike as they swing open (door_kind_0f_open: attack 08, which knocks a player down): a box 24 a side of
 # the door's middle, from the ground to 56 up, 8 deep, as Springfield's shop door's
 MOES_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x15): (0, 24, 0, 56, 8)}
+# The bonus stages' turtles, in their own frames held (build_simpsons.turtle_poses_block): a turtle's (routine,
+# state) slot and the frame of it: asleep (down on the ground, its last), getting up (from its back, its first four),
+# up but dazed, standing; and at the pump crouched and up, and hanging (its jump's first). After them, each turtle's
+# picture of the choice screen, its balloon in bonus stage 1
+TURTLE_POSES = (((4, 12), -1), ((4, 24), 0), ((4, 24), 1), ((4, 24), 2), ((4, 24), 3), ((4, 11), 0), ((0, 0), 0),
+                ((4, 27), 0), ((4, 27), 1), ((2, 0), 0))
 # Dreamland's letters (the set 05's animations, flying: its star, M, A, G, I, E, !), the mod's types 78 to 84, and its
 # things' looks: the flag on its school's pole (the prop 3D's 7: 12's 12, waving)
 DREAMLAND_LETTERS = (0x16, 0x1A, 0x1E, 0x22, 0x2A, 0x26, 0x2E)
@@ -718,6 +729,22 @@ MORE_GOONS = (
          flying={0x00: DREAMLAND_SLAM, 0x05: DREAMLAND_SLAM, 0x06: DREAMLAND_SLAM},
          extras=tuple((kind, number, DREAMLAND_BOSS_BOXES.get((kind, number))) for kind, number in DREAMLAND_BOSS_LOOKS),
          tables=(0x35754, 0x35FE3)),
+    # The bonus stages' (src/objects/mod_goon.c, the bonus stages), in their palette (page 10): 0E, their pieces (its
+    # 75 animations: READY and GO, the hose, the gloves, the signs and their marks, the computer's stand-ins and its
+    # Krusty-head balloon, the tags, the title balloons, HIT BUTTONS and the buttons...), the mod's type 87; then the
+    # family's bonus looks, 0A to 0D (Marge, Homer, Bart, Lisa: at the pump, pumping, hanging, the head balloon, the
+    # sleeping head and its eyes, the tags 1P to 4P), 88 to 91; and the computer's flyer falling and lying (80's 8D,
+    # 8E) and a balloon's pop (90's 93), 92
+    dict(kind=0x0E, page=10, strikes={}, flying={},
+         extras=tuple((0x0E, 0x0E, None, {1: (10, 1, 'nth%d' % place)}) for place in range(5, 9))),     # (CB to CE:
+    #                                                                     the signs 5TH to 8TH, build_simpsons.nth_pens)
+) + tuple(dict(kind=kind, table_size=24, page=10, strikes={}, flying={}, rows=BONUS_ROWS.get(kind),
+               extras=((kind, 0x10, None, {1: (10, 1, 'tag%d' % (5 + kind - 0x0A))}),))      # (98: the tag 5P to 8P)
+          for kind in (0x0A, 0x0B, 0x0C, 0x0D)) + (
+    dict(kind=0x0F, table_size=1, page=10, strikes={}, flying={}, extras=((0x80, 0x0D, None), (0x80, 0x0E, None), (0x90, 0x13, None),
+                                                                   (0xA4, 0x08, None))),   # (and the CHANNEL 6 sign)
+    # ... and the turtles' own frames for them (TURTLE_POSES), the mod's type 93
+    dict(kind=0xFF, turtle_poses=TURTLE_POSES),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -734,4 +761,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   7  set 89: Krustyland's cliff scene's (the family falling)
 #   8  set 86: the cemetery's (its boss, the two gangsters, and their door)
 #   9  set 87: Moe's Tavern's (its things and its people)
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86, 9: 0x87}
+#  10  set 82: the bonus stages' (their pieces, the family's bonus looks)
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86, 9: 0x87, 10: 0x82}

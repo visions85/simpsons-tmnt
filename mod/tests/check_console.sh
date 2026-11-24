@@ -47,7 +47,7 @@ TMNT_SOUND_LOG=1 TMNT_STAGE_LOG=1 build/bin/tmnt_console_headless --assets asset
 # (and TMNT Arcade's attract switched between the two games')
 TMNT_STAGE_LOG=1 build/bin/tmnt_game_headless --script "$here/attract_arcade.txt" --frames 7800 > "$results/arcade_attract" 2>&1 &
 TMNT_STAGE=2 run eight "$frames" console_eight.txt stages_eight.txt 900 --wide 2 &
-TMNT_STAGE=1 run wide "$frames" console_four.txt stages_wide.txt 900 --wide 2 &
+TMNT_STAGE=1 run wide "$((frames + 8000))" console_four.txt stages_wide.txt 900 --wide 2 &    # (more: the first bonus stage between)
 wait
 
 awk '
