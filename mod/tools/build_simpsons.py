@@ -239,7 +239,8 @@ def barney_pens(im, ys, xs, marks):
 
 OWN_PENS = {2: bart_pens}
 FRAME_SPLITS = {'barney': barney_pens}
-PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9)}
+PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9),
+              'bart': lambda im: bart_pens(im)}
 g_own = None    # (while a character with a row of its own is made: its row, its sprites' codes and its pens' split)
 
 

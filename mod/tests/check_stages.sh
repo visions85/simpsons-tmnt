@@ -23,8 +23,8 @@
 # enemies from its list, its locks, its waves over, its camera climbing (up to 24 or more) and at its record's end
 # (1980 across), its tune's eight parts, its things (8 or more come: its tree, whose beehive falls and lets its swarm
 # out, Nelson, the gorge rocks, the bluebird, the boulder landing, the bear peeking, Sideshow Bob, his roast eaten),
-# its boss, the bear, out of his cave, charging, beaten and the man in the bear suit, the stage over, and then the
-# turtle game's first area.
+# its boss, the bear, out of his cave, charging, beaten and the man in the bear suit, the stage over, its closing
+# scene (Maggie floating in and carried off) and its end scene over, and then the turtle game's first area.
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -38,7 +38,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear" > "$results/$1"
+		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -174,18 +174,24 @@ awk '
 	/the bear charges/ { charges++ }
 	/the bear is beaten/ { beaten = 1 }
 	/the bear is the man in the bear suit/ { man = 1 }
+	/Springfield Butte.s closing scene: Maggie floats in/ { maggie = 1 }
+	/Springfield Butte.s closing scene: the helicopter carries Maggie off/ { carried = 1 }
+	/Springfield Butte.s closing scene is over/ { closing = 1 }
+	/Springfield Butte.s end scene is over/ { end_scene = 1 }
 	/the stage is over/ { over = 1 }
 	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
 	END {
 		bad = came < 40 || locks < 5 || !waves || high < 24 || most < 1980 || parts < 8 || !over || !after \
-			|| things < 8 || !hive || !swarm || !bird || !boulder || !bob || !bear || charges < 1 || !beaten || !man
-		printf "Springfield Butte, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %s, its camera up to %d and across to %d, %d parts of its tune, %d things (%s, %s, %s, %s, %s), %s, %d charges, %s, %s, %s\n",
+			|| things < 8 || !hive || !swarm || !bird || !boulder || !bob || !bear || charges < 1 || !beaten || !man || !maggie || !carried || !closing || !end_scene
+		printf "Springfield Butte, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %s, its camera up to %d and across to %d, %d parts of its tune, %d things (%s, %s, %s, %s, %s), %s, %d charges, %s, %s, %s, %s, %s, %s\n",
 			bad ? "FAILED" : "passed", came, locks, waves ? "its waves over" : "ITS WAVES NOT OVER", high, most, parts,
 			things, hive ? "the beehive down" : "NO BEEHIVE", swarm ? "its swarm out" : "NO SWARM",
 			bird ? "the bluebird" : "NO BLUEBIRD", boulder ? "the boulder down" : "NO BOULDER",
 			bob ? "Sideshow Bob'"'"'s roast eaten" : "BOB'"'"'S ROAST NOT EATEN",
 			bear ? "the bear out of his cave" : "NO BEAR", charges, beaten ? "the bear beaten" : "THE BEAR NOT BEATEN",
 			man ? "the man in the bear suit" : "NO MAN IN THE BEAR SUIT",
+			maggie && carried ? "Maggie carried off" : "NO MAGGIE CARRIED OFF", closing ? "its closing scene over" : "NO CLOSING SCENE",
+			end_scene ? "its end scene over" : "NO END SCENE",
 			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
 	}' "$results/butte" > "$results/8"
 cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8"

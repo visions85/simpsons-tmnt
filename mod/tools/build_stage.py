@@ -218,7 +218,9 @@ def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECT
     numbers = [Sp_r16(prog, row + 2 * level) for level in range(6)] + list(effects)
     out = bytearray(b'SHD2' + bytes((page, len(numbers))))
     for number in numbers:
-        places, loops, steps = palette_effect(prog, number, rows)
+        # (an effect given as (its number, its rows): one on other rows than the stage's, a scene's after it)
+        number, these = number if isinstance(number, tuple) else (number, rows)
+        places, loops, steps = palette_effect(prog, number, these)
         out.append(len(places))
         out += b''.join(struct.pack('>H', place) for place in places)
         out += bytes((1 if loops else 0, len(steps)))
@@ -408,15 +410,17 @@ def main():
     write(sys.argv[1], sys.argv[2])
 
 
-def layers_block(layers, graphics, more=(), extra_rows=()):
+def layers_block(layers, graphics, more=(), extra_rows=(), more_after=False):
     """'STG1' and the backdrop: its size, its colours (and those of 'extra_rows', after them: rows of 16 colours of
     other pictures'), its tiles (with those of the layers 'more' names, drawn over it later or in its place: their
-    cells' own blocks) and its two layers' cells"""
+    cells' own blocks; with 'more_after', theirs after the layers' own, past the 4096 the layers' cells can name) and
+    its two layers' cells"""
     rows = graphics['layer_rows']['a'] + graphics['layer_rows']['b']
-    used = sorted(set(layers['a']['code'].flatten().tolist()) | set(layers['b']['code'].flatten().tolist())
-                  | set(code for layer in more for code in layer['code'].flatten().tolist()))
+    own = set(layers['a']['code'].flatten().tolist()) | set(layers['b']['code'].flatten().tolist())
+    others = set(code for layer in more for code in layer['code'].flatten().tolist())
+    used = sorted(own) + sorted(others - own) if more_after else sorted(own | others)
     index = {code: number for number, code in enumerate(used)}
-    assert len(used) < 4096 and len(rows) + len(extra_rows) <= 16
+    assert (len(own) if more_after else len(used)) < 4096 and len(used) < 0x10000 and len(rows) + len(extra_rows) <= 16
     out = bytearray(b'STG1' + struct.pack('>HHHH', layers['a']['width'], layers['a']['height'], len(used),
                                           len(rows) + len(extra_rows)))
     for colours in [graphics['rows'][row] for row in rows] + list(extra_rows):
@@ -708,6 +712,7 @@ BUTTE_SCENE = 6
 # hit's flash, 27), on the extra palette's page of its sprites (2)
 BUTTE_HURT_ROW = 3
 BUTTE_EFFECTS = (0x27, 0x0F)                    # (the runtime's MOD_BUTTE_ numbers, in order)
+# ... and its end scene's falling water's colours going round (10, 11: rows 82's, its pictures' rows there)
 BUTTE_WAVES = [6]
 # its things to throw, lying, by their animation (as Moe's Tavern's): the rock, the boulder, the tree stump (05's 34, 0E,
 # 10), and the stone (04's 2A)
@@ -759,12 +764,44 @@ def butte_spawns(rom_dir):
     return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
 
 
+# ... its end scene after its closing scene (stage_5_end, bank 12): its map scene's areas 1 (the waterfall from above:
+# the cliffs on layer A, the falling water and the lake below on B) and 3 (the lake's bank on A, the family afloat
+# on B), with the tile banks of its area 1, in the colours of set 89's (0E89: A's rows 64 to 67, B's 82 and 83; here
+# the stage's rows 8 to 13) and the sky, the backdrop's colour where neither layer has a pen (the light blue of the
+# falling water, B's row 82's third, as there it is seen: here row 14). As 'CLF2': how many pictures, the sky's row, then each: its width and height in cells
+# of 8, then its cells (a row after another), 4 bytes each: the tile (16 bits: past the layers' own), its row, 0
+# (A's and B's of area 1, then of area 3)
+BUTTE_END_AREAS, BUTTE_END_ROWS = (1, 3), (64, 65, 66, 67, 82, 83)
+
+
+def butte_end_block(pictures, used, first_row, sky_row):
+    index = {code: number for number, code in enumerate(used)}
+    out = bytearray(struct.pack('>HH', len(pictures), sky_row))
+    for picture in pictures:
+        out += struct.pack('>HH', picture['width'], picture['height'])
+        for y in range(picture['height']):
+            for x in range(picture['width']):
+                row = first_row + BUTTE_END_ROWS.index(int(picture['palette_row'][y][x]))
+                out += struct.pack('>HBB', index[int(picture['code'][y][x])], row, 0)
+    return block(b'CLF2', out)
+
+
 def write_stage6(rom_dir, out_dir):
     """stage6.bin: Springfield Butte's backdrop, its enemies, its floor (from its layer A), its camera and its waves"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
     layers = simpstage.decode_stage(rom_dir, 6)
-    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 6))
+    pictures = [simpstage.decode_layer(prog, layer, 'butte_end', area) for area in BUTTE_END_AREAS for layer in (0, 1)]
+    end_colours = simpstage.stage_palette(rom_dir, 'butte_end')
+    sky = end_colours[82][2]
+    graphics = simpstage.stage_graphics(rom_dir, 6)
+    out, rows, used = layers_block(layers, graphics, pictures,
+                                   [end_colours[row] for row in BUTTE_END_ROWS] + [[sky] + [(0, 0, 0)] * 15], True)
     out += butte_spawns(rom_dir)
-    out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW, BUTTE_EFFECTS)[4:])
+    out += butte_end_block(pictures, used, len(rows), len(rows) + len(BUTTE_END_ROWS))
+    end_rows = [None] * len(rows) + list(BUTTE_END_ROWS)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW,
+                                      BUTTE_EFFECTS + ((0x10, end_rows), (0x11, end_rows)))[4:])
     out += floor_block(rom_dir, layers['a'])
     out += camera_block(rom_dir, 6)
     out += waves_block(rom_dir, BUTTE_WAVES, BUTTE_ENEMIES)

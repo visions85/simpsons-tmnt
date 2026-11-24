@@ -411,7 +411,17 @@ the screen and now and then brings a boulder bouncing down from the back of the 
 swipes, a blow that knocks down; every so often he winds up and charges across the arena; a player down, he taunts.
 Hit he flinches, or is knocked away, bringing boulders down as he lands, and gets up slowly; he flashes when hit and
 his colours go as his life goes (that game's palette effects). Beaten (his defeat's tune), he lies, puffs into smoke
-and turns into the man in the bear suit, who blinks out; and the stage is over, the turtle game's stages after it.
+and turns into the man in the bear suit, who blinks out; and the stage is over.
+
+Then its closing scene, as there (story scripts 24 to 2B): the screen drifts down to the river as the family walks
+to the middle and cheers; Maggie floats in down the river on her swim ring; one of them calls "MAGGIE!" (their
+voice and balloon); they jump into the river with a splash and swim after her as the screen goes on to the
+waterfall, while Smithers swoops down in Krusty's toy helicopter (to its tune) and carries her off, her ring left
+empty with a bluebird on it; and the family tumbles over the waterfall. Then its end scene (stage_5_end): the
+waterfall from above, the family falling one after another into the lake below, each with a scream and a splash,
+then the family afloat on its bank, and everything grows dark; attack or jump skips it. The family in these is the
+players' characters (by their seat for a turtle, as in Krustyland's cliff scene), in the show's colours (Bart's red
+shirt, Smithers' brown hair and olive jacket). Then the turtle game's stages follow.
 
 ### The other game's stage engine
 

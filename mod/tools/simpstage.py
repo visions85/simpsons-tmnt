@@ -58,7 +58,10 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           5: {'map_scene': 0x88, 'map_area': 0, 'palette_request': 0x0E87, 'colour_bases': 0x2C},
           # stage 5, Springfield Butte (src/stages/stage_5.c, stage_5_begin: map scene 89 on both layers, its floor map
           # from layer A, palette request 0F88; it plays with the bases 2C)
-          6: {'map_scene': 0x89, 'map_area': 0, 'palette_request': 0x0F88, 'colour_bases': 0x2C}}
+          6: {'map_scene': 0x89, 'map_area': 0, 'palette_request': 0x0F88, 'colour_bases': 0x2C},
+          # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
+          #  colours, 0E89, as Krustyland's cliff scene's)
+          'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C}}
 # src/system/boot.c: the K053251's priorities of the fixed layer, A and B (nothing in stage 1 changes them)
 PRIORITY_FIXED, PRIORITY_A, PRIORITY_B = 0x04, 0x28, 0x18
 

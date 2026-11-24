@@ -296,6 +296,12 @@ BUTTE_OWN_LOOKS = ((0xAF, 0x02), (0xAF, 0x01), (0xAF, 0x03), (0xA2, 0x07), (0xA0
                    (0x10, 0x11), (0x05, 0x00))      # (and the bear's: the logs over its cave, a boulder's debris)
 BUTTE_LOOKS = tuple(look if n in BUTTE_KRUSTYLAND_LOOKS else BUTTE_CARRIER_LOOKS.get(n, KRUSTYLAND_PROPS[37])
                     for n, look in enumerate(KRUSTYLAND_PROPS)) + BUTTE_OWN_LOOKS
+# Springfield Butte's closing scene (that game's story scripts 24 to 2B, src/objects/mod_goon.c's BC_): each of the
+# family (Marge, Homer, Bart, Lisa: their sets 0 to 3) walking, standing, cheering, speaking, jumping, swimming and
+# tumbling (01, 00, 1F, 27, 03, 06, 16); Maggie on her swim ring and the ring empty (11's 05, 04); the helicopter, and
+# with Maggie (A4's 00, 01); the bluebird (A0's 01); a splash (10's 15); and the line "MAGGIE!" (B1's 03)
+BUTTE_CLOSING = tuple((who, number) for who in range(4) for number in (0x01, 0x00, 0x1F, 0x27, 0x03, 0x06, 0x16)) + \
+    ((0x11, 0x05), (0x11, 0x04), (0xA4, 0x00), (0xA4, 0x01), (0xA0, 0x01), (0x10, 0x15), (0xB1, 0x03))
 # The players' characters in the show's colours where that game's are not: a row of their own in the extra palette's
 # first page (row 0 there, the one they share, with their colours) and their pens split (build_simpsons.py's
 # OWN_PENS), by their kind there: Bart's shirt red, not light blue (7), with its shading red (14: lines of his
@@ -341,7 +347,8 @@ KRUSTYLAND_CLOSING = ((0x9C, 0x02), (0x9C, 0x04), (0x90, 0x11), (0xAD, 0x00), (0
 # ... and the cliff scene after it (that game's stage_2_end, bank 12): Marge, Homer, Bart and Lisa falling, big and far
 # off (the set 10's 0D to 10, 18 to 1B), and Smithers with Maggie under his umbrella, big and far off (9C's 06, 0E)
 KRUSTYLAND_CLIFF = ((0x10, 0x0D), (0x10, 0x0E), (0x10, 0x0F), (0x10, 0x10), (0x10, 0x18), (0x10, 0x19), (0x10, 0x1A),
-                    (0x10, 0x1B), (0x9C, 0x06), (0x9C, 0x0E))
+                    (0x10, 0x1B), (0x9C, 0x06), (0x9C, 0x0E),
+                    (0x10, 0x1C), (0x10, 0x12))    # (and Springfield Butte's end scene's: a splash in its lake, its spray)
 # ... the boxes of those that strike, as there's hit box records (x, half width, from, to, depth): the cart charging
 # (02DB00: 16 a side, to 32 up), the gorilla's swipe (02FEDF: 4 to its left, 4 a side, 16 to 48 up, 32 deep), the
 # cage bars as they land (02BD64: 32 a side, to 32 up, 32 deep) and the bear running (02FECF: 16 a side, to 64 up)
@@ -664,6 +671,13 @@ MORE_GOONS = (
     dict(kind=0xA2, table_size=13, page=2, strikes={}, body_box=WRESTLER_BODY_BOX,
          marked={0x01: (0x10, 0x1C, 0, 0x24, 12)}, flying={0x0C: (5, 0x20, 0, 0x18, 12)},
          extras=((0x81, 0x3B, None), (0x90, 0x11, None))),
+    # Springfield Butte's closing scene (BUTTE_CLOSING), in its palette, the family in their own row (the first page's 0, as
+    # the players' characters; Bart in his, OWN_ROWS), the balloon as theirs, and Smithers flying the helicopter (its
+    # row 3, his and Maggie's) in his row of the show's colours (SMITHERS_ROW)
+    dict(kind=0x10, table_size=1, page=2, strikes={}, flying={},
+         set_rows={0: {0: (0, 0)}, 1: {0: (0, 0)}, 2: {0: (0, OWN_ROWS[2][0], 'bart')}, 3: {0: (0, 0)}, 0xB1: {0: (0, 0)},
+                   0xA4: {3: SMITHERS_ROW + ('smithers',)}},
+         extras=tuple((kind, number, None) for kind, number in BUTTE_CLOSING)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
