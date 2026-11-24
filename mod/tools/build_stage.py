@@ -617,6 +617,11 @@ def write_stage4(rom_dir, out_dir):
 # 21 and 22 its own figures, the woman bringing a goon in on her back and Barney: not yet.) Its locks (list 3 type
 # 00); no waves
 MOES_SCENE = 5
+# its boss, the football player, the same way: his colours as his life goes by row 2 of hurt_effect_rows (his boss
+# gauge's number: stage_boss_set_gauge, boss_shade_by_vitality), and the flash his program asks for when he is hit
+# (0E, football_player_check_hit)
+FOOTBALL_HURT_ROW = 2
+FOOTBALL_EFFECTS = (0x0E,)                      # (the runtime's MOD_FOOTBALL_ numbers, in order)
 LEAP = 4
 MOES_ENEMIES = {**KRUSTYLAND_ENEMIES, 0x06: (1, PLAIN), 0x17: (0, RUN), 0x18: (1, LEAP), 0x28: (5, PLAIN),
                 0x3A: (5, PLAIN), 0xFB: (6, PLAIN)}
@@ -681,6 +686,7 @@ def write_stage5(rom_dir, out_dir):
     layers = simpstage.decode_stage(rom_dir, 5)
     out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 5))
     out += moes_spawns(rom_dir)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0x92, FOOTBALL_HURT_ROW, FOOTBALL_EFFECTS)[4:])
     out += floor_block(rom_dir, layers['b'])
     out += camera_block(rom_dir, 5)
     with open(os.path.join(out_dir, 'stage5.bin'), 'wb') as file:

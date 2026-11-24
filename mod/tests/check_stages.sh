@@ -18,7 +18,8 @@
 # (the players through the door), and then what follows it (Moe's Tavern). Moe's Tavern (TMNT_STAGE=5), with the other
 # game's characters: 40 or more enemies from its list, its locks, its things (its toilets' doors opening, its curtain
 # rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera at its
-# record's end, the stage over, and then the turtle game's first area. Ends with 1 when a run is not so.
+# record's end, its boss, the football player, coming out, throwing and beaten, its closing scene over, and then the
+# turtle game's first area. Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -31,7 +32,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster" > "$results/$1"
+		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -132,12 +133,19 @@ awk '
 	/Moe.s Tavern.s shop front swings open/ { fronts++ }
 	/Moe.s Tavern.s booths. scenery comes down/ { booths = 1 }
 	/Moe.s Tavern.s Moe comes out/ { moe = 1 }
+	/the football player comes out/ { boss = 1 }
+	/the football player throws a football/ { throws++ }
+	/the football player is beaten/ { beaten = 1 }
+	/Moe.s Tavern.s closing scene is over/ { closing = 1 }
 	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
 	END {
-		bad = came < 40 || locks < 5 || doors < 2 || !curtain || fronts < 3 || !booths || !moe || !at_end || !over || !after
-		printf "Moe'"'"'s Tavern, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %d toilet doors open, %s, %d shop fronts open, %s, %s, %s, %s, %s\n",
+		bad = came < 40 || locks < 5 || doors < 2 || !curtain || fronts < 3 || !booths || !moe || !at_end || !boss || throws < 1 \
+			|| !beaten || !closing || !over || !after
+		printf "Moe'"'"'s Tavern, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %d toilet doors open, %s, %d shop fronts open, %s, %s, %s, %d footballs, %s, %s, %s, %s, %s\n",
 			bad ? "FAILED" : "passed", came, locks, doors, curtain ? "its curtain up" : "ITS CURTAIN NOT UP", fronts,
 			booths ? "its booths down" : "ITS BOOTHS NOT DOWN", moe ? "Moe out" : "NO MOE",
+			boss ? "the football player out" : "NO BOSS", throws, beaten ? "beaten" : "NOT BEATEN",
+			closing ? "its closing scene over" : "NO CLOSING SCENE",
 			at_end ? "its camera at its end" : "ITS CAMERA NOT AT ITS END",
 			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
 	}' "$results/moes" > "$results/7"

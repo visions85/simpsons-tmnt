@@ -359,7 +359,8 @@ MOES_LOOKS = [(0x0F, 0x0E), (0x0F, 0x0F), (0x0F, 0x10), (0x10, 0x08), (0x0F, 0x1
               (0x9E, 0x00), (0x9E, 0x01), (0x9E, 0x02), (0x9E, 0x03), (0x9E, 0x04), (0x10, 0x07), (0x10, 0x00),
               (0x10, 0x01), (0x10, 0x02), (0x10, 0x03), (0xAA, 0x00), (0xAA, 0x01), (0xAA, 0x02), (0x8C, 0x0F),
               (0x8C, 0x06), (0x8C, 0x10), (0x8C, 0x11), (0x8C, 0x09), (0x8C, 0x01), (0x8A, 0x01), (0x8A, 0x02),
-              (0x8A, 0x03), (0x8A, 0x04), (0x05, 0x86 & 0x7F), (0x05, 0x87 & 0x7F)]
+              (0x8A, 0x03), (0x8A, 0x04), (0x05, 0x86 & 0x7F), (0x05, 0x87 & 0x7F), (0x10, 0x0C)]
+# (... and the platform its closing scene's family rises on, 10's 0C)
 # the doors strike as they swing open (door_kind_0f_open: attack 08, which knocks a player down): a box 24 a side of
 # the door's middle, from the ground to 56 up, 8 deep, as Springfield's shop door's
 MOES_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x15): (0, 24, 0, 56, 8)}
@@ -619,6 +620,15 @@ MORE_GOONS = (
     dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x05, 0x08, None), (0x05, 0x09, (0, 16, 4, 8, 16)))),
     dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x04, 0x02, None), (0x04, 0x03, (0, 16, 4, 8, 16)))),
     dict(kind=0x05, table_size=1, page=9, strikes={}, flying={}, extras=((0x04, 0x16, None), (0x04, 0x17, (0, 16, 4, 8, 16)))),
+    # 92: Moe's Tavern's boss, the football player (its own code there: bosses/football_player.c), its 19 animations,
+    # in the stage's palette. His blows' boxes are the program's hit box records: the tackle (04, the stance's box
+    # 03DDA2 widened, 28 a side and 28 in front, 30 high, 12 deep) and the throw's swing (07, the stance's box), out
+    # on their marked frames; and, out on all of theirs, the football he throws (08, 03DDCE: 24 a side, 17 in front,
+    # 24 high, 8 deep) and the pieces of his charge's line along the floor (0B, 12: 03DDD2, 29 a side, 3 in front, 25
+    # high, 8 deep; 11 only shows). His body the big box
+    dict(kind=0x92, table_size=19, page=9, strikes={}, body_box=WRESTLER_BODY_BOX,
+         marked={0x04: (0x1C, 0x1C, 0, 0x1E, 12), 0x07: (0, 0x1C, 0, 0x1E, 12)},
+         flying={0x08: (0x11, 0x18, 0, 0x18, 8), 0x0B: (3, 0x1D, 0, 0x19, 8), 0x12: (3, 0x1D, 0, 0x19, 8)}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

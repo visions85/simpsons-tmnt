@@ -1536,10 +1536,10 @@ index a549029..65265d6 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..e098ccf 100644
+index a0895c2..0baf17f 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
-@@ -41,6 +41,249 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +41,250 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1585,7 +1585,7 @@ index a0895c2..e098ccf 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 68u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 69u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -1748,6 +1748,7 @@ index a0895c2..e098ccf 100644
 +	MOD_BOSS_LIGHTS_UP_A };
 +/* ... Krustyland's boss's (the Krusty balloon's, in stage2.bin): hit, and the backdrop's three as he rises into view */
 +enum { MOD_BALLOON_HIT, MOD_BALLOON_RISE_A, MOD_BALLOON_RISE_B, MOD_BALLOON_RISE_C };
++enum { MOD_FOOTBALL_HIT };      /* (Moe's Tavern's boss's: mod/tools/build_stage.py, FOOTBALL_EFFECTS) */
 +unsigned mod_enemies_about(void);
 +void mod_food_jumps_out(uint32_t object);
 +void mod_food_jumps_out_as(uint32_t object, unsigned which);
@@ -5343,10 +5344,10 @@ index 83e666c..a5e5cb2 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..fd0ee70
+index 0000000..94bf0bf
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,12761 @@
+@@ -0,0 +1,13501 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -5392,7 +5393,8 @@ index 0000000..fd0ee70
 +	ROBOT_HURT = 26, PIECE = 27, PART = 28,         /* the robot hit or beaten; a piece of it; the part it sends off */
 +	TEACUP = 31,            /* Krustyland's teacup goon */
 +	KRUSTY = 32,            /* Krustyland's boss, the Krusty balloon */
-+	GANGSTER = 33 };        /* the cemetery's boss, the two gangsters */
++	GANGSTER = 33,          /* the cemetery's boss, the two gangsters */
++	FOOTBALL = 34 };        /* Moe's Tavern's boss, the football player */
 +
 +/* the animations of its set */
 +enum
@@ -9047,10 +9049,13 @@ index 0000000..fd0ee70
 +
 +/* ... or behind the front layer of a stage of the other game's (it is in a doorway: its 'front' is 2) */
 +static bool cem_behind(uint32_t object);
++static bool mc_behind(uint32_t object);
 +
 +int mod_object_behind(uint32_t object)
 +{
 +	if (cem_behind(object))         /* (a player gone through the cemetery's door: cemetery_closing) */
++		return 1;
++	if (mc_behind(object))          /* (a player rising on Moe's Tavern's platform: moes_closing) */
 +		return 1;
 +	return object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND
 +		&& (!goon_of(object)->hat || goon_of(object)->hat == 14u) && goon_of(object)->front == 2u;
@@ -10493,6 +10498,15 @@ index 0000000..fd0ee70
 +static void teacup_enter(uint32_t object, goon *g);
 +static void kb_enter(uint32_t object, goon *g);
 +static void gang_enter(uint32_t object, goon *g);
++static void fb_enter(uint32_t object, goon *g);
++static void fb_hit(uint32_t object, goon *g);
++static void football_player(uint32_t object, goon *g);
++static void fb_thing_run(uint32_t object, goon *t);
++static unsigned mc_stick(unsigned seat);
++static void moes_closing_start(void);
++static void moes_closing(void);
++static void moes_boss_frame(void);
++static unsigned g_mc_on;               /* (Moe's Tavern's closing scene is on: mc_stick) */
 +static void cemetery_thing(uint32_t object, goon *t);
 +static void moes_thing_run(uint32_t object, goon *t);
 +static uint32_t moes_thing(const uint8_t *record, int screen_x, int depth);
@@ -10619,6 +10633,11 @@ index 0000000..fd0ee70
 +	if (g->type == 59u || g->type == 60u)   /* (the cemetery's boss, the two gangsters) */
 +	{
 +		gang_enter(object, g);
++		return;
++	}
++	if (g->type == 68u)             /* (Moe's Tavern's boss, the football player) */
++	{
++		fb_enter(object, g);
 +		return;
 +	}
 +	if (g->type == 51u)             /* (Krustyland's teacup goon: on its ride: system's teacup section) */
@@ -12245,9 +12264,11 @@ index 0000000..fd0ee70
 +
 +static uint32_t stage_end(void)
 +{
-+	/* (the third stage's parts: where their camera's record goes furthest) */
++	/* (the third stage's parts and the fourth: where their camera is, at most where its record goes furthest; their
++	   closing scenes may have pushed it back: Moe's Tavern's walks the players left) */
 +	if (mod_forest() || mod_cemetery() || mod_moes())
-+		return (uint32_t)(mod_simpsons_camera_most() + 32) << 8;
++		return (uint32_t)((mod_simpsons_camera_x() < mod_simpsons_camera_most() ? mod_simpsons_camera_x() : mod_simpsons_camera_most())
++			+ 32) << 8;
 +	return mod_krustyland() ? KRUSTYLAND_END : SPRINGFIELD_END;
 +}
 +
@@ -12936,6 +12957,8 @@ index 0000000..fd0ee70
 +	int dx, dy;
 +	unsigned stick = 0;
 +
++	if (g_mc_on && mod_moes())      /* (Moe's Tavern's: moes_closing) */
++		return mc_stick(seat);
 +	if (g_cem_closing <= CEM_TO_MARK || !mod_cemetery() || !in_play(seat))
 +		return 0u;
 +	if (g_cem_closing > CEM_TO_DOOR)
@@ -12992,6 +13015,13 @@ index 0000000..fd0ee70
 +{
 +	const uint64_t since = tmnt_board.frame - g_spring_boss_gone;
 +
++	if (mod_moes())                 /* (Moe's Tavern's: onto the platform, moes_closing) */
++	{
++		if (getenv("TMNT_NO_BOSS"))
++			return false;
++		moes_closing_start();
++		return true;
++	}
 +	if (mod_cemetery())             /* (the cemetery's: through the door, cemetery_closing) */
 +	{
 +		if (getenv("TMNT_NO_BOSS"))
@@ -14823,6 +14853,11 @@ index 0000000..fd0ee70
 +		moes_thing_run(object, t);
 +		return;
 +	}
++	if (t->type == 68u)             /* (the football player's football, a piece of his line) */
++	{
++		fb_thing_run(object, t);
++		return;
++	}
 +	if (t->timer != 0u && t->step == 0u)    /* (its place on the screen is known from its second frame) */
 +	{
 +		if (--t->timer != 0u)
@@ -16126,11 +16161,12 @@ index 0000000..fd0ee70
 +	ML_WATCHER_B, ML_DANCER_WALK, ML_DANCER_TURN, ML_MURPHY, ML_MURPHY_HIT, ML_MOE_DOOR, ML_MOE_0, ML_MOE_1, ML_MOE_2,
 +	ML_MOE_3, ML_MOE_4, ML_CURTAIN, ML_DROP_0, ML_DROP_1, ML_RISE_0, ML_RISE_1, ML_PROP_0, ML_PROP_1, ML_PROP_2,
 +	ML_BARNEY_POSE_0, ML_BARNEY_POSE_1, ML_BARNEY_POSE_2, ML_BARNEY_POSE_3, ML_BARNEY_HIT, ML_BARNEY_WALK, ML_WOMAN_WALK,
-+	ML_WOMAN_RUN, ML_WOMAN_AFTER, ML_WOMAN_TOSS, ML_BARREL, ML_BARREL_TOSS };
++	ML_WOMAN_RUN, ML_WOMAN_AFTER, ML_WOMAN_TOSS, ML_BARREL, ML_BARREL_TOSS, ML_PLATFORM };
 +
 +static struct
 +{
 +	bool cue;                       /* (the curtain is half up: rising_scenery_cue) */
++	bool booths_down;               /* (the booths' scenery has come down: its boss's cue) */
 +	bool boss_beaten;               /* (its boss is beaten: the riser rises) */
 +	uint32_t moe_door;              /* (Moe at his door, hidden while he is out) */
 +} g_moes;
@@ -16699,6 +16735,7 @@ index 0000000..fd0ee70
 +				const int place = ((int16_t)OBJECT(object)->screen_x - 0x60 + (int)(LAYER(LAYER_B)->x >> 8)) & ~7;
 +
 +				mod_stage_moes_floor(1, (place - 26) / 8 - 5, t->heading / 8 - 16);
++				g_moes.booths_down = true;
 +			}
 +			mt_log(object, "booths' scenery comes down");
 +			t->step = 3u;
@@ -16964,6 +17001,700 @@ index 0000000..fd0ee70
 +	case MT_BARREL:
 +		moes_barrel(object, t);
 +		break;
++	}
++}
++
++/* ---- Moe's Tavern's boss, the football player ----
++
++   As there (its bosses/football_player.c, with its tables), his places that game's turned as the list's are. Once the
++   screen comes to the street's end (1824) he is put in at his place, 2160 across, standing behind the booths'
++   scenery (48 further back, behind the stage's front layer); when the first of that scenery has come down he steps
++   forward, and 20 frames later his tune (that game's CC) and his entrance (43 frames). Then he stands, runs at the
++   nearest player (a point 24 in front of it, his speed by his life lost and the rank, now and then wandering
++   aside), rests every while, and in reach (60 across, 12 deep) tackles after a pause by the players (at once once
++   hurt 12 since), a blow that knocks down; every while he throws a football (it flies 21 frames in front of him) and
++   he charges, sending a line of pieces along the floor (every fifth frame the next, eight, three of them striking).
++   A player down, he taunts. Hit, he flinches, or once he has lost more than 8 since, he is knocked back and gets up;
++   once his life is down to 96 he poses hurt a while. The blow that leaves his life at or under the players' mark (48,
++   32, 16, 0 for 1 to 4; his life 160, 16 more a player past four) knocks him away beaten: his defeat's tune, he lies
++   120 frames, blinks out 120, and the stage is over: the riser scenery rises, then its closing scene. */
++#define FB_TYPE         68u
++#define FB_X            2160    /* (his place across the stage there; his y D0 on the screen, behind it 30 further) */
++enum { FA_STANCE, FA_RUN, FA_IDLE, FA_ENTRANCE, FA_TACKLE, FA_REST, FA_THROW_UP, FA_THROW, FA_BALL, FA_CHARGE_UP, FA_CHARGE,
++	FA_PIECE_0, FA_HURT, FA_FLINCH, FA_KNOCKED, FA_BEATEN, FA_TAUNT, FA_PIECE_1, FA_PIECE_N };
++enum { FS_WAIT_CUE, FS_APPEAR, FS_READY, FS_STAND, FS_RUN, FS_WANDER, FS_REST, FS_START_TACKLE, FS_TACKLE, FS_THROW_UP,
++	FS_THROW, FS_CHARGE_UP, FS_CHARGE, FS_HURT_POSE, FS_HURT_WAIT, FS_FLINCH, FS_KNOCKED, FS_BEATEN, FS_DEFEATED, FS_TAUNT };
++enum { FB_BALL, FB_PIECE };     /* (his things: kt_make_of's 'which') */
++static const uint8_t k_fb_delays[4] = { 0x1C, 0x14, 0x10, 0x0E };        /* (03DDA6: his tackle's pause by the players) */
++static const int8_t k_fb_speeds[16] = { -42, -36, -30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30, 36, 42, 48 };
++static const uint8_t k_fb_beaten[4] = { 0x30, 0x20, 0x10, 0x00 };         /* (03DDB9, by the players) */
++static const uint8_t k_fb_pieces[4] = { 0x16, 0x19, 0x1C, 0x20 };         /* (03DDBD: his gauge's piece by the players) */
++/* (his charge's line, 03DDD6: each piece's animation and how far past the last) */
++static const struct { uint8_t animation, dx; } k_fb_line[8] = {
++	{ FA_PIECE_0, 0x00 }, { FA_PIECE_1, 0x18 }, { FA_PIECE_N, 0x10 }, { FA_PIECE_N, 0x18 }, { FA_PIECE_N, 0x18 },
++	{ FA_PIECE_N, 0x18 }, { FA_PIECE_N, 0x18 }, { FA_PIECE_N, 0x18 } };
++
++static struct
++{
++	uint32_t object;
++	bool put, beaten;
++	uint8_t flinch_life, attack_life, rest_wait, charge_wait, throw_wait, hurt_pose, wrong_way, speed;
++	uint8_t full;                   /* (his life at the start) */
++	unsigned shade;                 /* (his colours' level: 5 as he is, lower as his life goes, 0 beaten) */
++	int direction;                  /* (his heading, 256 a turn) */
++	int turn;                       /* (his wander's turn a frame) */
++	unsigned line;                  /* (his line's count: which piece comes next; his charge sets it back each frame) */
++	unsigned pieces;                /* (its pieces about: no more than 6, that game's list 2's room) */
++	unsigned piece_wait;
++	int line_x, line_depth, line_height;
++	bool line_left;
++} g_fb;
++
++static void fb_log(uint32_t object, const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the football player %s (life %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, what, goon_of(object)->life);
++}
++
++static void fb_state(uint32_t object, goon *g, unsigned state, unsigned wait, int animation)
++{
++	stand_still(object);
++	if (animation >= 0)
++		replay(object, g, (unsigned)animation);
++	g->step = (uint8_t)state;
++	g->timer = (uint8_t)wait;
++	g->lying = (uint16_t)(animation >= 0 ? time_of((unsigned)animation) : 0u);     /* (its animation's frames left) */
++}
++
++/* the animation's frames are over (lying counted down a frame at a time) */
++static bool fb_over(goon *g)
++{
++	return g->lying == 0u || --g->lying == 0u;
++}
++
++/* in reach: a tackle after the players' pause, or at once when hurt 12 or more since the last */
++static void fb_tackle_check(uint32_t object, goon *g)
++{
++	const unsigned player = nearest_player(object);
++
++	if (player >= NOBODY)
++		return;
++	if (abs(across(object, SEAT_OBJECT(player))) >= 0x3C || abs(in_depth(object, SEAT_OBJECT(player))) >= 0x0C)
++		return;
++	if ((uint8_t)(g_fb.attack_life - g->life) < 0x0Cu)
++		fb_state(object, g, FS_START_TACKLE, k_fb_delays[players() - 1u], -1);
++	else
++	{
++		g_fb.attack_life = g->life;
++		fb_state(object, g, FS_START_TACKLE, 1u, -1);
++	}
++}
++
++static void fb_stance(uint32_t object, goon *g, unsigned wait)
++{
++	OBJECT(object)->flags |= 0x02u;
++	OBJECT(object)->flags &= (uint8_t)~0x0Cu;
++	fb_state(object, g, FS_STAND, wait, FA_STANCE);
++	fb_tackle_check(object, g);
++}
++
++static void fb_run(uint32_t object, goon *g)
++{
++	fb_state(object, g, FS_RUN, 0u, FA_RUN);
++	g->target = (uint8_t)nearest_player(object);
++	g_fb.speed = 0x10u;
++}
++
++static void fb_rest(uint32_t object, goon *g)
++{
++	fb_state(object, g, FS_REST, 0u, FA_REST);
++}
++
++static void fb_charge(uint32_t object, goon *g)
++{
++	g_fb.charge_wait = (uint8_t)(0x86u - 2u * (players() >> 1));
++	fb_state(object, g, FS_CHARGE_UP, 0x12u, FA_CHARGE_UP);
++	if (players() > 2u)
++		OBJECT(object)->flags &= (uint8_t)~0x02u;
++}
++
++/* his heading toward a place (dx, dy from him) and his speed: as speeds across and in depth, in 256ths */
++static void fb_head(uint32_t object, int dx, int dy, unsigned speed)
++{
++	const int ax = abs(dx), ay = abs(dy), length = ax > ay ? ax + ay / 2 : ay + ax / 2;
++	const int each = 8 * (int)speed;
++
++	if (length > 2)
++	{
++		OBJECT(object)->x_speed = (int16_t)(dx * each / length);
++		OBJECT(object)->y_speed = (int16_t)(dy * each / length);
++	}
++	else
++		stand_still(object);
++}
++
++/* (his bounds: the screen's, less 48 at the sides) */
++static void fb_keep_in(uint32_t object)
++{
++	const int next = (int16_t)OBJECT(object)->screen_x + (OBJECT(object)->x_speed >> 8);
++
++	if ((next <= MOD_SCREEN_LEFT + 0x30 && OBJECT(object)->x_speed < 0) || (next >= MOD_SCREEN_RIGHT - 0x30 && OBJECT(object)->x_speed > 0))
++		OBJECT(object)->x_speed = 0;
++}
++
++static void fb_put_thing(uint32_t object, unsigned which, int dx, int deep, unsigned height, unsigned animation)
++{
++	const bool left = (OBJECT(object)->flags & 0x40u) != 0u;
++	const uint32_t thing = kt_make_of(FB_TYPE, which, 0u, (int16_t)OBJECT(object)->screen_x + (left ? -dx : dx),
++		(int16_t)OBJECT(object)->screen_y + deep, height, animation - 1u);
++
++	if (thing == 0u)
++		return;
++	goon_of(thing)->timer = 0u;
++	if (left)
++		OBJECT(thing)->flags |= 0x40u;
++	if (which == FB_BALL)
++	{
++		goon_of(thing)->stay = 0x15u;
++		kt_strikes(thing, true, 2u);
++	}
++	else
++	{
++		goon_of(thing)->stay = 0x13u;
++		if (g_fb.line == 0u || g_fb.line == 3u || g_fb.line == 6u)      /* (the three that strike) */
++			kt_strikes(thing, true, 3u);
++		g_fb.pieces++;
++	}
++}
++
++/* his things: the football flying its 21 frames, a piece of his line its 19 (on its fifth, the line's count on one and,
++   while it is under 7 and there is room, its next piece put in past it: as there, football_line_piece) */
++static void fb_thing_run(uint32_t object, goon *t)
++{
++	if (t->variant == FB_PIECE && t->paces++ == 4u && ++g_fb.line < 7u && g_fb.pieces < 6u)
++	{
++		const bool left = (OBJECT(object)->flags & 0x40u) != 0u;
++		const unsigned next = g_fb.line;
++		const uint32_t piece = kt_make_of(FB_TYPE, FB_PIECE, 0u, (int16_t)OBJECT(object)->screen_x
++			+ (left ? -(int)k_fb_line[next].dx : (int)k_fb_line[next].dx), (int16_t)OBJECT(object)->screen_y - 2,
++			OBJECT(object)->height_whole + 2u, k_fb_line[next].animation - 1u);
++
++		if (piece != 0u)
++		{
++			goon_of(piece)->timer = 0u;
++			goon_of(piece)->stay = 0x13u;
++			if (left)
++				OBJECT(piece)->flags |= 0x40u;
++			if (next == 3u || next == 6u)
++				kt_strikes(piece, true, 3u);
++			g_fb.pieces++;
++		}
++	}
++	if (t->stay == 0u || --t->stay == 0u)
++	{
++		if (t->variant == FB_PIECE && g_fb.pieces)
++			g_fb.pieces--;
++		kt_gone(object, t);
++	}
++}
++
++static void fb_enter(uint32_t object, goon *g)
++{
++	const unsigned life = 0xA0u + 0x10u * (players_all() - players());
++
++	memset(&g_fb, 0, sizeof(g_fb));
++	g_fb.object = object;
++	g_fb.put = true;
++	OBJECT(object)->flags = 0x81u;          /* (shown, out of the blows' reach) */
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->depth = 12u;
++	g->life = (uint8_t)(life < 0xFFu ? life : 0xFFu);
++	g_fb.flinch_life = g_fb.attack_life = g_fb.full = g->life;
++	g_fb.shade = 5u;
++	mod_boss_reset();
++	g_fb.hurt_pose = 1u;
++	g_fb.rest_wait = 0xFFu;
++	g->front = 2u;                          /* (behind the booths' scenery) */
++	g->target = NOBODY;
++	fb_state(object, g, FS_WAIT_CUE, 0u, FA_IDLE);
++	OBJECT(object)->routine = FOOTBALL;
++	fb_log(object, "waits behind the booths");
++}
++
++/* the knock that sends him back or away beaten: up 6, 4 across away from his hitter (or from the side he is near) */
++static void fb_knock(uint32_t object, int from_x)
++{
++	const int x = (int16_t)OBJECT(object)->screen_x;
++	int speed = from_x > x ? -0x400 : 0x400;
++
++	if (x > MOD_SCREEN_RIGHT - 0x40)
++		speed = -0x400;
++	else if (x < MOD_SCREEN_LEFT + 0x40)
++		speed = 0x400;
++	OBJECT(object)->x_speed = (int16_t)speed;
++	OBJECT(object)->y_speed = 0;
++	OBJECT(object)->height_speed = 0x600;
++}
++
++static void fb_hit(uint32_t object, goon *g)
++{
++	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++	const bool by_player = is_seat_object(attacker);
++	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
++	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
++	const unsigned takes = blow ? blow >> 8 : 4u;
++	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
++
++	g->thrown_blow = 0u;
++	OBJECT(object)->routine = FOOTBALL;
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->flags &= (uint8_t)~0x0Eu;
++	g->hitter = by_player ? (uint8_t)(seat_of(attacker) + 1u) : 0u;
++	g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
++	effect(0x6600u, 0xA8u);
++	mod_boss_effect(MOD_FOOTBALL_HIT);      /* (his flash) */
++	if (g->life <= k_fb_beaten[players() - 1u])
++	{
++		g->life = 0u;
++		mod_music(0u);
++		mod_music(0x9800u);             /* (his defeat's tune) */
++		if (g->hitter && g->hitter <= 4u)
++			queue_job((uint16_t)(0x400u | TABLE8(attack_hit_jobs, 3u - ((g->hitter - 1u) & 3u))));
++		else if (g->hitter)
++			add_point_to_score(SEAT_RECORD(g->hitter - 1u) + 6u);
++		fb_state(object, g, FS_BEATEN, 0x78u, FA_BEATEN);
++		fb_knock(object, from_x);
++		fb_log(object, "is beaten");
++		return;
++	}
++	fb_log(object, "is hit");
++	if ((uint8_t)(g_fb.flinch_life - g->life) <= 8u)
++	{
++		fb_state(object, g, FS_FLINCH, 0u, FA_FLINCH);
++		return;
++	}
++	g_fb.flinch_life = g->life;
++	fb_state(object, g, FS_KNOCKED, 0u, FA_KNOCKED);
++	fb_knock(object, from_x);
++}
++
++/* his colours by his life, as there (boss_shade_by_vitality, row 2): as the Krusty balloon's (kb_shade), from his
++   gauge's five pieces of his table's life a piece by the players */
++static void fb_shade(goon *g)
++{
++	const unsigned piece = k_fb_pieces[players() - 1u];
++	const uint8_t over = (uint8_t)(g->life - (uint8_t)(g_fb.full - 5u * piece));
++	unsigned level = 1u, threshold = piece;
++
++	if (g->life == 0u)
++		g_fb.shade = 0u;
++	else if (over < 0x80u)
++	{
++		while (threshold < over && level < 5u)
++		{
++			threshold += piece;
++			level++;
++		}
++		if (level < g_fb.shade)
++			g_fb.shade = level;
++	}
++	mod_boss_shade(g_fb.shade);
++}
++
++static void football_player(uint32_t object, goon *g)
++{
++	const uint8_t state = g->step;
++
++	fb_shade(g);
++
++	if (state == FS_RUN || state == FS_WANDER || state == FS_STAND)        /* (his counts) */
++	{
++		if (g_fb.rest_wait)
++			g_fb.rest_wait--;
++	}
++	switch (state)
++	{
++	case FS_WAIT_CUE:       /* (until the booths' scenery has come down: then forward, out of the scenery) */
++		if (!g_moes.booths_down)
++			break;
++		OBJECT(object)->y -= 0x30u << 8;
++		g->front = 0u;
++		fb_state(object, g, FS_APPEAR, 0x14u, FA_IDLE);
++		break;
++	case FS_APPEAR:
++		if (--g->timer != 0u)
++			break;
++		mod_music(0xCC00u);             /* (the stage's tune's next part: boss_arrived) */
++		g_fb.charge_wait = (uint8_t)(0x86u - 2u * rank());
++		fb_state(object, g, FS_READY, 0u, FA_ENTRANCE);
++		fb_log(object, "comes out");
++		break;
++	case FS_READY:          /* (his entrance or his getting up, then his stance) */
++		if (fb_over(g))
++			fb_stance(object, g, 0x14u);
++		break;
++	case FS_STAND:
++	case FS_TAUNT:
++		if (g->timer != 0u && --g->timer != 0u)
++			break;
++		if (g_fb.rest_wait == 0u)
++		{
++			g_fb.rest_wait = 0xFFu;
++			fb_rest(object, g);
++		}
++		else if (--g_fb.charge_wait == 0u)
++			fb_charge(object, g);
++		else
++			fb_run(object, g);
++		break;
++	case FS_RUN:
++	case FS_WANDER:
++		{
++			uint32_t target;
++			int dx, dy;
++
++			if (state == FS_RUN && --g_fb.charge_wait == 0u)
++			{
++				fb_charge(object, g);
++				break;
++			}
++			if (g_fb.rest_wait == 0u)
++			{
++				g_fb.rest_wait = 0xFFu;
++				fb_rest(object, g);
++				break;
++			}
++			if (g->target >= NOBODY || !in_play(g->target))
++				g->target = (uint8_t)nearest_player(object);
++			if (g->target >= NOBODY)
++			{
++				stand_still(object);
++				break;
++			}
++			target = SEAT_OBJECT(g->target);
++			dx = across(object, target);
++			dy = in_depth(object, target);
++			dx += dx > 0 ? -0x18 : 0x18;            /* (a point 24 in front of it) */
++			if (state == FS_WANDER)                 /* (aside a while, its heading turning) */
++			{
++				if (roll(object) < 0x10u)
++					g_fb.turn = -g_fb.turn;
++				g_fb.direction = (g_fb.direction + g_fb.turn) & 0xFF;
++				dx = g_fb.direction < 0x80 ? 0x40 : -0x40;
++				dy = (g_fb.direction & 0x40) ? 0x10 : -0x10;
++				if (--g->timer == 0u)
++				{
++					g->step = FS_RUN;
++					g->target = (uint8_t)nearest_player(object);
++				}
++			}
++			else if ((roll(object) & 0x7Fu) == 0u)
++			{
++				g->step = FS_WANDER;
++				g->timer = 0x78u;
++				g_fb.turn = 5;
++				g_fb.direction = roll(object);
++			}
++			/* (his speed now and then again: from 16, more as his life goes, by the rank) */
++			if (((OBJECT(object)->x + OBJECT(object)->y) & 0x3C00u) == 0u)
++			{
++				const int range = (((0xFF - g->life) >> 1) + k_fb_speeds[(rank() >> 1) & 15]) & 0xFF;
++
++				g_fb.speed = (uint8_t)((range * (int)roll(object) >> 8) + 0x10);
++			}
++			fb_head(object, dx, dy, g_fb.speed);
++			face(object, OBJECT(object)->x_speed);
++			fb_keep_in(object);
++			move_object_blocked(object);
++			if (g->life < 0x60u && g_fb.hurt_pose)          /* (once, his life low: a pose hurt) */
++			{
++				g_fb.hurt_pose = 0u;
++				fb_state(object, g, FS_HURT_POSE, 0u, FA_HURT);
++				break;
++			}
++			if (--g_fb.throw_wait == 0u)            /* (every while, a football thrown) */
++			{
++				g_fb.throw_wait = (uint8_t)(0xC6u - 6u * players());
++				face(object, across(object, target));
++				fb_state(object, g, FS_THROW_UP, 0x18u, FA_THROW_UP);
++				break;
++			}
++			for (unsigned player = 0; player < SEATS; player++)     /* (a player down: a taunt) */
++				if (in_play(player) && OBJECT(SEAT_OBJECT(player))->routine == 4u)
++				{
++					fb_state(object, g, FS_TAUNT, players() > 1u ? ((roll(object) & 3u) == 0u ? 0x64u : 0x50u) : 0xFEu, FA_TAUNT);
++					break;
++				}
++			if (g->step == FS_RUN || g->step == FS_WANDER)
++				fb_tackle_check(object, g);
++		}
++		break;
++	case FS_REST:
++		if (fb_over(g))
++			fb_run(object, g);
++		break;
++	case FS_START_TACKLE:
++		if (g->timer != 0u && --g->timer != 0u)
++			break;
++		face(object, across(object, SEAT_OBJECT(nearest_player(object) & 7u)));
++		strike(object, g, FA_TACKLE);
++		OBJECT(object)->damage = 0x303u;
++		OBJECT(object)->attack |= 4u;   /* (it knocks down) */
++		g->step = FS_TACKLE;
++		g->timer = 0x28u;
++		break;
++	case FS_TACKLE:
++		if (--g->timer == 0u)
++			fb_stance(object, g, 0x14u);
++		break;
++	case FS_THROW_UP:
++		if (players() >= 3u)
++			OBJECT(object)->flags &= (uint8_t)~0x02u;
++		if (--g->timer != 0u)
++			break;
++		strike(object, g, FA_THROW);
++		OBJECT(object)->damage = 0x103u;
++		g->step = FS_THROW;
++		g->lying = (uint16_t)time_of(FA_THROW);
++		fb_put_thing(object, FB_BALL, 0x30, 0, 0x10u, FA_BALL);
++		effect(0x6D00u, 0u);
++		fb_log(object, "throws a football");
++		break;
++	case FS_THROW:
++		if (fb_over(g))
++			fb_stance(object, g, 0x14u);
++		break;
++	case FS_CHARGE_UP:
++		if (players() >= 3u)
++			OBJECT(object)->flags &= (uint8_t)~0x02u;
++		if ((g->timer != 0u && --g->timer != 0u) && !fb_over(g))
++			break;
++		OBJECT(object)->flags |= 0x02u;
++		fb_state(object, g, FS_CHARGE, 0u, FA_CHARGE);
++		g->kept = 0u;
++		break;
++	case FS_CHARGE:         /* (on its marked frame, his flame's first piece, each putting in the next: it goes out
++		                   from him, as there it is seen to) */
++		if (g->kept == 0u && g->lying <= (uint16_t)(time_of(FA_CHARGE) - 11u))
++		{
++			g->kept = 1u;
++			g_fb.line = 0u;
++			if (g_fb.pieces < 6u)
++				fb_put_thing(object, FB_PIECE, 0x30, 0, 0x35u, FA_PIECE_0);
++			effect(0x6200u, 0u);
++			fb_log(object, "charges");
++		}
++		if (fb_over(g))
++			fb_stance(object, g, 0x14u);
++		break;
++	case FS_HURT_POSE:
++		if (fb_over(g))
++			fb_state(object, g, FS_HURT_WAIT, 0x78u, FA_IDLE);
++		break;
++	case FS_HURT_WAIT:
++		if (--g->timer == 0u)
++		{
++			g_fb.charge_wait = (uint8_t)(0x86u - 2u * rank());
++			fb_state(object, g, FS_READY, 0u, FA_ENTRANCE);
++		}
++		break;
++	case FS_FLINCH:
++		if (fb_over(g))
++			fb_stance(object, g, 6u);
++		break;
++	case FS_KNOCKED:
++		fb_keep_in(object);
++		if (fall(object, 0x40))
++		{
++			stand_still(object);
++			fb_state(object, g, FS_READY, 0u, FA_ENTRANCE);
++		}
++		break;
++	case FS_BEATEN:         /* (down; 120 frames; then he blinks out, and the stage is over) */
++		fb_keep_in(object);
++		if (!fall(object, 0x40))
++			break;
++		stand_still(object);
++		if (--g->timer == 0u)
++		{
++			effect(0x3F3Au, 0u);
++			g->step = FS_DEFEATED;
++			g->timer = 0x78u;
++		}
++		break;
++	case FS_DEFEATED:
++		OBJECT(object)->flags ^= 0x80u;
++		if (--g->timer != 0u)
++			break;
++		g_fb.beaten = true;
++		g_moes.boss_beaten = true;
++		mod_boss_reset();
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: the football player is gone\n", (unsigned long long)tmnt_board.frame);
++		mod_simpsons_stage_won();
++		remove_object(object);
++		break;
++	}
++}
++
++/* Moe's Tavern's boss put in once the screen has come to 1824, at his place, waiting behind the booths */
++static void moes_boss_frame(void)
++{
++	if (!mod_moes() || g_fb.put || getenv("TMNT_NO_BOSS") || mod_simpsons_camera_x() < 1824)
++		return;
++	g_fb.put = springfield_put(FB_TYPE, FB_X - mod_simpsons_camera_x() + 96, 0xD0 + 0x30 - 0x88 + mod_simpsons_camera_y(), 0u, 0u,
++		0u, 0u) != 0u;
++}
++
++/* Moe's Tavern's closing (its story actor on script 0C, the players each on 0E, after the boss: story_stage_4_end): the
++   players stand still; then each walks to the mark the script puts (that game's x D8, y C0), stands, and walks onto
++   the platform the boss's place leaves behind the booths (the set 10's 0C there, spaced 20 apart); it rises with
++   them, faster and faster, behind the scenery, to its sound (1400) and the stage's tune's last part (97); 616 frames
++   after it began the scene is over (there that game goes on to its fifth stage), and here the stage is over. */
++#define MC_TO_MARK      36u
++#define MC_STAND        216u
++#define MC_TO_PLATFORM  344u
++#define MC_RISE         470u
++#define MC_END          616u
++static struct
++{
++	unsigned frame;                 /* (its frames since it began, plus one; 0 none) */
++	uint32_t platform;
++	int rise, rise_speed;           /* (the platform's height and speed, in 256ths) */
++	uint8_t riding;                 /* (the players on it) */
++	kc_actor rider[SEATS];
++} g_mc;
++
++static int mc_platform_x(void)
++{
++	return FB_X - mod_simpsons_camera_x() + 96;
++}
++
++static int mc_platform_depth(void)
++{
++	return 0xD0 + 0x30 + 0x17 - 0x88 + mod_simpsons_camera_y();
++}
++
++/* a player's spot on the platform: 20 apart, by its place among those playing */
++static int mc_spot_x(unsigned seat)
++{
++	unsigned place = 0;
++
++	for (unsigned other = 0; other < seat; other++)
++		if (in_play(other))
++			place++;
++	return mc_platform_x() + 20 * (int)place - 0x1E;
++}
++
++static unsigned mc_stick(unsigned seat)
++{
++	const uint32_t object = SEAT_OBJECT(seat & 7u);
++	int to_x, to_depth, dx, dy;
++	unsigned stick = 0;
++
++	if (g_mc.frame <= MC_TO_MARK || (g_mc.frame > MC_STAND && g_mc.frame <= MC_TO_PLATFORM) || g_mc.frame > MC_RISE
++		|| !in_play(seat))
++		return 0u;
++	to_x = g_mc.frame <= MC_STAND ? 0xD8 + 0x20 : mc_spot_x(seat);
++	to_depth = g_mc.frame <= MC_STAND ? 0xC0 - 0x88 + mod_simpsons_camera_y() : mc_platform_depth();
++	dx = to_x - (int16_t)OBJECT(object)->screen_x;
++	dy = to_depth - (int16_t)OBJECT(object)->screen_y;
++	if (dx > 2)
++		stick |= 2u;
++	else if (dx < -2)
++		stick |= 1u;
++	if (dy > 2)
++		stick |= 4u;
++	else if (dy < -2)
++		stick |= 8u;
++	return stick;
++}
++
++static bool mc_behind(uint32_t object)
++{
++	return g_mc.riding != 0u && mod_moes() && is_seat_object(object) && (g_mc.riding & (1u << seat_of(object)));
++}
++
++static void moes_closing_start(void)
++{
++	memset(&g_mc, 0, sizeof(g_mc));
++	g_mc.frame = 1u;
++	g_mc_on = 1u;
++	g_mc.platform = mt_make(MT_PROP, 0u, mc_platform_x(), mc_platform_depth(), 0u, ML_PLATFORM);
++	if (g_mc.platform)
++		goon_of(g_mc.platform)->front = 2u;
++	if (getenv("TMNT_STAGE_LOG"))
++		fprintf(stderr, "frame %llu: Moe's Tavern's closing scene\n", (unsigned long long)tmnt_board.frame);
++}
++
++static void moes_closing(void)
++{
++	if (g_mc.frame == 0u)
++	{
++		for (unsigned seat = 0; seat < SEATS && g_mc.riding && mod_moes(); seat++)   /* (over: out of sight) */
++			if (g_mc.riding & (1u << seat))
++				OBJECT(SEAT_OBJECT(seat))->flags &= (uint8_t)~0x80u;
++		return;
++	}
++	if (g_mc.frame++ == MC_RISE)            /* (onto the platform, and up) */
++	{
++		effect(0x1400u, 0u);
++		mod_music(0x9700u);
++		for (unsigned seat = 0; seat < SEATS; seat++)
++		{
++			const uint32_t object = SEAT_OBJECT(seat);
++			kc_actor *r = &g_mc.rider[seat];
++
++			memset(r, 0, sizeof(*r));
++			if (!in_play(seat))
++				continue;
++			g_mc.riding |= (uint8_t)(1u << seat);
++			r->object = object;
++			r->x = (mc_spot_x(seat) - 0x20) << 8;
++			r->y = (mc_platform_depth() + 0xA7 - mod_simpsons_camera_y()) << 8;
++			r->on = true;
++			OBJECT(object)->routine = 2u;
++			OBJECT(object)->state = 3u;
++			turtle_set_animation(0u, object);
++		}
++		if (getenv("TMNT_STAGE_LOG"))
++			fprintf(stderr, "frame %llu: Moe's Tavern's family rises on the platform\n", (unsigned long long)tmnt_board.frame);
++	}
++	if (g_mc.frame > MC_RISE)               /* (up, faster and faster) */
++	{
++		g_mc.rise_speed += 6;
++		g_mc.rise += g_mc.rise_speed;
++		if (g_mc.platform && (OBJECT(g_mc.platform)->kind & 0x7Fu) == GOON_KIND)
++			OBJECT(g_mc.platform)->height = (uint16_t)(g_mc.rise < 0xF000 ? g_mc.rise : 0xF000);
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (g_mc.rider[seat].on)
++			{
++				g_mc.rider[seat].z = g_mc.rise < 0xF000 ? g_mc.rise : 0xF000;
++				kc_place(g_mc.rider[seat].object, &g_mc.rider[seat]);
++			}
++	}
++	if (g_mc.frame > MC_END)
++	{
++		g_mc.frame = 0u;
++		g_mc_on = 0u;
++		for (unsigned seat = 0; seat < SEATS; seat++)    /* (out of sight, and down: as Krustyland's cliff scene leaves
++		                                                    them, so that the game goes on) */
++			if (g_mc.riding & (1u << seat))
++			{
++				const uint32_t object = SEAT_OBJECT(seat);
++
++				OBJECT(object)->height = 0u;
++				OBJECT(object)->height_speed = 0;
++				OBJECT(object)->screen_y = (uint16_t)-0x100;
++				OBJECT(object)->y = (uint32_t)(-0x100 << 8);
++				OBJECT(object)->flags &= (uint8_t)~0x80u;
++			}
++		if (getenv("TMNT_STAGE_LOG"))
++			fprintf(stderr, "frame %llu: Moe's Tavern's closing scene is over\n", (unsigned long long)tmnt_board.frame);
++		mod_simpsons_stage_closed();
 +	}
 +}
 +
@@ -17786,6 +18517,9 @@ index 0000000..fd0ee70
 +		g_cem_closing = 0u;
 +		g_cem_gone = 0u;
 +		memset(&g_moes, 0, sizeof(g_moes));
++		memset(&g_fb, 0, sizeof(g_fb));
++		memset(&g_mc, 0, sizeof(g_mc));
++		g_mc_on = 0u;
 +		mod_stage_picture(0, 0);
 +		memset(&g_ride, 0, sizeof(g_ride));
 +		if (!getenv("TMNT_GOONS_NO_TUNE"))
@@ -17799,18 +18533,20 @@ index 0000000..fd0ee70
 +	springfield_closing();
 +	forest_closing();
 +	cemetery_closing();
++	moes_closing();
 +	krusty_closing();
 +	krusty_cliff();
 +	mod_simpsons_spawns();
 +	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
-+	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest() && !mod_moes());       /* (its end: when its boss
-+	                                                         is gone; the forest has none, Moe's Tavern's is to come) */
++	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest());      /* (its end: when its boss is gone; the
++	                                                                           forest has none) */
 +	if (mod_krustyland())
 +		krusty_balloon_put();
 +	cemetery_boss_frame();
 +	cemetery_things_frame();
++	moes_boss_frame();
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
 +	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS")
 +		&& mod_stage_chosen() == 1u)
@@ -18037,6 +18773,8 @@ index 0000000..fd0ee70
 +			kb_hit(object, g);
 +		else if (g->type == 59u || g->type == 60u)
 +			gang_hit(object, g);
++		else if (g->type == 68u)
++			fb_hit(object, g);
 +		else
 +			hit(object, g);
 +		break;
@@ -18075,6 +18813,9 @@ index 0000000..fd0ee70
 +		break;
 +	case GANGSTER:
 +		gang(object, g);
++		break;
++	case FOOTBALL:
++		football_player(object, g);
 +		break;
 +	case FLY_IN:
 +	case FLY:

@@ -357,7 +357,7 @@ corridor has that game's barrels: standing where they stood there, a raised floo
 some with an apple or an orange in them (by the players' scores, as there). `TMNT_NO_BOSS=1` leaves the gangsters
 and the closing scene out (the stage ends at the corridor's end once its enemies are beaten).
 
-### Moe's Tavern, the other game's fourth stage (under way)
+### Moe's Tavern, the other game's fourth stage
 
 That game's fourth stage (`stage5.bin`; its step 8, map scene 88, its camera's slot 5): its backdrop, both layers, in
 its own colours, 2560 pixels across; its enemies from its list on its own engine, the types Krustyland has and its
@@ -372,7 +372,15 @@ it and stepping down, her watchers; Bleeding Gums Murphy, wailing at a blow; the
 the woman in green, who tosses her barrel at the players; the shops' fronts at the street's end, which swing open
 one after another and let out a goon, a fat goon and a goon with a hat; the booths' scenery, which comes down once
 the screen has stopped there and lays the floor under them; its barrel, crate and the things on its tables to throw,
-its plate and hot dog, and its slingshot. To come: its boss, the football player, and its closing scene.
+its plate and hot dog, and its slingshot. At the street's end **its boss, the football player** (from that game's
+`bosses/football_player.c` and its tables): he waits behind the booths, steps out once their scenery has come down,
+to his tune (that game's CC), and runs at the players, faster as he is hurt; in reach he tackles, knocking a player
+down; every while he throws a football and breathes fire, a burst that goes out from him along the floor; he rests,
+wanders, taunts a player who is down, flinches or is knocked back, and once, low, poses hurt. He flashes when hit,
+and his colours go to red as his life goes (that game's palette effects, as the other bosses'). Beaten, his defeat's tune, he
+lies, blinks out, and the scenery there rises. Then its closing scene, as there (story scripts 0C to 0F): the
+players walk to a mark, then onto a platform behind the booths, which rises with them out of sight to the stage's
+last tune (97); and the turtle game's stages follow.
 
 ### The other game's stage engine
 
