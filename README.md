@@ -333,9 +333,15 @@ On the elevator the players push nothing. Its enemies come by the ride, from its
 riding the shaft's ledges up from under the elevator, behind it, some running in from its sides, and leaping up onto
 it (the mod's way in E_RISE), and goons with umbrellas floating down. When the elevator stops, its floor is joined
 to the corridor's (that game's six rows of nine cells), and the players walk off it to the corridor's end, the Moe's
-Tavern door on its red carpet. To come: the crypt slabs going by in the shaft, the barrels in the corridor and the
-boss, two gangsters; until then the stage ends at the corridor's end once its enemies are beaten, and the turtle
-game's stages follow.
+Tavern door on its red carpet. There, once the corridor's enemies are beaten, **its boss, two gangsters**
+(`src/objects/mod_goon.c`, from that game's `bosses/stage_3_boss.c` and its tables, in the cemetery's own colours):
+the door opens, the two come out of it and it shuts behind them, with their tune (that game's E8); they cry out and
+go each for a player, strike from close in (one of them further against a player down, the other leaping off across
+the screen), taunt a player who is down, and every while one jumps onto the other's shoulders and he fights carrying
+it until a blow knocks both away apart. Hit hard or beaten they are knocked away; once both lie beaten their
+defeat's tune plays, they blink out, the door opens again, the stage is over and the turtle game's stages follow.
+To come: the crypt slabs going by in the shaft, the barrels in the corridor and the closing scene. `TMNT_NO_BOSS=1`
+leaves the gangsters out (the stage ends at the corridor's end once its enemies are beaten).
 
 ### The other game's stage engine
 

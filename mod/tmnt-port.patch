@@ -1461,7 +1461,7 @@ index a549029..c5f3f0f 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..e95fa93 100644
+index a0895c2..66ceb28 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -41,6 +41,237 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
@@ -1510,7 +1510,7 @@ index a0895c2..e95fa93 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 59u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 62u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -5139,10 +5139,10 @@ index 83e666c..fa7757e 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..9c67100
+index 0000000..927973d
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,10936 @@
+@@ -0,0 +1,11607 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -5187,7 +5187,8 @@ index 0000000..9c67100
 +	WRESTLER = 30,          /* the first stage's boss */
 +	ROBOT_HURT = 26, PIECE = 27, PART = 28,         /* the robot hit or beaten; a piece of it; the part it sends off */
 +	TEACUP = 31,            /* Krustyland's teacup goon */
-+	KRUSTY = 32 };          /* Krustyland's boss, the Krusty balloon */
++	KRUSTY = 32,            /* Krustyland's boss, the Krusty balloon */
++	GANGSTER = 33 };        /* the cemetery's boss, the two gangsters */
 +
 +/* the animations of its set */
 +enum
@@ -10280,6 +10281,9 @@ index 0000000..9c67100
 +
 +static void teacup_enter(uint32_t object, goon *g);
 +static void kb_enter(uint32_t object, goon *g);
++static void gang_enter(uint32_t object, goon *g);
++static void gang_hit(uint32_t object, goon *g);
++static void gang(uint32_t object, goon *g);
 +static void kb_hit(uint32_t object, goon *g);
 +static void kb(uint32_t object, goon *g);
 +static void run_kb_shot(uint32_t shot, goon *s);
@@ -10395,6 +10399,11 @@ index 0000000..9c67100
 +	if (g->type == 52u)             /* (Krustyland's boss: the Krusty balloon's section) */
 +	{
 +		kb_enter(object, g);
++		return;
++	}
++	if (g->type == 59u || g->type == 60u)   /* (the cemetery's boss, the two gangsters) */
++	{
++		gang_enter(object, g);
 +		return;
 +	}
 +	if (g->type == 51u)             /* (Krustyland's teacup goon: on its ride: system's teacup section) */
@@ -15740,6 +15749,661 @@ index 0000000..9c67100
 +		record[5], record[7], record[8], (unsigned)flags);
 +}
 +
++/* ---- the cemetery's boss, two gangsters ---- */
++
++/* As there (its bosses/stage_3_boss.c), with its tables (the block's): once the elevator has stopped, the corridor's
++   enemies are gone and the screen is at its end, their door at the right opens (its sound), the two come out of it,
++   the second faster, and it shuts behind them (its tune, E8); they stop, the first cries out, and after a while they
++   walk at a target each, the first at the nearest player, the second at one by chance. In reach of it (58 across, 10
++   in depth) each faces it and, by the players' chance, strikes at once or after a pause, out of the blows' reach until
++   its blow is out: against a player down the first strikes further, the second leaps off across the screen; after a
++   strike the first may strike further too; walking 256 frames without one, a push that knocks down. A player down,
++   they taunt. Every while, the first walks to the second, the second to him, and it jumps onto his shoulders: then he
++   walks carrying it, and strikes with both. Hit, they flinch, or on a blow that sends flying they are knocked away; a
++   hit while carrying knocks both away apart. The blow that leaves one's life at or under the players' mark (64, 24,
++   4, 0 for 1 to 4; their lives 128 and 192, 16 more a player past four) knocks it away beaten: it lies, blinks out,
++   and once both are down their defeat's tune plays; once both are gone the door opens and the stage is over. Their
++   places are that game's turned (as the Krusty balloon's): x on the screen that game's plus 20, depth its y less 88
++   plus the camera's y. Their door: the set 13's, a piece of two that the stage moves with its scroll. */
++#define GANG_FIRST      59u     /* (C4: the one who carries the other) */
++#define GANG_SECOND     60u     /* (C3) */
++#define GANG_DOOR       61u     /* (their door's looks) */
++/* (their tables: the body boxes, the blows' boxes, the chances of a slow strike and of a further strike, their lives'
++   marks by the players, their speeds by the rank, the first's then the second's) */
++enum { GT_SLOW = 0x20, GT_FOLLOW = 0x24, GT_BEATEN = 0x28, GT_SPEEDS = 0x2C };
++enum { GA_TAUNT = 0, GA_WALK = 1, GA_LEAP = 2, GA_STRIKE = 3, GA_FAR = 4, GA_HURT = 5, GA_LYING = 6, GA_TOGETHER = 7,
++	GA_TOGETHER_STRIKE = 8, GA_ARRIVE = 9, GA_TOGETHER_TAUNT = 0x0B };
++/* (their phases, numbered as there) */
++enum { GP_ARRIVE = 2, GP_WAIT, GP_WALK, GP_LEAP, GP_ATTACK, GP_STRIKE, GP_FAR, GP_REACH, GP_FOLLOW, GP_JOIN, GP_JUMP_ON,
++	GP_TOGETHER, GP_TOGETHER_STRIKE, GP_PAUSE = 0x10, GP_FLINCH, GP_KNOCKED, GP_DOWN, GP_DEFEATED, GP_PUSH };
++enum { GD_SHUT = 0, GD_OPEN = 1, GD_HALF = 2 };        /* (the door's looks) */
++#define GANG_DOOR_X     0x2E0   /* (the door's place across the stage there, its other half 8 further) */
++
++static struct
++{
++	uint32_t object[2];             /* (the first, the second; 0 gone) */
++	unsigned phase[2], wait[2];
++	uint8_t walk_time[2], join_wait[2];
++	unsigned apart_time;
++	bool together, put, door_put, arrived;
++	uint32_t door, half;
++} g_gang;
++
++static unsigned gang_which(const goon *g)
++{
++	return g->type == GANG_SECOND ? 1u : 0u;
++}
++
++static uint32_t gang_table(unsigned offset)
++{
++	return DATA32(behaviour() + 188u) + offset;
++}
++
++static void gang_log(uint32_t object, const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "goon %u frame %llu: the %s gangster %s (life %u)\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
++			(unsigned long long)tmnt_board.frame, gang_which(goon_of(object)) ? "second" : "first", what, goon_of(object)->life);
++}
++
++/* an animation of its set (of either's, whichever's turn it is) */
++static void gang_play(uint32_t object, unsigned number)
++{
++	const unsigned own = g_block;
++
++	g_block = goon_of(object)->type;
++	replay(object, goon_of(object), number);
++	g_block = own;
++}
++
++static void gang_phase(uint32_t object, unsigned phase, unsigned wait)
++{
++	const unsigned which = gang_which(goon_of(object));
++
++	g_gang.phase[which] = phase;
++	g_gang.wait[which] = wait;
++}
++
++/* the other one, while it is about */
++static uint32_t gang_partner(unsigned which)
++{
++	const uint32_t partner = g_gang.object[which ^ 1u];
++
++	return partner != 0u && OBJECT(partner)->flags != 0u && (OBJECT(partner)->kind & 0x7Fu) == GOON_KIND ? partner : 0u;
++}
++
++/* in reach of the players' blows, or not */
++static void gang_reach(uint32_t object, bool on)
++{
++	if (on)
++		OBJECT(object)->flags |= 2u;
++	else
++		OBJECT(object)->flags &= (uint8_t)~2u;
++}
++
++static bool gang_player_down(void)
++{
++	for (unsigned player = 0; player < SEATS; player++)
++		if (in_play(player) && OBJECT(SEAT_OBJECT(player))->routine == 4u)
++			return true;
++	return false;
++}
++
++/* a player down: it taunts a while (stage_3_boss_taunt) */
++static bool gang_taunt(uint32_t object)
++{
++	if (!gang_player_down())
++		return false;
++	stand_still(object);
++	gang_play(object, g_gang.together ? GA_TOGETHER_TAUNT : GA_TAUNT);
++	gang_phase(object, GP_PAUSE, 0x28u);
++	return true;
++}
++
++static void gang_pick_target(uint32_t object, goon *g)
++{
++	if (gang_which(g))                      /* (the second: one by chance) */
++	{
++		unsigned playing[SEATS], count = 0;
++
++		for (unsigned player = 0; player < SEATS; player++)
++			if (in_play(player))
++				playing[count++] = player;
++		g->target = (uint8_t)(count ? playing[roll(object) % count] : NOBODY);
++	}
++	else
++		g->target = (uint8_t)nearest_player(object);
++}
++
++static void gang_start_walk(uint32_t object, goon *g)
++{
++	stand_still(object);
++	gang_play(object, GA_WALK);
++	gang_phase(object, GP_WALK, 0u);
++	gang_reach(object, true);
++	gang_pick_target(object, g);
++	gang_taunt(object);
++}
++
++static void gang_start_together(uint32_t object, goon *g)
++{
++	stand_still(object);
++	gang_play(object, GA_TOGETHER);
++	gang_phase(object, GP_TOGETHER, 0u);
++	gang_reach(object, true);
++	gang_pick_target(object, g);
++	gang_taunt(object);
++}
++
++/* (its edges: the screen's) */
++static void gang_keep_in(uint32_t object)
++{
++	const int next = (int16_t)OBJECT(object)->screen_x + (OBJECT(object)->x_speed >> 8);
++
++	if ((next <= MOD_SCREEN_LEFT + 0x18 && OBJECT(object)->x_speed < 0) || (next >= MOD_SCREEN_RIGHT - 0x18 && OBJECT(object)->x_speed > 0))
++		OBJECT(object)->x_speed = 0;
++}
++
++/* toward a place (dx, dy from it) at its speed by the rank, twice as fast across as there (stage_3_boss_move) */
++static void gang_head(uint32_t object, const goon *g, int dx, int dy, bool twice_across)
++{
++	const int speed = 8 * DATA8(gang_table(GT_SPEEDS + 16u * gang_which(g) + (rank() >> 1)));      /* (32nds of a pixel) */
++	const int ax = abs(dx), ay = abs(dy), length = ax > ay ? ax + ay / 2 : ay + ax / 2;
++
++	if (length > 2)
++	{
++		OBJECT(object)->x_speed = (int16_t)(dx * speed / length * (twice_across ? 2 : 1));
++		OBJECT(object)->y_speed = (int16_t)(dy * speed / length);
++	}
++	else
++		stand_still(object);
++	face(object, dx);
++	gang_keep_in(object);
++	move_object_blocked(object);
++}
++
++static bool gang_target_up(const goon *g)
++{
++	return g->target < NOBODY && in_play(g->target);
++}
++
++/* in reach: it faces its target, and strikes at once or after a pause by the players' chance */
++static void gang_attack_or_wait(uint32_t object, goon *g, uint32_t target)
++{
++	const unsigned chance = (roll(object) ^ gang_which(g)) & 0x0Fu;
++
++	stand_still(object);
++	face(object, across(object, target));
++	gang_phase(object, GP_ATTACK, chance <= DATA8(gang_table(GT_SLOW + players() - 1u)) ? 0x0Eu : 1u);
++}
++
++/* a blow of its: its animation (its box out on its marked frames) and what it takes, knocking down or not */
++static void gang_strike(uint32_t object, goon *g, unsigned number, unsigned phase, uint16_t damage, bool knocks)
++{
++	strike(object, g, number);
++	OBJECT(object)->damage = damage;
++	if (knocks)
++		OBJECT(object)->attack |= 4u;
++	gang_reach(object, false);      /* (out of the blows' reach until its blow is out) */
++	gang_phase(object, phase, 0u);
++}
++
++static void gang_attack(uint32_t object, goon *g)
++{
++	const unsigned which = gang_which(g);
++	uint32_t target;
++
++	if (g_gang.wait[which] != 0u && --g_gang.wait[which] != 0u)
++		return;
++	if (g_gang.together)
++	{
++		gang_strike(object, g, GA_TOGETHER_STRIKE, GP_TOGETHER_STRIKE, 0x203u, true);
++		return;
++	}
++	if (!gang_target_up(g))
++	{
++		gang_start_walk(object, g);
++		return;
++	}
++	target = SEAT_OBJECT(g->target);
++	if (OBJECT(target)->routine != 4u)
++	{
++		face(object, across(object, SEAT_OBJECT(nearest_player(object) & 7u)));
++		gang_strike(object, g, GA_STRIKE, GP_STRIKE, 0x203u, false);
++		return;
++	}
++	if (which == 0u)                /* (its target down: the first strikes further) */
++	{
++		gang_strike(object, g, GA_FAR, GP_FAR, 0x103u, false);
++		return;
++	}
++	gang_play(object, GA_LEAP);     /* (... the second leaps off across the screen) */
++	gang_reach(object, false);
++	OBJECT(object)->height_speed = 0x580;
++	OBJECT(object)->x_speed = (int16_t)OBJECT(object)->screen_x > 0x100 ? -0x400 : 0x400;
++	gang_phase(object, GP_LEAP, 0u);
++}
++
++/* a blow's frames: in reach again once its box is out; at its end walking on, or (the first) a further strike */
++static void gang_strike_frames(uint32_t object, goon *g)
++{
++	const unsigned which = gang_which(g);
++
++	if ((OBJECT(object)->flags & 4u) != 0u && (DATA8(OBJECT(object)->frame + 8u) & 0x80u) == 0u)
++		gang_reach(object, true);
++	if (!over(object, g))
++		return;
++	OBJECT(object)->flags &= (uint8_t)~0xCu;
++	if (g_gang.together)
++	{
++		gang_start_together(object, g);
++		return;
++	}
++	if (which == 0u && g_gang.phase[which] != GP_FAR && roll(object) <= DATA8(gang_table(GT_FOLLOW + players() - 1u)))
++	{
++		gang_strike(object, g, GA_FAR, GP_FAR, 0x103u, false);
++		return;
++	}
++	gang_start_walk(object, g);
++}
++
++/* knocked up and away from its hitter (or from the screen's side it is near) */
++static void gang_knock(uint32_t object, int up, int away, int from_x)
++{
++	const int x = (int16_t)OBJECT(object)->screen_x;
++	int speed = from_x > x ? -away : away;
++
++	if (x > MOD_SCREEN_RIGHT - 0x30)
++		speed = -away;
++	else if (x < MOD_SCREEN_LEFT + 0x30)
++		speed = away;
++	OBJECT(object)->x_speed = (int16_t)speed;
++	OBJECT(object)->y_speed = 0;
++	OBJECT(object)->height_speed = (int16_t)up;
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	gang_play(object, GA_HURT);
++	gang_phase(object, GP_KNOCKED, 0u);
++}
++
++/* the first's, every frame it is in reach of being hit: when it is time, the two join (stage_3_boss_update) */
++static void gang_join_time(uint32_t object)
++{
++	const uint32_t partner = gang_partner(0u);
++
++	if (g_gang.apart_time < 0xFFu)
++		g_gang.apart_time++;
++	if (--g_gang.join_wait[0] != 0u || g_gang.together || partner == 0u || g_gang.phase[1] >= GP_DOWN || in_air(partner)
++		|| g_gang.phase[1] == GP_ARRIVE || g_gang.phase[1] == GP_WAIT || g_gang.apart_time < 100u - 2u * rank())
++		return;
++	g_gang.apart_time = 0u;
++	stand_still(object);
++	gang_play(object, GA_WALK);
++	gang_phase(object, GP_REACH, 0u);
++	gang_reach(object, false);
++	stand_still(partner);
++	OBJECT(partner)->flags &= (uint8_t)~0xEu;
++	gang_play(partner, GA_WALK);
++	g_gang.phase[1] = GP_FOLLOW;
++	gang_log(object, "goes to the other to carry it");
++}
++
++/* one walks to the other (the first's speed or the second's) */
++static void gang_to_partner(uint32_t object, const goon *g, uint32_t partner)
++{
++	gang_head(object, g, across(object, partner), in_depth(object, partner), false);
++	if (OBJECT(object)->x_speed != 0)
++		face(object, OBJECT(object)->x_speed);
++}
++
++static void gang_door(bool open);
++
++static void gang_enter(uint32_t object, goon *g)
++{
++	const unsigned which = gang_which(g);
++	const unsigned life = (which ? 0xC0u : 0x80u) + 0x10u * (players_all() - players());
++
++	g_gang.object[which] = object;
++	OBJECT(object)->flags = (uint8_t)(0x81u | 0x40u);      /* (shown, facing left, out of the blows' reach) */
++	OBJECT(object)->health_bars = 0x40u;
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->depth = 8u;
++	g->life = (uint8_t)(life < 0xFFu ? life : 0xFFu);
++	g->target = NOBODY;
++	g_gang.walk_time[which] = 0u;
++	g_gang.join_wait[which] = 0u;
++	gang_play(object, GA_WALK);
++	OBJECT(object)->x_speed = which ? -0x120 : -0xC0;
++	OBJECT(object)->y_speed = -0x20;
++	gang_phase(object, GP_ARRIVE, 0xE0u);
++	OBJECT(object)->routine = GANGSTER;
++	if (which == 0u)
++	{
++		g_gang.apart_time = 0u;
++		g_gang.together = false;
++		g_gang.arrived = true;
++		gang_door(true);
++		mod_music(0xE800u);             /* (the stage's tune's next part: boss_arrived) */
++	}
++	gang_log(object, "comes out of the door");
++}
++
++static void gang_hit(uint32_t object, goon *g)
++{
++	const unsigned which = gang_which(g);
++	const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++	const bool by_player = is_seat_object(attacker);
++	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
++	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
++	const unsigned takes = blow ? blow >> 8 : 4u;
++	const bool heavy = blow ? (blow & 0xFFu) >= 0x12u : by_player && (move == 4u || move >= 8u);
++	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
++
++	g->thrown_blow = 0u;
++	OBJECT(object)->routine = GANGSTER;
++	OBJECT(object)->health_bars = 0x40u;    /* (the engine's count of its life is not what it goes by) */
++	OBJECT(object)->health = 0x10u;
++	OBJECT(object)->flags &= (uint8_t)~0xEu;
++	g->hitter = by_player ? (uint8_t)(seat_of(attacker) + 1u) : 0u;
++	g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
++	if (g->life <= DATA8(gang_table(GT_BEATEN + players() - 1u)))
++		g->life = 0u;           /* (beaten: knocked away, and down) */
++	effect(0x6600u, 0xA8u);
++	g_gang.join_wait[which] = 0x10u;
++	gang_log(object, g->life ? "is hit" : "is hit, beaten");
++	if (g_gang.together)    /* (carrying the other: both knocked away, apart) */
++	{
++		const uint32_t partner = gang_partner(which);
++
++		g_gang.together = false;
++		if (partner != 0u)
++		{
++			OBJECT(partner)->x = OBJECT(object)->x;
++			OBJECT(partner)->y = OBJECT(object)->y;
++			OBJECT(partner)->height = (uint16_t)(OBJECT(object)->height + (0x24u << 8));
++			gang_knock(partner, 0x700, 0x200, from_x);
++		}
++		gang_knock(object, 0x500, 0x380, from_x);
++		return;
++	}
++	if (g->life == 0u || heavy)
++	{
++		gang_knock(object, 0x500, 0x380, from_x);
++		return;
++	}
++	stand_still(object);
++	gang_play(object, GA_HURT);
++	gang_phase(object, GP_FLINCH, 0u);
++}
++
++/* (the door: open, or shut with its other half hidden) */
++static void gang_door(bool open)
++{
++	if (g_gang.door == 0u)
++		return;
++	effect(0x6000u, 0u);
++	kt_look(g_gang.door, open ? GD_OPEN : GD_SHUT);
++	if (g_gang.half != 0u)
++	{
++		if (open)
++			OBJECT(g_gang.half)->flags |= 0x80u;
++		else
++			OBJECT(g_gang.half)->flags &= (uint8_t)~0x80u;
++	}
++}
++
++static void gang(uint32_t object, goon *g)
++{
++	const unsigned which = gang_which(g);
++	const uint32_t partner = gang_partner(which);
++
++	if (getenv("TMNT_GOONS_LOG") && (OBJECT(object)->flags & 8u) != 0u)     /* (once a blow: its first frame that lands) */
++	{
++		static uint64_t logged[2];
++
++		if (tmnt_board.frame > logged[which] + 1u)
++			gang_log(object, "lands a blow");
++		logged[which] = tmnt_board.frame;
++	}
++	if (which == 0u && (OBJECT(object)->flags & 2u) != 0u)
++		gang_join_time(object);
++	switch (g_gang.phase[which])
++	{
++	case GP_ARRIVE:         /* (out of the door, the second faster: it shuts behind them) */
++		OBJECT(object)->x += (uint32_t)(int32_t)OBJECT(object)->x_speed;
++		OBJECT(object)->y += (uint32_t)(int32_t)OBJECT(object)->y_speed;
++		if (--g_gang.wait[which] == 0x14u && which == 0u)
++			gang_door(false);
++		if (g_gang.wait[which] == 0u)
++		{
++			stand_still(object);
++			gang_play(object, GA_ARRIVE);
++			gang_phase(object, GP_WAIT, 0xC0u);
++			if (which == 0u)
++				effect(0x3F35u, 0u);    /* (the first's cry) */
++		}
++		break;
++	case GP_WAIT:
++	case GP_PAUSE:
++		if (--g_gang.wait[which] == 0u)
++		{
++			if (g_gang.together && which == 0u)
++				gang_start_together(object, g);
++			else
++				gang_start_walk(object, g);
++		}
++		break;
++	case GP_WALK:
++		if (--g_gang.walk_time[which] == 0u)    /* (256 frames walking without a blow: a push) */
++		{
++			gang_strike(object, g, GA_STRIKE, GP_PUSH, 0x103u, true);
++			break;
++		}
++		if (!gang_target_up(g))
++			gang_pick_target(object, g);
++		if (!gang_target_up(g))
++		{
++			stand_still(object);
++			break;
++		}
++		{
++			const uint32_t target = SEAT_OBJECT(g->target);
++			const int dx = across(object, target), dy = in_depth(object, target);
++
++			if (abs(dx) < 0x3A && abs(dy) < 0x0A && ((roll(object) + which) & 0x30u) != 0u)
++			{
++				gang_attack_or_wait(object, g, target);
++				break;
++			}
++			gang_head(object, g, dx, dy, true);
++			gang_taunt(object);
++		}
++		break;
++	case GP_TOGETHER:
++		if (which == 1u)        /* (carried: the first moves it) */
++			break;
++		if (!gang_target_up(g))
++			gang_pick_target(object, g);
++		if (gang_target_up(g))
++		{
++			const uint32_t target = SEAT_OBJECT(g->target);
++			const int dx = across(object, target), dy = in_depth(object, target);
++
++			if (abs(dx) < 0x4A && abs(dy) < 0x12 && (roll(object) & 0x30u) != 0u)
++				gang_attack_or_wait(object, g, target);
++			else
++			{
++				gang_head(object, g, dx, dy, true);
++				gang_taunt(object);
++			}
++		}
++		else
++			stand_still(object);
++		break;
++	case GP_ATTACK:
++		gang_attack(object, g);
++		break;
++	case GP_STRIKE:
++	case GP_FAR:
++	case GP_PUSH:
++	case GP_TOGETHER_STRIKE:
++		gang_strike_frames(object, g);
++		break;
++	case GP_LEAP:
++		gang_keep_in(object);
++		if (fall(object, 0x40))
++			gang_start_walk(object, g);
++		break;
++	case GP_FLINCH:
++		if (over(object, g) && fall(object, 0x40))
++			gang_start_walk(object, g);
++		break;
++	case GP_KNOCKED:
++		gang_keep_in(object);
++		if (!fall(object, 0x40))
++			break;
++		stand_still(object);
++		if (g->life != 0u)
++		{
++			gang_start_walk(object, g);
++			break;
++		}
++		if (partner == 0u || g_gang.phase[which ^ 1u] >= GP_DOWN)       /* (both down: their defeat's tune) */
++		{
++			mod_music(0u);
++			mod_music(0x9800u);
++		}
++		if (g->hitter && g->hitter <= 4u)       /* (its point to whoever beat it; a player 5 to 8's straight to its score) */
++			queue_job((uint16_t)(0x400u | TABLE8(attack_hit_jobs, 3u - ((g->hitter - 1u) & 3u))));
++		else if (g->hitter)
++			add_point_to_score(SEAT_RECORD(g->hitter - 1u) + 6u);
++		gang_play(object, GA_LYING);
++		gang_phase(object, GP_DOWN, 0x3Cu);
++		gang_log(object, "is down");
++		break;
++	case GP_DOWN:
++		if (--g_gang.wait[which] == 0u)
++			gang_phase(object, GP_DEFEATED, 0x3Cu);
++		break;
++	case GP_DEFEATED:       /* (it blinks out; once both are gone the door opens, and the stage is over) */
++		OBJECT(object)->flags ^= 0x80u;
++		if (--g_gang.wait[which] != 0u)
++			break;
++		g_gang.object[which] = 0u;
++		remove_object(object);
++		if (partner != 0u)
++			break;
++		gang_door(true);
++		if (getenv("TMNT_GOONS_LOG"))
++			fprintf(stderr, "frame %llu: the gangsters are beaten\n", (unsigned long long)tmnt_board.frame);
++		mod_simpsons_stage_won();
++		break;
++	case GP_REACH:          /* (the first to the second: at it, it jumps onto his shoulders) */
++		if (partner == 0u || g_gang.phase[1] != GP_FOLLOW)
++		{
++			gang_start_walk(object, g);
++			break;
++		}
++		gang_to_partner(object, g, partner);
++		if (abs(across(object, partner)) < 0x0A && abs(in_depth(object, partner)) < 0x0A)
++		{
++			stand_still(object);
++			gang_play(object, GA_TAUNT);
++			gang_phase(object, GP_JOIN, 0x1Cu);
++			stand_still(partner);
++			OBJECT(partner)->height_speed = 0x700;
++			gang_play(partner, GA_LEAP);
++			g_gang.phase[1] = GP_JUMP_ON;
++		}
++		break;
++	case GP_FOLLOW:         /* (the second to the first) */
++		if (partner == 0u || g_gang.phase[0] != GP_REACH)
++		{
++			gang_start_walk(object, g);
++			break;
++		}
++		gang_to_partner(object, g, partner);
++		break;
++	case GP_JUMP_ON:
++		if (partner != 0u)      /* (onto him) */
++		{
++			OBJECT(object)->x = OBJECT(partner)->x;
++			OBJECT(object)->y = OBJECT(partner)->y;
++		}
++		OBJECT(object)->height_speed = (int16_t)(OBJECT(object)->height_speed - 0x40);
++		OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + (uint16_t)OBJECT(object)->height_speed);
++		if ((int16_t)OBJECT(object)->height < 0)
++			OBJECT(object)->height = 0u;
++		break;
++	case GP_JOIN:           /* (after his wait the two are one: the other carried) */
++		if (--g_gang.wait[which] != 0u)
++			break;
++		if (partner == 0u || g_gang.phase[1] != GP_JUMP_ON)
++		{
++			gang_start_walk(object, g);
++			break;
++		}
++		g_gang.together = true;
++		stand_still(partner);
++		OBJECT(partner)->height_speed = 0;
++		OBJECT(partner)->flags &= (uint8_t)~0xEu;
++		gang_play(partner, GA_TOGETHER);
++		g_gang.phase[1] = GP_TOGETHER;
++		gang_start_together(object, g);
++		gang_log(object, "carries the other");
++		break;
++	}
++	if (g_gang.together && which == 0u && partner != 0u)   /* (the carried one where he is, as he faces) */
++	{
++		OBJECT(partner)->x = OBJECT(object)->x;
++		OBJECT(partner)->y = OBJECT(object)->y;
++		OBJECT(partner)->height = OBJECT(object)->height;
++		OBJECT(partner)->flags = (uint8_t)((OBJECT(partner)->flags & ~0x40u) | (OBJECT(object)->flags & 0x40u));
++	}
++}
++
++/* The cemetery's door and its boss: the door put in once the screen is near it, after the ride (that game's list 1
++   has it, ED); the two gangsters once the screen is at the stage's end with the corridor's enemies gone */
++static void cemetery_boss_frame(void)
++{
++	const int door_x = GANG_DOOR_X + 0x20 - mod_simpsons_camera_x();
++
++	if (!mod_cemetery() || mod_simpsons_riding())
++		return;
++	if (!g_gang.door_put && door_x <= MOD_SCREEN_RIGHT + 0x40 && mod_goon_block_of(GANG_DOOR) != 0u)
++	{
++		/* (there the door is at y 108 and its other half at C8, each drawn its height off, both at E8, flipped:
++		   here both are drawn there, the door behind everyone on the floor (its depth for the draw's order), the half
++		   behind the stage's front layer, as there it is behind the door's wall) */
++		g_gang.door = kt_make_of(GANG_DOOR, KT_SCENE, 0u, door_x, 0xE8 - 0x88 + mod_simpsons_camera_y(), 0u, GD_SHUT);
++		g_gang.half = kt_make_of(GANG_DOOR, KT_SCENE, 0u, door_x + 8, 0xE8 - 0x88 + mod_simpsons_camera_y(), 0u, GD_HALF);
++		if (g_gang.door != 0u)
++		{
++			OBJECT(g_gang.door)->flags |= 0x40u;
++			OBJECT(g_gang.door)->depth = 0x60u;
++		}
++		if (g_gang.half != 0u)
++		{
++			OBJECT(g_gang.half)->flags = (uint8_t)((OBJECT(g_gang.half)->flags | 0x40u) & ~0x80u);
++			goon_of(g_gang.half)->front = 2u;
++		}
++		g_gang.door_put = g_gang.door != 0u;
++	}
++	if (g_gang.put || !g_gang.door_put || getenv("TMNT_NO_BOSS") || mod_simpsons_camera_x() < mod_simpsons_camera_most() - 8
++		|| springfield_enemies() != 0u)
++		return;
++	/* (there they come in at x 1A0 on the screen with its camera at 1BF, 7F past the door: here as far past it) */
++	g_gang.object[0] = springfield_put(GANG_FIRST, door_x + 0x7F, 0xE8 - 0x88 + mod_simpsons_camera_y(), 0u, 0u, 0u, 0u);
++	g_gang.object[1] = springfield_put(GANG_SECOND, door_x + 0x7F, 0xE8 - 0x88 + mod_simpsons_camera_y(), 0u, 0u, 0u, 0u);
++	g_gang.put = g_gang.object[0] != 0u && g_gang.object[1] != 0u;
++	if (!g_gang.put)        /* (no room for both: again later) */
++		for (unsigned which = 0; which < 2u; which++)
++			if (g_gang.object[which] != 0u)
++			{
++				remove_object(g_gang.object[which]);
++				g_gang.object[which] = 0u;
++			}
++}
++
 +/* each frame of the stage (objects/spawns.c): its start (its tune), its floor, its list (the stage engine's), its
 +   boss once the screen is at its end, and its closing scene */
 +/* A pause of more than 60 frames in the stage's frames is its start (a new game's, the next stage's), but for a
@@ -15763,6 +16427,7 @@ index 0000000..9c67100
 +		g_spring_closing = 0u;
 +		g_spring_boss = false;
 +		g_spring_boss_gone = 0u;
++		memset(&g_gang, 0, sizeof(g_gang));
 +		g_kc.on = false;
 +		g_kf.on = false;
 +		g_forest_closing = 0u;
@@ -15783,10 +16448,11 @@ index 0000000..9c67100
 +	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
-+	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest() && !mod_cemetery());    /* (its end: when its boss
-+	                                                         is gone; the forest has none, the cemetery's is to come) */
++	mod_simpsons_stage_end(!getenv("TMNT_NO_BOSS") && !mod_forest());      /* (its end: when its boss is gone; the
++	                                                                           forest has none) */
 +	if (mod_krustyland())
 +		krusty_balloon_put();
++	cemetery_boss_frame();
 +	/* (the boss, once the screen is at the stage's end and there is room: his tune and his entrance) */
 +	if (!mod_simpsons_full() && !g_spring_boss && mod_simpsons_camera_x() >= 1359 - 8 && !getenv("TMNT_NO_BOSS")
 +		&& mod_stage_chosen() == 1u)
@@ -16011,6 +16677,8 @@ index 0000000..9c67100
 +			teacup_hit(object, g);
 +		else if (g->type == 52u)
 +			kb_hit(object, g);
++		else if (g->type == 59u || g->type == 60u)
++			gang_hit(object, g);
 +		else
 +			hit(object, g);
 +		break;
@@ -16046,6 +16714,9 @@ index 0000000..9c67100
 +		break;
 +	case KRUSTY:
 +		kb(object, g);
++		break;
++	case GANGSTER:
++		gang(object, g);
 +		break;
 +	case FLY_IN:
 +	case FLY:
@@ -20270,10 +20941,10 @@ index 0000000..a49f8f0
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..7c3e632
+index 0000000..6e39c3a
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,994 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -20733,8 +21404,21 @@ index 0000000..7c3e632
 +	LAYER(WORKING_LAYER)->y_speed = (uint16_t)(vy >= 0 ? vy : -vy);
 +	LAYER(WORKING_LAYER)->y_direction = vy > 0 ? -0x80 : vy < 0 ? 0x7F : 0;
 +	if (getenv("TMNT_STAGE_LOG") && tmnt_board.frame % 120u == 0u)
-+		fprintf(stderr, "simpsons stage: frame %llu the camera at %d, %d (entry %u%s)\n", (unsigned long long)tmnt_board.frame,
-+			mod_simpsons_camera_x(), mod_simpsons_camera_y(), g_cam.entry, push_x && !vx ? ", stopped" : "");
++	{
++		int low = 0x7FFF, high = -0x7FFF;      /* (the players' y, that game's way: up the screen growing) */
++
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (in_play(seat))
++			{
++				const int y = (int)((int32_t)OBJECT(SEAT_OBJECT(seat))->y >> 8);
++
++				low = y < low ? y : low;
++				high = y > high ? y : high;
++			}
++		fprintf(stderr, "simpsons stage: frame %llu the camera at %d, %d (entry %u%s; the players' y %d to %d)\n",
++			(unsigned long long)tmnt_board.frame, mod_simpsons_camera_x(), mod_simpsons_camera_y(), g_cam.entry,
++			push_x && !vx ? ", stopped" : "", low, high);
++	}
 +}
 +
 +/* ---- the list, its holds and its events ----

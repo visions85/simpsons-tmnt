@@ -528,6 +528,23 @@ MORE_GOONS = (
     # ... and the cliff scene's after it (KRUSTYLAND_CLIFF), in its palette set's page
     dict(kind=0x10, table_size=1, page=7, strikes={}, flying={},
          extras=tuple((kind, number, None) for kind, number in KRUSTYLAND_CLIFF)),
+    # The cemetery's boss, two gangsters (their own code there: bosses/stage_3_boss.c), in the cemetery's palette
+    # (page 8): C4 the first, who carries the other on his shoulders (12 animations), and C3 the second (11). Their
+    # animations: 0 taunting, 1 walking, 2 leaping, 3 striking, 4 the first's far strike, 5 hurt, 6 lying beaten, 7
+    # carrying or carried, 8 the carrier's strike, 9 arriving, 0B the carrier's taunt. Their blows' boxes are the
+    # program's records (03DF22 on: width, depth, height, in front), out on their marked frames: the second's strike
+    # (30 a side, 30 in front, 35 high, 12 deep), the first's (22, 22, 40, 12), his far strike (24 a side, 43 in front,
+    # 40 high, 8 deep) and the carrier's (48 a side, 69 in front, 44 high, 12 deep). The carrier's body is the big box
+    # (both of them). Their 'tables': the program's from their body boxes (03DF16) to their walking speeds by the
+    # rank (03DF62), whole
+    dict(kind=0xC4, table_size=12, page=8, strikes={}, flying={},
+         marked={0x03: (22, 22, 0, 40, 12), 0x04: (43, 24, 0, 40, 8), 0x08: (69, 48, 0, 44, 12)},
+         tables=(0x3DF16, 0x3DF62), bodies={0x07: WRESTLER_BODY_BOX, 0x08: WRESTLER_BODY_BOX, 0x0B: WRESTLER_BODY_BOX}),
+    dict(kind=0xC3, table_size=11, page=8, strikes={}, flying={}, marked={0x03: (30, 30, 0, 35, 12)},
+         tables=(0x3DF16, 0x3DF62)),
+    # ... and the door they come out of (objects/boss_door.c), the set 13's: shut (its animation 05), open (06) and
+    # the open door's other half (07), after the set's first
+    dict(kind=0x13, table_size=1, page=8, strikes={}, flying={}, extras=((0x13, 0x05, None), (0x13, 0x06, None), (0x13, 0x07, None))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -542,4 +559,5 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   5  set 8B, its sixth stage: the donut's
 #   6  set 81, its first stage: the goon with a hose's
 #   7  set 89: Krustyland's cliff scene's (the family falling)
-STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89}
+#   8  set 86: the cemetery's (its boss, the two gangsters, and their door)
+STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86}
