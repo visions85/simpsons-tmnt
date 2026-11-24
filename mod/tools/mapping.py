@@ -280,6 +280,29 @@ KRUSTYLAND_PROPS = ((0xD7, 0x01), (0xD7, 0x02), (0x11, 0x0A),
                     (0xAB, 0x00), (0xAB, 0x01), (0xAB, 0x02), (0xAC, 0x00), (0xAC, 0x02),
                     (0xA7, 0x01), (0xA7, 0x02), (0xA7, 0x04), (0xA7, 0x00), (0xA5, 0x02), (0xA5, 0x03), (0xA5, 0x0A),
                     (0xA5, 0x08), (0xD6, 0x00), (0xD6, 0x01), (0xA0, 0x02), (0x09, 0x0E))
+# The players' characters in the show's colours where that game's are not: a row of their own in the extra palette's
+# first page (row 0 there, the one they share, with their colours) and their pens split (build_simpsons.py's
+# OWN_PENS), by their kind there: Bart's shirt red, not light blue (7), with its shading red (14: lines of his
+# shorts' blue, 8, there), and his shorts and shoes the show's blue (8). Its row is 14, which the page leaves black
+# (its 15 is the black of a picture's silhouette)
+OWN_ROWS = {2: (14, {7: 'f34f29', 8: '009edd', 14: 'd83628'})}
+# ... and in the cliff scene, whose family's row (the page 7's 6) has his shirt's pen his alone: that pen red, and
+# his shirt's shading lines (his shorts' pen there too) to a pen nothing in the scene shows (9), red too (its
+# 'bart_cliff' split, KRUSTYLAND_CLIFF's set_rows)
+ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'}}
+# ... rows made copies of others first (page, row: from page, row), for a character whose row there others share
+ROW_COPIES = {}
+
+# Smithers in the show's colours, not that game's (his hair brown, not blue; an olive jacket, not white; teal trousers,
+# not grey; a white shirt, not pink; a purple bow tie, not red; black shoes, not tan, and white socks), in a row of his own
+# (SMITHERS_ROW: a page and its row, the cliff scene's page's last, which its palette set leaves black). That game
+# gives one pen to things of his the show colours apart (his jacket's white and his teeth's, his trousers and his
+# jacket's lines...), so his sprites' pens are split by what they touch first (build_simpsons.py's smithers_pens).
+# Its pens: clear, his jacket, outline, his teeth's lines, Maggie's blue, his tongue, his bow tie, white, his skin's
+# lines, his trousers, orange, his cape, his hair, his skin, his mouth and his cape's lining, his shoes
+SMITHERS_ROW = (7, 15)
+SMITHERS_COLOURS = ('78f088', '5d653d', '505050', '8890a0', '50b8f8', 'd83838', '5c468b', 'f8f8f8',
+                    'c09850', '5e8688', 'f08830', '101878', '8c7263', 'f0d010', 'b03030', '202020')
 # Krustyland's closing scene (that game's story scripts 2C to 2F, 44 to 4B and 68 to 6A, src/objects/mod_goon.c's KC_):
 # Smithers with Maggie leaping and under his umbrella; a puff of dust; the stage's broken planks (seven); and the
 # little bits that fly off it: bolts tumbling, three chips, one chip, a scrap, a chunk
@@ -522,11 +545,16 @@ MORE_GOONS = (
     # ... and the drink stall's drink, a thing to throw (the set 04's 1E lying, 1F flying), as the soda can
     dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x04, 0x1E, None), (0x04, 0x1F, (0, 16, 4, 8, 16)))),
     # ... and its closing scene's (KRUSTYLAND_CLOSING), look n its animation n + 1; Smithers and the little bits are
-    # drawn there in rows their objects force (row 3 for his lists' 8, row 7 for the bits' C)
+    # drawn there in rows their objects force (row 3 for his lists' 8, row 7 for the bits' C); Smithers' own
+    # animations (the set 9C's) in his row of the show's colours (SMITHERS_ROW)
     dict(kind=0x9C, table_size=1, page=3, rows={8: 3, 0xC: 7}, strikes={}, flying={},
+         set_rows={0x9C: {8: SMITHERS_ROW + ('smithers',), 0xC: 7}},
          extras=tuple((kind, number, None) for kind, number in KRUSTYLAND_CLOSING)),
-    # ... and the cliff scene's after it (KRUSTYLAND_CLIFF), in its palette set's page
-    dict(kind=0x10, table_size=1, page=7, strikes={}, flying={},
+    # ... and the cliff scene's after it (KRUSTYLAND_CLIFF), in its palette set's page, Smithers again in his row
+    # (his lists' 3 there), and Bart (big and far off) with his pens split for its row's show colours (ROW_COLOURS)
+    dict(kind=0x10, table_size=1, page=7, strikes={}, flying={}, set_rows={0x9C: {3: SMITHERS_ROW + ('smithers',)},
+                                                                 (0x10, 0x0F): {6: (7, 6, 'bart_cliff')},
+                                                                 (0x10, 0x1A): {6: (7, 6, 'bart_cliff')}},
          extras=tuple((kind, number, None) for kind, number in KRUSTYLAND_CLIFF)),
     # The cemetery's boss, two gangsters (their own code there: bosses/stage_3_boss.c), in the cemetery's palette
     # (page 8): C4 the first, who carries the other on his shoulders (12 animations), and C3 the second (11). Their

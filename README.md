@@ -96,7 +96,9 @@ every third round the last move), the attack from high or low in a jump, the jum
 together), the third move at once after four quick presses of the stick, and their walking speed. The rest of
 what a character does (the jump itself, the throw, what happens when it is hit) is one turtle's with the
 character's sprites: Lisa as Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have
-their own voices when they attack, are hurt, are defeated, are knocked flying and eat a pizza.
+their own voices when they attack, are hurt, are defeated, are knocked flying and eat a pizza. Bart wears the show's
+red shirt, not that game's light blue one, in play and in Krustyland's cliff scene, from a palette row of his own
+(the four share one there, and its shirt's pen is in Marge's and Lisa's costumes too).
 
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
@@ -313,7 +315,10 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   cliff's top, and Smithers dropping off it, then each player's family member in turn (Marge, Homer, Bart and Lisa
   by the seat, or the extra character the player is), screaming and falling into the distance; then the cliff's
   face scrolling up past the family, and all of it growing dark. Attack or jump skips it after its first four
-  seconds. Then the turtle game's stages follow.
+  seconds. Then the turtle game's stages follow. Smithers is in the show's colours in both, not that game's (brown
+  hair, not blue; an olive jacket, not white; teal trousers, not grey; a white shirt, not pink; a purple bow tie,
+  not red; black shoes and white socks), from a palette row of his own, so that Lisa and Maggie, who share his row
+  there, keep theirs.
 
 ### The cemetery, the other game's third stage
 

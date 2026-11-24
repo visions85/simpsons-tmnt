@@ -34,7 +34,7 @@ from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 from mapping import THROW_AWAY, TAKING, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
-from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS
+from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, ROW_COLOURS, ROW_COPIES
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -106,14 +106,187 @@ def split(w, h):
     return split(w, h // 2) + [(x, y + h // 2, a, b) for x, y, a, b in split(w, h - h // 2)]
 
 
+def pen_areas(im, pen):
+    """The areas of pen 'pen' in a sprite's pens (touching across corners too): each its pixels and the pens of the
+    pixels about it"""
+    h, w = im.shape
+    seen = np.zeros(im.shape, bool)
+    for y, x in zip(*np.nonzero(im == pen)):
+        if seen[y, x]:
+            continue
+        seen[y, x] = True
+        todo, area, about = [(y, x)], [], set()
+        while todo:
+            a, b = todo.pop()
+            area.append((a, b))
+            for c in range(max(0, a - 1), min(h, a + 2)):
+                for d in range(max(0, b - 1), min(w, b + 2)):
+                    if im[c, d] == pen and not seen[c, d]:
+                        seen[c, d] = True
+                        todo.append((c, d))
+                    elif im[c, d] != pen:
+                        about.add(int(im[c, d]))
+        yield area, about
+
+
+def smithers_pens(im):
+    """Smithers' sprite's pens for his row of the show's colours (SMITHERS_COLOURS). That game's palette for him
+    gives one pen to things of his the show colours apart, which here have to be pens apart, by what they touch:
+    - his jacket's white (1) is the white of his teeth (small, in his face: 13 about them), of Maggie's eyes and of
+      what he carries (touching none of his bow tie 5, his shirt 7, his jacket's lines 9 or his shirt's lines 14):
+      those to his shirt's white (7), and the grey lines between his teeth (9) to a grey of their own (3)
+    - his trousers' grey (9) is his jacket's lines too (lines in the white, most of their pixels beside it): those
+      to the outline (2)
+    - his bow tie's red (5) is his tongue's too: the bow tie (touching his shirt, 7) to a pen of its own (6), his
+      glasses' white (6) to his shirt's (7)
+    - his shirt's lines (14, touching his shirt 7) are his mouth's and his cape lining's red too: those to the
+      outline (2)
+    - his shoes' tan (8) is the lines in his skin and Maggie's too: his shoes (less than half of them beside skin,
+      13, as lines in it are) to a pen of their own (15), and the bits of skin above them (small, touching them), his
+      socks, to white (7)"""
+    out = im.copy()
+    out[im == 6] = 7
+    for area, about in pen_areas(im, 1):
+        if not about & {5, 7, 9, 14} or (13 in about and len(area) <= 12):
+            for a, b in area:
+                out[a, b] = 7
+        if 13 in about and len(area) <= 12:
+            for a, b in area:
+                near = out[max(0, a - 1):a + 2, max(0, b - 1):b + 2]
+                near[im[max(0, a - 1):a + 2, max(0, b - 1):b + 2] == 9] = 3
+    for area, about in pen_areas(im, 9):
+        beside = sum(1 for a, b in area if (im[max(0, a - 1):a + 2, max(0, b - 1):b + 2] == 1).any())
+        if 1 in about and 2 * beside > len(area):
+            for a, b in area:
+                if out[a, b] == 9:
+                    out[a, b] = 2
+    for area, about in pen_areas(im, 5):
+        if 7 in about:
+            for a, b in area:
+                out[a, b] = 6
+    for area, about in pen_areas(im, 14):
+        if 7 in about:
+            for a, b in area:
+                out[a, b] = 2
+    shoes = np.zeros(im.shape, bool)
+    for area, about in pen_areas(im, 8):
+        skin = sum(1 for a, b in area if (im[max(0, a - 1):a + 2, max(0, b - 1):b + 2] == 13).any())
+        if 2 * skin < len(area):
+            for a, b in area:
+                out[a, b] = 15
+                shoes[a, b] = True
+    for area, about in pen_areas(im, 13):
+        if len(area) <= 16 and any(shoes[max(0, a - 1):a + 2, max(0, b - 1):b + 2].any() for a, b in area):
+            for a, b in area:
+                out[a, b] = 7
+    return out
+
+
+def bart_pens(im, shading=14):
+    """Bart's sprite's pens for his row of the show's colours (OWN_ROWS): that game's palette gives his shirt's
+    shading lines the pen of his shorts and shoes (8), which in the show are apart (a red shirt, blue shorts); the
+    areas of it (side by side, not across corners) most of whose pixels are beside his shirt (7) go to a red of their
+    own ('shading': 14 in his row; in the cliff scene's row, ROW_COLOURS, 9)"""
+    out = im.copy()
+    h, w = im.shape
+    seen = np.zeros(im.shape, bool)
+    for y, x in zip(*np.nonzero(im == 8)):
+        if seen[y, x]:
+            continue
+        seen[y, x] = True
+        todo, area, beside = [(y, x)], [], 0
+        while todo:
+            a, b = todo.pop()
+            area.append((a, b))
+            near = [(c, d) for c, d in ((a - 1, b), (a + 1, b), (a, b - 1), (a, b + 1)) if 0 <= c < h and 0 <= d < w]
+            beside += any(im[c, d] == 7 for c, d in near)
+            for c, d in near:
+                if im[c, d] == 8 and not seen[c, d]:
+                    seen[c, d] = True
+                    todo.append((c, d))
+        if 2 * beside > len(area):
+            for a, b in area:
+                out[a, b] = shading
+    return out
+
+
+def frame_marks(cells, sprs):
+    """Where a frame's shadow (pen 15: its top) and its foot are, on the screen from the object's point, for the
+    pens' splits that go by the whole frame (FRAME_SPLITS)"""
+    pens, _, ox, oy = G.compose(cells, sprs)
+    marks = {'foot': int(np.nonzero(pens.any(axis=1))[0].max()) - oy if pens.any() else 0}
+    ys, _ = np.nonzero(pens == 15)
+    if len(ys):
+        marks['shadow_top'] = int(ys.min()) - oy
+    return marks
+
+
+def barney_pens(im, ys, xs, marks):
+    """Barney's sprite's pens for Moe's Tavern's row of the show's colours (ROW_COLOURS): that game draws his sandals
+    in the brown of his hair's strokes (3), his shirt's pen (4) and his skin's shading (2). By the frame ('ys' the
+    screen's rows of the sprite's, 'marks' the frame's, frame_marks): from a little above the top of his shadow (or
+    his frame's last twelve rows, with none) are his sandals, the brown to his jeans' blue (7), the shirt's pen to
+    white (10), the shading to his jeans' dark blue (8)"""
+    out = im.copy()
+    for r, y in enumerate(ys):
+        line, was = out[r], im[r]
+        if y >= (marks['shadow_top'] - 6 if 'shadow_top' in marks else marks['foot'] - 12):
+            line[was == 3] = 7
+            line[was == 4] = 10
+            line[was == 2] = 8
+    return out
+
+
+OWN_PENS = {2: bart_pens}
+FRAME_SPLITS = {'barney': barney_pens}
+PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9)}
+g_own = None    # (while a character with a row of its own is made: its row, its sprites' codes and its pens' split)
+
+
+def own_row(sp, simpsons_kind):
+    """What a character with a row of its own in the extra palette's first page (OWN_ROWS) needs while its sprites
+    are made: that row, the codes of the sprites of its sets (its own and its portrait set) that are drawn in its
+    row 0 there, and how its pens are split; None for the others"""
+    if simpsons_kind not in OWN_ROWS:
+        return None
+    codes = set()
+    for kind in (simpsons_kind, PORTRAIT_KIND + simpsons_kind):
+        bank_s, table = Sp.anim_set(sp, kind)
+        for animation in Sp.anim_table(sp, bank_s, table):
+            for f in Sp.frames(sp, bank_s, animation):
+                if not f['end']:
+                    codes.update(s['code'] & 0x7FFF for s in Sp.sprites(sp, bank_s, f['sl'], f['n']) if s['col'] == 0)
+    return dict(row=OWN_ROWS[simpsons_kind][0], codes=codes, pens=OWN_PENS[simpsons_kind])
+
+
 def convert_list(cells, bank, sprs, rows=None, page=0):
     """A Simpsons sprite list as TMNT sprite list entries (8 bytes each); 'rows' gives the extra palette's row for a
-    sprite palette of the other game's; 'page' is a page of the extra palette past its first, which has the
-    other game's sixteen sprite palettes of one of its scenes as they are"""
+    sprite palette of the other game's, or a (page, row) of another page's that its cells are drawn with, and a
+    third, the name of how their pens are split for that row (PEN_SPLITS); 'page' is a page of the extra palette
+    past its first, which has the other game's sixteen sprite palettes of one of its scenes as they are"""
     out = []
+    marks = None
     for s in sprs:
         size = s['attr'] & 15
         im = cells.sprite(s['code'], size)
+        own = g_own if g_own and not page and s['col'] == 0 and (s['code'] & 0x7FFF) in g_own['codes'] else None
+        row = own['row'] if own else (rows or {}).get(s['col'], s['col'] if page else min(s['col'], 8))
+        cell_page = page
+        if isinstance(row, tuple):      # (a row of another page's: its cells are drawn with that page)
+            cell_page, row, *splits = row
+            for name in splits:
+                if name in FRAME_SPLITS:        # (by where its pixels are in the whole frame)
+                    if marks is None:
+                        marks = frame_marks(cells, sprs)
+                    tall, wide = im.shape
+                    flips_x = bool(s['code'] & 0x8000) ^ bool(s['attr'] & 0x10)
+                    ys = -s['y'] - tall // 2 + (np.arange(tall)[::-1] if s['attr'] & 0x20 else np.arange(tall))
+                    xs = s['x'] - wide // 2 + (np.arange(wide)[::-1] if flips_x else np.arange(wide))
+                    im = FRAME_SPLITS[name](im, ys, xs, marks)
+                else:
+                    im = PEN_SPLITS[name](im)
+        if own:
+            im = own['pens'](im)
         h, w = im.shape[0] // 16, im.shape[1] // 16
         flip_x = bool(s['code'] & 0x8000) ^ bool(s['attr'] & 0x10)
         flip_y = bool(s['attr'] & 0x20)
@@ -134,10 +307,9 @@ def convert_list(cells, bank, sprs, rows=None, page=0):
                 if flip_y if down else flip_x:
                     index = len(pieces) - 1 - index
                 part = (8 if down else 0) | (1 + (2 + index if len(pieces) == 4 else index))
-            code = CELL_BASE + bank.place(sub, page)
+            code = CELL_BASE + bank.place(sub, cell_page)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
-            row = (rows or {}).get(s['col'], s['col'] if page else min(s['col'], 8))
             colour = (row & 15) | ((code >> 13) & 7) << 4
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0) | part, sx, -sy))
@@ -227,6 +399,8 @@ def convert_sunk(cells, bank, sprs, part):
     rows = 0
     if part > 0:
         pens, palettes, ox, oy = G.compose(cells, sprs)
+        if g_own:           # (a character with a row of its own: its pens split, its row 0 its row)
+            pens = np.where(palettes == 0, g_own['pens'](pens), pens)
         filled = np.flatnonzero(pens.any(axis=1))
         pens, palettes = pens[filled[0]:], palettes[filled[0]:]         # (from its first row with a pixel)
         rows = max(1, int(round(part * pens.shape[0])))
@@ -240,7 +414,8 @@ def convert_sunk(cells, bank, sprs, part):
                     continue
                 used = palettes[top:top + 16, left:left + 16][part != 0]
                 code = CELL_BASE + bank.place(cell)
-                colour = min(int(np.bincount(used).argmax()), 8) | ((code >> 13) & 7) << 4
+                row = min(int(np.bincount(used).argmax()), 8)
+                colour = (g_own['row'] if g_own and row == 0 else row) | ((code >> 13) & 7) << 4
                 out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, colour, 0, left - ox, rows - top))
     if not out:
         code = CELL_BASE + bank.place(np.zeros((16, 16), dtype=np.uint8))
@@ -316,12 +491,15 @@ def typed_text(lines, column):
 
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
-               marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None):
+               marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None,
+               set_rows=None):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
     it strikes; an animation that goes back to a frame of its own goes round, the others stay on their last). Its
-    body box is 'body_box', or for the animations 'bodies' names (by their number in the block) the one it gives"""
+    body box is 'body_box', or for the animations 'bodies' names (by their number in the block) the one it gives;
+    'set_rows' gives the rows (as 'rows') for the extras of a set it names, by the set's kind, or of one animation of
+    it, by its kind and number"""
     kind, behaviour, setup = kind or GOON_KIND, behaviour or GOON_BEHAVIOUR, setup or GOON_SETUP
     strikes = GOON_STRIKES if strikes is None else strikes
     waits = GOON_STRIKE_WAITS if waits is None else waits
@@ -336,14 +514,17 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     sets = [(bank_s, address, 0) for address in animations]
     if only:                # (a set of many things of which the enemy is a few animations: the others are its first)
         sets = [(bank_s, animations[number if number in only else only[0]], 0) for number in range(len(animations))]
+    rows_of = [rows] * len(sets)
     for other, number, box in extras:       # (animations of other sets, a box on every frame of one or none)
         bank_o, table_o = Sp.anim_set(sp, other)
         sets.append((bank_o, Sp.anim_table(sp, bank_o, table_o)[number], 0))
+        rows_of.append((set_rows or {}).get((other, number), (set_rows or {}).get(other, rows)))
         boxes.append(box)
         always.append(box is not None)
     if charge:              # (and one more, the last: an animation of the set with a strike's box on every frame,
         #                      its charge; from a frame of it on, when a third number says which)
         sets.append((bank_s, animations[charge[0]], charge[2] if len(charge) > 2 else 0))
+        rows_of.append(rows)
         boxes.append(charge[1])
         always.append(True)
     set_animations = animations
@@ -371,9 +552,9 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         addresses.append(base + head + len(body))
         places = []
         for i, f in enumerate(shown):
-            key = (bank_f, f['sl'], f['n'])
+            key = (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())))
             if key not in lists:
-                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows, page) or convert_sunk(cells, bank, [], 0)
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page) or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, (bodies or {}).get(number, body_box))
             if strike is not None and i >= strike and (number not in marked or f['flip']):
@@ -392,7 +573,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         else:
             body += b'\0\0'
         for i, f in enumerate(shown):
-            lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'])))
+            lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())))))
     if len(body) & 1:
         body += b'\0'
     # the sprite lists after the animations, and each frame pointed at its own
@@ -808,7 +989,9 @@ def main():
     blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4)
     profiles = []
     report = []
+    global g_own
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
+        g_own = own_row(sp, simpsons_kind)
         base = DATA_BASE + len(blob)
         made, start, end, animations_made, lists_made, _ = build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base)
         struct.pack_into('>III', blob, RECORD * index, base, start, end)
@@ -828,6 +1011,8 @@ def main():
         # the icon for the player's box: 32 by 16 pixels across the eyes of the portrait set's small head
         small = [f for f in Sp.frames(sp, bank_p, Sp.anim_table(sp, bank_p, table_p)[ICON_ANIMATION]) if not f['end']][0]
         pens, rows_used, _, _ = G.compose(cells, Sp.sprites(sp, bank_p, small['sl'], small['n']))
+        if g_own:
+            pens = np.where(rows_used == 0, g_own['pens'](pens), pens)
         eyes = np.flatnonzero((pens == ICON_EYE_PEN).any(axis=1))
         middle = int(eyes.mean()) if len(eyes) else pens.shape[0] // 2
         top = max(0, min(pens.shape[0] - 16, middle - 7))
@@ -839,9 +1024,11 @@ def main():
         head = convert_list(cells, bank, Sp.sprites(sp, bank_p, small['sl'], small['n']))
         struct.pack_into('>II', blob, RECORD * index + 32, DATA_BASE + len(blob), len(head))
         blob += b''.join(head)
-        struct.pack_into('>I', blob, RECORD * index + 20, min(row, 8) << 16 | (CELL_BASE + bank.place(icon)))
+        row = g_own['row'] if g_own and row == 0 else min(row, 8)
+        struct.pack_into('>I', blob, RECORD * index + 20, row << 16 | (CELL_BASE + bank.place(icon)))
         if len(blob) & 1:
             blob += b'\0'
+        g_own = None
         report.append(f"{name}: set {base:06X}, {animations_made} animations, {lists_made} sprite lists, "
                       f"cells so far {bank.next}")
     # the profiles: the character's portrait as a still animation, and its pages of the Simpsons program's profile
@@ -875,6 +1062,7 @@ def main():
     # the characters' sets with each weapon in hand, then the block of the things to pick up
     weapon_sets = {}
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
+        g_own = own_row(sp, simpsons_kind)
         for weapon in WEAPONS:
             if len(blob) & 1:
                 blob += b'\0'
@@ -882,6 +1070,7 @@ def main():
             made, _, _, _, lists_made, delay = build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon)
             weapon_sets[(index, weapon)] = (base, delay)
             blob += made
+        g_own = None
         report.append(f"{name}: its sets with the weapons, cells so far {bank.next}")
     if len(blob) & 1:
         blob += b'\0'
@@ -923,6 +1112,12 @@ def main():
             shade = (0.30 * r + 0.59 * g + 0.11 * b) / 255.0
             palette += struct.pack('>H', int(tint[0] * shade) >> 3 | (int(tint[1] * shade) >> 3) << 5 | (int(tint[2] * shade) >> 3) << 10)
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
+    # ... but for the rows of their own of characters in the show's colours (OWN_ROWS): row 0 with their colours
+    for row, colours in OWN_ROWS.values():
+        palette[32 * row:32 * row + 32] = palette[0:32]
+        for pen, c in colours.items():
+            struct.pack_into('>H', palette, 32 * row + 2 * pen,
+                             int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
     # then a page a scene of the other game's (STAGE_PAGES): its sixteen sprite palettes as its palette set loads
     # them (the set's loads that go to its sprite palettes, at 0000 on in its palette RAM; 32 bytes a row, the
     # words as the turtle game's), for its enemies of that scene
@@ -937,6 +1132,19 @@ def main():
                 count = min(count, 16 - destination // 32)
                 rows_of_page[destination:destination + 32 * count] = sp[Sp.place(0x2D, source):Sp.place(0x2D, source) + 32 * count]
         palette += bytes(page * 16 * 32 - len(palette)) + rows_of_page
+    # ... and rows of those pages made copies of others (ROW_COPIES), then colours of rows changed to the show's
+    # (ROW_COLOURS)
+    for (page, row), (from_page, from_row) in ROW_COPIES.items():
+        at, source = (16 * page + row) * 32, (16 * from_page + from_row) * 32
+        palette[at:at + 32] = palette[source:source + 32]
+    for (page, row), colours in ROW_COLOURS.items():
+        for pen, c in colours.items():
+            struct.pack_into('>H', palette, (16 * page + row) * 32 + 2 * pen,
+                             int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
+    # ... and Smithers' row of the show's colours, in its page (SMITHERS_ROW)
+    at = (16 * SMITHERS_ROW[0] + SMITHERS_ROW[1]) * 32
+    palette[at:at + 32] = b''.join(struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
+                                   for c in SMITHERS_COLOURS)
     os.makedirs(out, exist_ok=True)
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),
     # then the samples, 8 bits unsigned
