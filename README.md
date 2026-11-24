@@ -315,7 +315,7 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   face scrolling up past the family, and all of it growing dark. Attack or jump skips it after its first four
   seconds. Then the turtle game's stages follow.
 
-### The cemetery, the other game's third stage (under way)
+### The cemetery, the other game's third stage
 
 That game's third stage, the Springfield Discount Cemetery, is two parts: a forest, then the cemetery itself. **The
 forest is in** (`stage3.bin`; that game's step 6, its map scene 86, whose maps and blocks are scene 85's): its
@@ -339,9 +339,12 @@ the door opens, the two come out of it and it shuts behind them, with their tune
 go each for a player, strike from close in (one of them further against a player down, the other leaping off across
 the screen), taunt a player who is down, and every while one jumps onto the other's shoulders and he fights carrying
 it until a blow knocks both away apart. Hit hard or beaten they are knocked away; once both lie beaten their
-defeat's tune plays, they blink out, the door opens again, the stage is over and the turtle game's stages follow.
-To come: the crypt slabs going by in the shaft, the barrels in the corridor and the closing scene. `TMNT_NO_BOSS=1`
-leaves the gangsters out (the stage ends at the corridor's end once its enemies are beaten).
+defeat's tune plays, they blink out and the door opens again. Then its closing scene, as there: the players are
+taken and walk off through the door, and once all are in the stage is over and the turtle game's stages follow
+(there, Moe's Tavern is next). On the way down the plaques of the shaft's floors go by behind the elevator, and the
+corridor has that game's barrels: standing where they stood there, a raised floor to stand on, broken by a blow,
+some with an apple or an orange in them (by the players' scores, as there). `TMNT_NO_BOSS=1` leaves the gangsters
+and the closing scene out (the stage ends at the corridor's end once its enemies are beaten).
 
 ### The other game's stage engine
 

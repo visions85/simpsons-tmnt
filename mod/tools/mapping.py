@@ -545,6 +545,13 @@ MORE_GOONS = (
     # ... and the door they come out of (objects/boss_door.c), the set 13's: shut (its animation 05), open (06) and
     # the open door's other half (07), after the set's first
     dict(kind=0x13, table_size=1, page=8, strikes={}, flying={}, extras=((0x13, 0x05, None), (0x13, 0x06, None), (0x13, 0x07, None))),
+    # ... the barrels in its corridor (objects/obstacles.c, cemetery_obstacle): the set 05's barrel (06; 00 its burst),
+    # in the palette every scene has, with a body of the turtle game's box 20 (10 a side, 16 high: that game's floor
+    # raised two steps under it), to stand on and to break
+    dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x06, 0x07), body_box=20),
+    # ... and the plaques of the shaft's floors that go by behind the elevator (stage_props.c, cemetery_piece: the
+    # set C6's animations 00 to 0A, one a floor), in the cemetery's palette
+    dict(kind=0xC6, table_size=12, page=8, strikes={}, flying={}),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

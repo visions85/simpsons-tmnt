@@ -13,8 +13,9 @@
 # spawn level must go past four players' (to 7: players 5 to 8 count). The third stage's forest (TMNT_STAGE=3), with
 # the other game's characters: 60 or more enemies from its list, its 8 locks, its 4 waves, its lightning at its end,
 # Foot soldiers beside them, and then what follows it. The cemetery (TMNT_STAGE=4), with the other game's
-# characters: its elevator's enemies (15 or more), its boss, the two gangsters, out of their door, one carrying the
-# other at least once, both beaten, and then the turtle game's first area. Ends with 1 when a run is not so.
+# characters: its elevator's enemies (15 or more), its six floors' plaques going by, a barrel of its corridor broken,
+# its boss, the two gangsters, out of their door, one carrying the other at least once, both beaten, its closing scene
+# (the players through the door), and then the turtle game's first area. Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
@@ -98,19 +99,23 @@ awk '
 			bad ? "FAILED" : "passed", came, locks, waves, foot, lightning ? "its lightning" : "NO LIGHTNING",
 			after ? "on after it" : "NOTHING AFTER IT"
 	}' "$results/forest" > "$results/5"
-# the cemetery (TMNT_STAGE=4): its elevator's enemies, the two gangsters out of their door, carrying, beaten, and then
-# the turtle game's first area
+# the cemetery (TMNT_STAGE=4): its elevator's enemies, its plaques, a barrel broken, the two gangsters out of their door,
+# carrying, beaten, its closing scene, and then the turtle game's first area
 awk '
 	/comes in on the other game/ && !/type (59|60),/ { came++ }
+	/the cemetery.s plaque [0-9] comes/ { plaques++ }
+	/the cemetery.s barrel [0-9] breaks/ { barrels++ }
+	/the cemetery.s closing scene is over/ { closing = 1 }
 	/gangster comes out of the door/ { out++ }
 	/gangster carries the other/ { carried = 1 }
 	/the gangsters are beaten/ { beaten = 1 }
 	beaten && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
 	END {
-		bad = came < 15 || out < 2 || !carried || !beaten || !after
-		printf "the cemetery, the other game'"'"'s characters: %s %d enemies from its list, %d gangsters out of their door, %s, %s, %s\n",
-			bad ? "FAILED" : "passed", came, out, carried ? "one carrying the other" : "NEVER CARRYING",
-			beaten ? "both beaten" : "NOT BEATEN", after ? "the turtle game after it" : "NOTHING AFTER IT"
+		bad = came < 15 || plaques < 6 || barrels < 1 || out < 2 || !carried || !beaten || !closing || !after
+		printf "the cemetery, the other game'"'"'s characters: %s %d enemies from its list, %d plaques, %d barrels broken, %d gangsters out of their door, %s, %s, %s, %s\n",
+			bad ? "FAILED" : "passed", came, plaques, barrels, out, carried ? "one carrying the other" : "NEVER CARRYING",
+			beaten ? "both beaten" : "NOT BEATEN", closing ? "its closing scene over" : "NO CLOSING SCENE",
+			after ? "the turtle game after it" : "NOTHING AFTER IT"
 	}' "$results/cemetery" > "$results/6"
 cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"
 if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"; then
