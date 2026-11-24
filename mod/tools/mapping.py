@@ -387,6 +387,20 @@ MOES_LOOKS = [(0x0F, 0x0E), (0x0F, 0x0F), (0x0F, 0x10), (0x10, 0x08), (0x0F, 0x1
 # the doors strike as they swing open (door_kind_0f_open: attack 08, which knocks a player down): a box 24 a side of
 # the door's middle, from the ground to 56 up, 8 deep, as Springfield's shop door's
 MOES_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x15): (0, 24, 0, 56, 8)}
+# Dreamland's letters (the set 05's animations, flying: its star, M, A, G, I, E, !), the mod's types 78 to 84, and its
+# things' looks: the flag on its school's pole (the prop 3D's 7: 12's 12, waving)
+DREAMLAND_LETTERS = (0x16, 0x1A, 0x1E, 0x22, 0x2A, 0x26, 0x2E)
+DREAMLAND_LOOKS = ((0x12, 0x12),)
+# ... and its boss's looks past its own set's (BA's) 12: BB's 84 to 8B, D0's 80 to 8A, D1's, 04's 80; and their blows
+DREAMLAND_BOSS_LOOKS = tuple((0xBB, n) for n in range(0x04, 0x0C)) + tuple((0xD0, n) for n in range(0x00, 0x0B)) + \
+    tuple((0xD1, n) for n in (0x00, 0x01, 0x03, 0x04, 0x05, 0x07, 0x08, 0x09, 0x0B, 0x0D)) + ((0x04, 0x00),)
+# (the animations of the other game's that are a shadow, drawn in its shadow pen: here this game's shadows, which
+# darken what is under them; Dreamland's boss's, D1's 00)
+SHADOW_LOOKS = ((0xD1, 0x00),)
+DREAMLAND_SLAM = (0, 0x20, 0, 0x10, 0x10)
+DREAMLAND_LINK = (0, 0x10, -0x10, 0x10, 0x10)
+DREAMLAND_BOSS_BOXES = {(0xBB, 0x04): DREAMLAND_SLAM, (0xD1, 0x03): (0, 8, -4, 4, 4), (0x04, 0x00): (0, 0x10, 0, 0x20, 0x10),
+                        (0xD1, 0x09): DREAMLAND_LINK, (0xD1, 0x0B): DREAMLAND_LINK, (0xD1, 0x0D): DREAMLAND_LINK}
 MORE_GOONS = (
     dict(kind=0x84, behaviour=0x29D37, setup=0x29E5D),
     dict(kind=0x82, behaviour=0x29D8F, setup=0x29E6F, table_size=40, rows={4: 6},
@@ -678,6 +692,32 @@ MORE_GOONS = (
          set_rows={0: {0: (0, 0)}, 1: {0: (0, 0)}, 2: {0: (0, OWN_ROWS[2][0], 'bart')}, 3: {0: (0, 0)}, 0xB1: {0: (0, 0)},
                    0xA4: {3: SMITHERS_ROW + ('smithers',)}},
          extras=tuple((kind, number, None) for kind, number in BUTTE_CLOSING)),
+    # B9: Dreamland's Marge cloud (that game's objects/marge_cloud.c, type F9), its 8 animations (80 to 87: risen as a
+    # little cloud, coming up, standing, nagging, its swing, flinching, puffing away, sinking), in the stage's palette
+    # (page 5). Its swing (84) strikes on its marked frames with the box its wind-up takes (03DF9E: 20 a side, 39 in
+    # front, 16 high, 8 deep)
+    dict(kind=0xB9, table_size=8, page=5, strikes={}, flying={}, marked={0x04: (0x27, 0x14, 0, 0x10, 8)}),
+    # Dreamland's letters that fall in, spelling MAGGIE!, and the star (dreamland_obstacle, 02DF47: the set 05's 96,
+    # 9A, 9E, A2, AA, A6 and AE flying and held, each its next but one lying, its next its landing), things to throw
+    # as Springfield's, in its palette
+) + tuple(dict(kind=0x05, table_size=1, page=5, strikes={}, flying={},
+               extras=((0x05, letter + 2, None), (0x05, letter, (0, 16, 4, 8, 16)), (0x05, letter + 1, None)))
+          for letter in DREAMLAND_LETTERS) + (
+    # ... and its things (DREAMLAND_LOOKS), in its palette, look n the set's animation n + 1
+    dict(kind=0x0F, table_size=1, page=5, strikes={}, flying={}, extras=tuple((kind, number, None) for kind, number in DREAMLAND_LOOKS)),
+    # BA: Dreamland's boss (that game's bosses/dreamland_boss.c and its pieces, dreamland_boss_objects.c): its first and
+    # last forms' 12 animations (80 to 8B), then its second form's (BB's 84 to 8B), its third's (D0's 80 to 8A), its
+    # pieces' (D1's: the shadow, its remains, the ball it spits, the ball's trail, a piece popping, a piece flung, its
+    # burst, the chain's three links) and the ball's burst (04's 80), in the stage's palette. Its blows, out while its
+    # code strikes: its slams and its charge (035770: 32 a side, 16 deep, 16 high) on its landing, knocked and running
+    # animations, and its second form's landing; the ball (035780: 8 a side, 4 deep, 8 high), its burst (035788: 16 a
+    # side, 16 deep, 32 high) and the chain's links (035958: 16 a side, 16 deep, 32 high about it). Its body the big
+    # box. Its tables: the program's from its levels by the players (035754) to the table of sines its chain's path
+    # takes (035FA3), whole, its chain's paths among them
+    dict(kind=0xBA, table_size=12, page=5, strikes={}, body_box=WRESTLER_BODY_BOX,
+         flying={0x00: DREAMLAND_SLAM, 0x05: DREAMLAND_SLAM, 0x06: DREAMLAND_SLAM},
+         extras=tuple((kind, number, DREAMLAND_BOSS_BOXES.get((kind, number))) for kind, number in DREAMLAND_BOSS_LOOKS),
+         tables=(0x35754, 0x35FE3)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

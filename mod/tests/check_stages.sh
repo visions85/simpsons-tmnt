@@ -24,7 +24,12 @@
 # (1980 across), its tune's eight parts, its things (8 or more come: its tree, whose beehive falls and lets its swarm
 # out, Nelson, the gorge rocks, the bluebird, the boulder landing, the bear peeking, Sideshow Bob, his roast eaten),
 # its boss, the bear, out of his cave, charging, beaten and the man in the bear suit, the stage over, its closing
-# scene (Maggie floating in and carried off) and its end scene over, and then the turtle game's first area.
+# scene (Maggie floating in and carried off) and its end scene over, and then the sixth stage. Dreamland
+# (TMNT_STAGE=7), with the other game's characters (mod/tests/butte.txt): 35 or more enemies from its list (its
+# donuts by their three ways in, its men in yellow suits, its saxophones, its devils on clouds), its Marge clouds
+# (6 or more rising, 4 or more beaten), its letters falling in (the star and the seven of MAGGIE!), the flag on its
+# school, its locks, its boss dropping in, through its four forms, its chain out, beaten and gone, the stage over,
+# its closing scene (the dream growing white, the family waking) over, and then the turtle game's first area (12000 frames more than the others: its boss's fight is long).
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -34,11 +39,11 @@ frames=${1:-40000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-# run NAME STAGE CHARACTERS [SCRIPT]: the run's log lines that count
+# run NAME STAGE CHARACTERS [SCRIPT [FRAMES]]: the run's log lines that count
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
-		--script "$here/${4:-stages.txt}" --frames "$frames" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene" > "$results/$1"
+		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
+		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -82,6 +87,7 @@ run forest 3 4,5,6,7 &
 run cemetery 4 4,5,6,7 &
 run moes 5 4,5,6,7 &
 run butte 6 4,5,6,7 butte.txt &
+run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -157,7 +163,7 @@ awk '
 			over ? "the stage over" : "THE STAGE NOT OVER", after ? "Springfield Butte after it" : "NO BUTTE AFTER IT"
 	}' "$results/moes" > "$results/7"
 # Springfield Butte (TMNT_STAGE=6): its enemies, its locks, its waves, its camera up and at its end, its tune's parts,
-# the stage over, then the turtle game's
+# the stage over, then Dreamland
 awk '
 	/comes in on the other game/ { came++ }
 	/a lock while/ { locks++ }
@@ -179,11 +185,11 @@ awk '
 	/Springfield Butte.s closing scene is over/ { closing = 1 }
 	/Springfield Butte.s end scene is over/ { end_scene = 1 }
 	/the stage is over/ { over = 1 }
-	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	end_scene && /the camera starts at 0, 0/ { after = 1 }      # (the sixth stage after it: Dreamland)
 	END {
 		bad = came < 40 || locks < 5 || !waves || high < 24 || most < 1980 || parts < 8 || !over || !after \
 			|| things < 8 || !hive || !swarm || !bird || !boulder || !bob || !bear || charges < 1 || !beaten || !man || !maggie || !carried || !closing || !end_scene
-		printf "Springfield Butte, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %s, its camera up to %d and across to %d, %d parts of its tune, %d things (%s, %s, %s, %s, %s), %s, %d charges, %s, %s, %s, %s, %s, %s\n",
+		printf "Springfield Butte, the other game'"'"'s characters: %s %d enemies from its list, %d locks, %s, its camera up to %d and across to %d, %d parts of its tune, %d things (%s, %s, %s, %s, %s), %s, %d charges, %s, %s, %s, %s, %s, %s, %s\n",
 			bad ? "FAILED" : "passed", came, locks, waves ? "its waves over" : "ITS WAVES NOT OVER", high, most, parts,
 			things, hive ? "the beehive down" : "NO BEEHIVE", swarm ? "its swarm out" : "NO SWARM",
 			bird ? "the bluebird" : "NO BLUEBIRD", boulder ? "the boulder down" : "NO BOULDER",
@@ -192,10 +198,44 @@ awk '
 			man ? "the man in the bear suit" : "NO MAN IN THE BEAR SUIT",
 			maggie && carried ? "Maggie carried off" : "NO MAGGIE CARRIED OFF", closing ? "its closing scene over" : "NO CLOSING SCENE",
 			end_scene ? "its end scene over" : "NO END SCENE",
-			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "Dreamland after it" : "NO DREAMLAND AFTER IT"
 	}' "$results/butte" > "$results/8"
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8"; then
+# Dreamland (TMNT_STAGE=7): its enemies, its donuts' ways in, its locks, the stage over, then the turtle game's
+awk '
+	/comes in on the other game/ && !/type (7[789]|8[0-4]),/ { came++ }
+	/comes in on the other game.s stage \(type (7[89]|8[0-4]),/ { letters++ }
+	/Marge cloud rises/ { risen++ }
+	/Marge cloud is beaten/ { beaten++ }
+	/Dreamland.s flag on its school.s pole comes/ { flag = 1 }
+	/Dreamland.s boss drops in/ { boss = 1 }
+	/Dreamland.s boss takes its next form \(phase [1-4]/ { forms++ }
+	/Dreamland.s boss puts out its chain/ { chain = 1 }
+	/Dreamland.s boss is gone/ { gone = 1 }
+	/Dreamland.s closing scene: the dream grows white/ { white = 1 }
+	/Dreamland.s closing scene: the family wakes/ { wakes = 1 }
+	/Dreamland.s closing scene is over/ { closing = 1 }
+	/comes in on the other game.s stage \(type 2[135],/ { suits++ }
+	/comes in on the other game.s stage \(type 20,/ { saxophones++ }
+	/comes in on the other game.s stage \(type 19,/ { devils++ }
+	/starts its way in 8 / { walk = 1 }
+	/starts its way in 9 / { flight = 1 }
+	/starts its way in 18 / { drop = 1 }
+	/a lock while/ { locks++ }
+	/the stage is over/ { over = 1 }
+	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	END {
+		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 6 || beaten < 4 \
+			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || locks < 7 || !over || !after
+		printf "Dreamland, the other game'"'"'s characters: %s %d enemies from its list (%d men in yellow suits, %d saxophones, %d devils), its donuts %s, %s and %s, %d Marge clouds risen and %d beaten, %d letters, %s, %s, %d of its forms, %s, %s, %s, %d locks, %s, %s\n",
+			bad ? "FAILED" : "passed", came, suits, saxophones, devils, walk ? "walking in" : "NOT WALKING IN",
+			flight ? "flying across" : "NOT FLYING ACROSS", drop ? "dropping in" : "NOT DROPPING IN", risen, beaten, letters,
+			flag ? "the flag on its school" : "NO FLAG", boss ? "its boss dropping in" : "NO BOSS", forms,
+			chain ? "its chain out" : "NO CHAIN", gone ? "the boss beaten and gone" : "THE BOSS NOT BEATEN",
+			white && wakes && closing ? "its closing scene over (the dream white, the family waking)" : "NO CLOSING SCENE", locks,
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+	}' "$results/dreamland" > "$results/9"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9"; then
 	rm -r "$results"
 	exit 1
 fi

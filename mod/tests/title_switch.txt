@@ -1,0 +1,12 @@
+# tmnt_console_headless --actions (mod/tests/check_console.sh): on the menu's title, RIGHT (the other game's title,
+# its theme and its stages), LEFT (the turtles' again) and RIGHT again; then UP UP DOWN DOWN LEFT (the Konami code
+# under way: its LEFT switches nothing)
+200 accept    # the presentation cut short: the menu at once
+520 right
+900 left
+1200 right
+1400 up
+1410 up
+1420 down
+1430 down
+1440 left

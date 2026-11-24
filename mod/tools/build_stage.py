@@ -380,7 +380,8 @@ def floor_block(rom_dir, layer):
 STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1, 'slot': 1, 'start': (0, 0)},
                   3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)},
                   5: {'scene': 5, 'slot': 5, 'start': (0, 0)},
-                  6: {'scene': 6, 'slot': 6, 'start': (0, 0)}}
+                  6: {'scene': 6, 'slot': 6, 'start': (0, 0)},
+                  7: {'scene': 8, 'slot': 9, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -450,6 +451,7 @@ def write(rom_dir, out_dir):
     write_stage4(rom_dir, out_dir)
     write_stage5(rom_dir, out_dir)
     write_stage6(rom_dir, out_dir)
+    write_stage7(rom_dir, out_dir)
 
 
 # Krustyland's stage broken open after its boss (stage_2_after_boss): layer B's columns of 8 from map x 680 to 85F
@@ -801,13 +803,112 @@ def write_stage6(rom_dir, out_dir):
     out += butte_end_block(pictures, used, len(rows), len(rows) + len(BUTTE_END_ROWS))
     end_rows = [None] * len(rows) + list(BUTTE_END_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW,
-                                      BUTTE_EFFECTS + ((0x10, end_rows), (0x11, end_rows)))[4:])
+                                      BUTTE_EFFECTS + ((0x10, end_rows), (0x11, end_rows), (0x12, end_rows), (0x13, end_rows)))[4:])
     out += floor_block(rom_dir, layers['a'])
     out += camera_block(rom_dir, 6)
     out += waves_block(rom_dir, BUTTE_WAVES, BUTTE_ENEMIES)
     with open(os.path.join(out_dir, 'stage6.bin'), 'wb') as file:
         file.write(out)
     print(f"stage6.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# Stage 6, Dreamland (that game's step 11: src/stages/stage_6.c, its scene 8, its camera's slot 9; its floor map from
+# layer B): its enemies by their type in its list 0, as the mod's types and ways in: F2 the devil on a cloud, FC the
+# saxophone, FD the donut (by its param: with bit 7, one of its twelve ways in, kind_b7_entrances: a wait, and its
+# flight across first (0 to 3), its drop from high up at the side (4 to 7) or its walk in (8 to 11)), F5 the men in
+# yellow suits (by its param:
+# with bit 7, one of their sixteen ways in, which also says which of the three, its number 80 and the way; else
+# they come as they do on the turtle game's stages), F9 the Marge cloud (the mod's type 77, at its place on the map:
+# it waits there unseen for a player), F8 its boss (the mod's type 86, at its place on the map). Its locks (list 3
+# type 00). Its things of its list
+# 1: the letters that fall in (F2, dreamland_obstacle: by its param, its look, its wait and its x on the screen from
+# dreamland_obstacle_drops, 02DF47; the mod's types 78 to 84 by the look, mapping.py's DREAMLAND_LETTERS), at their
+# place on the map, 224 up, after their wait; and the flag on its school's pole (3D, the prop 7: the mod's thing 0 of
+# its own, src/objects/mod_goon.c's Dreamland's things). (List 2's 2A, that game's script 4, a sign rising behind
+# the clouds, is not seen there: left out.)
+DREAMLAND_SCENE = 8
+MARGE_CLOUD, DROPS, FIRST_LETTER, DREAMLAND_BOSS = 77, 0x2DF47, 78, 86
+DROP, FALL = 9, 18
+DONUT_WAYS = (DROP, FALL, WALK)
+DONUT_WAITS = (0x08, 0x20, 0x38, 0x50)         # (kind_b7_entrances' waits, the same for each way's four)
+DREAMLAND_ENEMIES = {0xF2: (19, PLAIN), 0xFC: (20, PLAIN), 0xFD: (17, PLAIN)}
+SUITS = (21, 21, 21, 21, 23, 23, 23, 23, 25, 25, 25, 25, 21, 21, 21, 21)     # (their sixteen ways in's kinds)
+
+
+def dreamland_spawns(rom_dir):
+    import simpspawns
+    import simpprog
+    from mapping import DREAMLAND_LETTERS
+    prog = simpprog.load_prog(rom_dir)
+    made = []
+
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=0):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst)))
+
+    for record in simpspawns.decode_spawns(rom_dir, DREAMLAND_SCENE):
+        left = LEFT if record.get('side') == 'left' else 0
+        due, x, map_y = record['trigger_value'], record['x'], record.get('map_y') or 0
+        level, players = record.get('min_level') or 0, record.get('min_players') or 1
+        if record['list'] == 3 and record['type'] == 0x00:          # a lock
+            add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
+        elif record['list'] == 1 and record['type'] == 0xF2:        # a letter falling in
+            look, wait, at = prog[DROPS + 4 * record['param']], prog[DROPS + 4 * record['param'] + 1], \
+                struct.unpack('>H', prog[DROPS + 4 * record['param'] + 2:DROPS + 4 * record['param'] + 4])[0]
+            add(due, due + at - 0x40, map_y, record.get('z') or 0, FIRST_LETTER + DREAMLAND_LETTERS.index(look & 0x7F),
+                PLAIN, 0, 0, 1, PLACED, wait, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x3D and record['param'] == 7:      # the school's flag
+            add(due, x, map_y, record.get('z') or 0, THING, 0, record['param'], 0, 1, PLACED, lst=1)
+        elif record['list'] == 0 and record['type'] == 0xF8:        # its boss
+            add(due, x, map_y, 0, DREAMLAND_BOSS, PLAIN, 0, 0, 1, PLACED)
+        elif record['list'] == 0 and record['type'] == 0xF9:        # a Marge cloud
+            add(due, x, map_y, 0, MARGE_CLOUD, PLAIN, 0, level, players, PLACED)
+        elif record['list'] == 0 and record['type'] == 0xF5:        # a man in a yellow suit
+            param = record['param']
+            kind = SUITS[param & 0x0F] if param & 0x80 else SUITS[0]
+            add(due, x, map_y, 0, kind, PLAIN, 0x80 | (param & 0x0F) if param & 0x80 else 0, level, players, left)
+        elif record['list'] == 0 and record['type'] in DREAMLAND_ENEMIES:
+            kind, way = DREAMLAND_ENEMIES[record['type']]
+            wait, param = 0, record['param']
+            if record['type'] == 0xFD and param & 0x80 and (param & 0x7F) < 12:
+                way, wait = DONUT_WAYS[(param & 0x7F) // 4], DONUT_WAITS[param & 3]
+            add(due, x, map_y, 0, kind, way, 0, level, players, left, wait)
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+# ... its closing scene's second part (stage_6_wake: stage_end_show_players), the family waking on the lake's bank:
+# Springfield Butte's map scene's area 3 (A the bank, B the family), in the colours of set 89's (BUTTE_END_ROWS), as
+# 'CLF2' (butte_end_block); and its palette effects 12 and 13 (the water's colours going round), as 'SHD2's effects
+# 0 and 1 (the runtime's MOD_DREAM_BANK_A and _B; its boss's levels before them, which nothing asks for)
+DREAMLAND_WAKE_AREA = 3
+
+
+def write_stage7(rom_dir, out_dir):
+    """stage7.bin: Dreamland's backdrop, its enemies, its floor (from its layer B), its camera and its closing scene's
+    pictures"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    pictures = [simpstage.decode_layer(prog, layer, 'butte_end', DREAMLAND_WAKE_AREA) for layer in (0, 1)]
+    end_colours = simpstage.stage_palette(rom_dir, 'butte_end')
+    sky = end_colours[82][2]
+    layers = simpstage.decode_stage(rom_dir, 7)
+    # (its layer A, the starry sky, is 64 cells wide and wraps around (the K052109's own): here repeated as wide as B)
+    stars, width = layers['a'], layers['b']['width']
+    for key, value in list(stars.items()):
+        if isinstance(value, np.ndarray) and value.shape == (stars['height'], stars['width']):
+            stars[key] = np.tile(value, (1, -(-width // stars['width'])))[:, :width]
+    stars['width'] = width
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 7), pictures,
+                                   [end_colours[row] for row in BUTTE_END_ROWS] + [[sky] + [(0, 0, 0)] * 15], True)
+    out += dreamland_spawns(rom_dir)
+    out += butte_end_block(pictures, used, len(rows), len(rows) + len(BUTTE_END_ROWS))
+    end_rows = [None] * len(rows) + list(BUTTE_END_ROWS)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0xBA, BUTTE_HURT_ROW, ((0x12, end_rows), (0x13, end_rows)))[4:])
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 7)
+    with open(os.path.join(out_dir, 'stage7.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage7.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 def write_stage1(rom_dir, out_dir):

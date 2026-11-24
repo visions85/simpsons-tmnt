@@ -1,0 +1,8 @@
+# MOD test (mod/tests/check_console.sh): TMNT Arcade's attract with the stick: RIGHT (the other game's attract in its
+# place), LEFT (the turtles' again: the other game's held where it is), RIGHT (on from there)
+6900 press right1
+6905 release right1
+7000 press left1
+7005 release left1
+7100 press right1
+7105 release right1

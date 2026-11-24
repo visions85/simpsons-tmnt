@@ -40,11 +40,28 @@ row of eight boxes. In a game, START brings in another player at once, on their 
 one; a player out of lives who presses START chooses again ("1P < LISA >", left and right, attack or START), as
 the console's continue does with turtles. Without the other game's data, the choice is the four turtles as ever.
 
+**The title** chooses the game: on the menu's title, **left and right** switch between the turtle game's title and
+the other game's, **THE SIMPSONS**, with its music, and so between the two games' stages. The other game's title is
+its own attract's title screen (`mod/tools/simptitle.py`, from its ROM set: its sky, its two layers of clouds
+sliding apart a quarter of a pixel a frame and its logo, as that game draws them; "© KONAMI 1991" under the menu in
+its font), with its theme (that game's opening song, again each time it ends) in place of the menus' song. The
+choice is OPTIONS > MOD > GAME's, kept in `tmnt.ini`; the Konami code's LEFT and RIGHT on the menu switch nothing.
+
+**The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
+place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best
+players), in TMNT's attract (after the presentation, or after a while on the menu with nothing pressed) and in TMNT
+Arcade's, where left and right switch between the two attracts as they play. It is that game itself: the Simpsons
+decompilation, built into a library of its own (`runtime/src/mod_simpsons_game.c`, CMakeLists.txt's
+`mod_simpsons_game`) and run beside this game from its own assets (made from its ROM set by its tools; `mod/build.sh`
+copies them to `assets/simpsons/game`), a frame of it for each frame that shows it, held where it is while it does
+not (`runtime/src/mod_attract.c`). The turtle game's attract goes on underneath, unseen and unheard: a coin, START or
+a key are its, as ever.
+
 **OPTIONS > MOD**:
 
 - **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
-  other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern and Springfield Butte,
-  and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern, Springfield Butte
+  and Dreamland, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
@@ -56,8 +73,8 @@ the console's continue does with turtles. Without the other game's data, the cho
   keeps the compact row there too.
 
 All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `6` (a later stage of the other game's to
-start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte), `TMNT_GOONS=1` or `0`,
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `7` (a later stage of the other game's to
+start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte, 7 Dreamland), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -201,11 +218,12 @@ entry has them (left and right a letter, a button the next), then BEST 10 PLAYER
 
 ### Springfield, a stage of the other game's (a first step)
 
-In TMNT, OPTIONS > MOD > GAME chooses the game; in TMNT Arcade, up and down on the screen where the players choose
-their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
+In TMNT, left and right on the menu's title (or OPTIONS > MOD > GAME) choose the game; in TMNT Arcade, left and
+right on any player's stick while its attract plays (and nobody has a credit), or up and down on the screen where
+the players choose their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
 the turtle game's is taken away: with SIMPSONS, Springfield, its downtown, is played first, then Krustyland, the
-cemetery, Moe's Tavern and Springfield Butte, and after it the turtle game's stages follow from their first.
-`TMNT_STAGE=1` to `6` starts on one of the other game's stages, for tests.
+cemetery, Moe's Tavern, Springfield Butte and Dreamland, and after it the turtle game's stages follow from their
+first. `TMNT_STAGE=1` to `7` starts on one of the other game's stages, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -419,9 +437,59 @@ voice and balloon); they jump into the river with a splash and swim after her as
 waterfall, while Smithers swoops down in Krusty's toy helicopter (to its tune) and carries her off, her ring left
 empty with a bluebird on it; and the family tumbles over the waterfall. Then its end scene (stage_5_end): the
 waterfall from above, the family falling one after another into the lake below, each with a scream and a splash,
-then the family afloat on its bank, and everything grows dark; attack or jump skips it. The family in these is the
+then the family afloat on its bank, its water's colours going round (those of the family nobody plays left out,
+as there), and everything grows dark; attack or jump skips it. The family in these is the
 players' characters (by their seat for a turtle, as in Krustyland's cliff scene), in the show's colours (Bart's red
-shirt, Smithers' brown hair and olive jacket). Then the turtle game's stages follow.
+shirt, Smithers' brown hair and olive jacket). Then Dreamland follows.
+
+### Dreamland, the other game's sixth stage (a first step)
+
+That game's sixth stage (`stage7.bin`; its step 11, map scene 8A, its camera's slot 9): its backdrop, both layers,
+in its own colours, 2304 pixels across: the clouds, with the Krusty moon, the school, the power plant and the
+Simpsons' house on them, before the starry sky, which, as there, scrolls up a line a frame without end, going round
+(that game's sky is 512 pixels across and goes round across too; here it is repeated as wide as the stage); the
+clouds and every sprite with them bob up and down a pixel every 8 frames, 4 pixels over 32 frames. Its floor from
+its map. Its enemies from its list on its own engine: the donuts, each by its own way in from its list (that
+game's twelve: after its wait, flying across big and dropping in from the side, dropping in from high up at the
+side, or walking in), the saxophones, the men in yellow suits, each by the way in its list names (one of the
+program's sixteen, which also says which of the three), and the devils on clouds; its locks; the turtle game's Foot
+soldiers beside them. Its tune (that game's A4); its title, STAGE 6, DREAMLAND.
+
+Its **Marge clouds** (that game's `objects/marge_cloud.c`; `src/objects/mod_goon.c`, Dreamland's Marge cloud), each
+waiting unseen at its place until a player comes near: it rises as a little cloud and comes up as Marge's hair,
+looks for a player and swings at one in reach (a blow on its swing's frames), or nags when nobody is near; with a
+player down it waits; after more than three swings and nags it sinks away and drifts unseen toward a player chosen
+at random, to come up again there. Hit it flinches; its life 8, beaten it puffs away. As there, it is not counted
+among the enemies about (its locks hold for the others alone). Its **letters**: by the school, one after another,
+the letters of MAGGIE! fall in from high up and land in a row, bouncing as they land (and a star, early on); each
+is a thing to throw, as Springfield's are. And the **flag** waving on its school's pole. (That game's sign that rises behind its clouds, its
+scripted object 4, is not seen there and is left out.)
+
+At the stage's end **its boss** (that game's `bosses/dreamland_boss.c` and its pieces; `src/objects/mod_goon.c`,
+Dreamland's boss, from its tables in that game's program): once the screen has stopped, the stage's tune fades
+and it drops in from high up, four times its size, slamming down; it shrinks to its own size, its tune begins (A5),
+and it poses and taunts. Then it fights in four forms, each until the players' mark for it (by the players), as
+there:
+- a big ball that chases the nearest player in shorter and shorter legs and, level with a player in depth, winds
+  up and charges across the screen, a blow that knocks down; hit, it flashes red and charges; every eighth blow
+  knocks it high, to land as a blow and bounce;
+- after flickering, a ball that poses and leaps at the nearest player, as high and as far as how far that player
+  is, landing as a blow; it can be hit only while it poses or crouches, and reels now and then;
+- one that walks across the screen, turning, and spits a ball now and then that flies out, climbing, turns to home
+  in on its target and bursts where it lands or when its time is up; every eighth blow makes it reel;
+- after pulsing, the ball again with its chain of 23 pieces, which sways along its paths and whips out at a player in
+  one of its three lashes, its head and every other link striking, glowing, while it creeps between lashes.
+Beaten, it walks to the middle, its chain pops piece by piece from its head, it bursts with three pieces flung at
+the viewer, bounces twice and blinks out; and the stage is over. Its higher leaps go out of the screen's top, unseen
+up there, as there; in its second form its shadow follows it (that game's shadow sprite, drawn as this game's
+shadows are, darkening what is under it).
+
+Then its closing scene, as there (`stage_6_end`, `stage_6_wake`): the stage's tune gives way to its end's (AB) and
+everything but the players' panels grows whiter and whiter until the dream is gone; then the family lies waking on
+the lake's bank (Springfield Butte's end scene's picture, its water's colours going round, those of the family
+nobody plays left out), the bank waving under
+them as the dream's wave dies away; attack or jump skips it. (There the second bonus stage follows; here the turtle
+game's stages do.)
 
 ### The other game's stage engine
 
@@ -714,7 +782,7 @@ mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
 mod/tests/check_stages.sh     plays the other game's stages through on its engine (mod/tests/stages.txt, Krustyland
-                              with eight players: stages_eight.txt, Springfield Butte: butte.txt), and checks the
+                              with eight players: stages_eight.txt, Springfield Butte and Dreamland: butte.txt), and checks the
                               camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
                               to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
@@ -724,7 +792,9 @@ mod/tests/check_ranking.sh    eight players with set scores to the ranking of ei
 mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken by
                               the game (console_mod_page.txt), eight players in on its choice playing Krustyland
                               through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in
-                              20:9 (console_four.txt, stages_wide.txt)
+                              20:9 (console_four.txt, stages_wide.txt), and the menu's title switched between the
+                              two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
+                              attract switched between the two games' (title_arcade.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.

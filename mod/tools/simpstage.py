@@ -59,6 +59,7 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           # stage 5, Springfield Butte (src/stages/stage_5.c, stage_5_begin: map scene 89 on both layers, its floor map
           # from layer A, palette request 0F88; it plays with the bases 2C)
           6: {'map_scene': 0x89, 'map_area': 0, 'palette_request': 0x0F88, 'colour_bases': 0x2C},
+          7: {'map_scene': 0x8A, 'map_area': 0, 'palette_request': 0x0F8B, 'colour_bases': 0x2C},
           # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
           #  colours, 0E89, as Krustyland's cliff scene's)
           'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C}}
@@ -70,6 +71,8 @@ LAYER_MAPS = 0x7EC9D
 BLOCK_SCENES_A_HIGH = 0x7ED29
 BLOCK_SCENES_B_HIGH = 0x7EDBB
 LAYER_MODES_HIGH = 0x7EF63
+# (... and those of the scenes under 80: the title's, 00)
+BLOCK_SCENES_A, BLOCK_SCENES_B, LAYER_MODES = 0x7ECC9, 0x7ECE9, 0x7EF55
 PALETTE_SETS = 0x7E9CB
 PALETTE_SETS_HIGH = 0x7EAEB
 PALETTE_BANK = 0x2D
@@ -102,7 +105,8 @@ def _layer_record(prog, layer):
 def tile_banks(prog, stage=1):
     """The K052109's four tile ROM banks for a stage's scene (set_area_tile_banks)."""
     settings = STAGES[stage]
-    mode = _fixed(Sp.r16(prog, LAYER_MODES_HIGH + 2 * (settings['map_scene'] & 0x7F))) + 2 * settings['map_area']
+    modes = LAYER_MODES_HIGH if settings['map_scene'] & 0x80 else LAYER_MODES
+    mode = _fixed(Sp.r16(prog, modes + 2 * (settings['map_scene'] & 0x7F))) + 2 * settings['map_area']
     banks_01, banks_23 = prog[mode], prog[mode + 1]
     return [banks_01 & 15, banks_01 >> 4, banks_23 & 15, banks_23 >> 4]
 
@@ -120,8 +124,10 @@ def decode_layer(prog, layer, stage=1, area=None):
     settings = STAGES[stage]
     area = settings['map_area'] if area is None else area
     record = _layer_record(prog, layer)
-    table, bank = _area(prog, _fixed(record['maps_high']), settings['map_scene'], area)
-    blocks, _ = _area(prog, (BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH)[layer], settings['map_scene'], area)
+    high = settings['map_scene'] & 0x80
+    table, bank = _area(prog, _fixed(record['maps_high' if high else 'maps']), settings['map_scene'], area)
+    blocks, _ = _area(prog, ((BLOCK_SCENES_A_HIGH, BLOCK_SCENES_B_HIGH) if high else (BLOCK_SCENES_A, BLOCK_SCENES_B))[layer],
+                      settings['map_scene'], area)
     banks = tile_banks(prog, stage)
     base = colour_bases(stage)[layer]
 

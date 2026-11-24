@@ -41,7 +41,8 @@ GAUGE_EFFECT, GAUGE_STEP = 7, 2         # row's 5th) goes through its seat's eff
 #                                         third step is the colour kept in the rows here
 FIRST_COLUMN, FIRST_ROW = 14, 2         # the first panel's place in the fixed layer
 # the font: each character's tile (its printer's, the character less 30), for those the game's texts have
-FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30}
+# (and '@' its copyright sign, the texts' 5B: the console's title, "@ KONAMI 1991")
+FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30, '@': 0x5B - 0x30}
 
 
 def pictures(prog):

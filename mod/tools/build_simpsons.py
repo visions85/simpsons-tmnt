@@ -11,6 +11,7 @@ simpsons-decomp extractor wrote, and writes into <tmnt assets>/simpsons/:
 No game data is in this file: everything comes from the ROM sets at run time.
 
   hud.bin                                 the other game's players' panels (simphud.py)
+  title.bin                               its title screen's sky, clouds and logo (simptitle.py)
   stage.bin                               its first stage, Springfield: its backdrop and its list (build_stage.py)
   stage2.bin                              its second, Krustyland: its backdrop, its list and its floor (build_stage.py)
   sound_program.bin, sound_samples.bin   the other game's sound program and its samples as its ROMs have them,
@@ -23,7 +24,7 @@ import numpy as np
 import tmntprog as T
 import simpprog as Sp
 import simpgfx as G
-from mapping import MAPPING, CHARACTERS, KEEP_OTHERS, HELD_RAISE
+from mapping import MAPPING, CHARACTERS, KEEP_OTHERS, HELD_RAISE, SHADOW_LOOKS
 from mapping import NATIVE_ATTACKS, ATTACK_DEPTH, ATTACK_HEIGHT_FROM, ATTACK_HEIGHT, COMBOS, WALK_SPEEDS
 from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD, PROFILE_PAGES, EXTRA_PROFILES, PROFILES_MAX
 from mapping import BEST_PLAYERS_TINTS
@@ -260,11 +261,13 @@ def own_row(sp, simpsons_kind):
     return dict(row=OWN_ROWS[simpsons_kind][0], codes=codes, pens=OWN_PENS[simpsons_kind])
 
 
-def convert_list(cells, bank, sprs, rows=None, page=0):
+def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
     """A Simpsons sprite list as TMNT sprite list entries (8 bytes each); 'rows' gives the extra palette's row for a
     sprite palette of the other game's, or a (page, row) of another page's that its cells are drawn with, and a
     third, the name of how their pens are split for that row (PEN_SPLITS); 'page' is a page of the extra palette
-    past its first, which has the other game's sixteen sprite palettes of one of its scenes as they are"""
+    past its first, which has the other game's sixteen sprite palettes of one of its scenes as they are; with 'shadow',
+    a sprite all of the other game's shadow pen (15) is one of this game's shadows (its colour's bit 7: what is under
+    it darker)"""
     out = []
     marks = None
     for s in sprs:
@@ -312,6 +315,8 @@ def convert_list(cells, bank, sprs, rows=None, page=0):
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
             colour = (row & 15) | ((code >> 13) & 7) << 4
+            if shadow and (sub[sub != 0] == 15).all():
+                colour |= 0x80
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0) | part, sx, -sy))
     return out
@@ -530,6 +535,11 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         always.append(True)
     set_animations = animations
     animations = [address for _, address, _ in sets]
+    # (the animations that are a shadow there, SHADOW_LOOKS: drawn as this game's shadows)
+    shadow_sets = set()
+    for other, number in SHADOW_LOOKS:
+        bank_o, table_o = Sp.anim_set(sp, other)
+        shadow_sets.add((bank_o, Sp.anim_table(sp, bank_o, table_o)[number]))
     # ... and, for the four turtles, the animation each shows held by a Foot soldier, a copy of it without the
     # soldier, which a turtle the goon holds shows, and one of the same times and body boxes with nothing to see,
     # for a character the goon is drawn holding (three addresses a turtle)
@@ -553,9 +563,11 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         addresses.append(base + head + len(body))
         places = []
         for i, f in enumerate(shown):
-            key = (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())))
+            shadow = (bank_f, address) in shadow_sets
+            key = (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())), shadow)
             if key not in lists:
-                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page) or convert_sunk(cells, bank, [], 0)
+                lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page, shadow) \
+                    or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
             body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, (bodies or {}).get(number, body_box))
             if strike is not None and i >= strike and (number not in marked or f['flip']):
@@ -574,7 +586,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         else:
             body += b'\0\0'
         for i, f in enumerate(shown):
-            lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())))))
+            lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())),
+                                                             (bank_f, address) in shadow_sets)))
     if len(body) & 1:
         body += b'\0'
     # the sprite lists after the animations, and each frame pointed at its own
@@ -1192,6 +1205,8 @@ def main():
     open(os.path.join(out, 'hud.bin'), 'wb').write(hud)
     print(f"hud.bin {len(hud)} bytes")
     build_stage.write(simp_rom, out)
+    import simptitle                    # (its title screen, for the console's title: simptitle.py)
+    simptitle.write(simp_rom, out)
 
 
 if __name__ == '__main__':
