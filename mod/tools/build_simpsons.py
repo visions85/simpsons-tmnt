@@ -35,7 +35,7 @@ from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
-from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, ROW_COLOURS, ROW_COPIES, SET_ROWS
+from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, OWN_TEAM_UPS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
 DATA_BASE = 0x200000
 CELL_BASE = 0x4000
@@ -187,11 +187,14 @@ def smithers_pens(im):
     return out
 
 
-def bart_pens(im, shading=14):
+def bart_pens(im, shading=14, wheels=True):
     """Bart's sprite's pens for his row of the show's colours (OWN_ROWS): that game's palette gives his shirt's
     shading lines the pen of his shorts and shoes (8), which in the show are apart (a red shirt, blue shorts); the
     areas of it (side by side, not across corners) most of whose pixels are beside his shirt (7) go to a red of their
-    own ('shading': 14 in his row; in the cliff scene's row, ROW_COLOURS, 9)"""
+    own ('shading': 14 in his row; in the cliff scene's row, ROW_COLOURS, 9). With 'wheels' (his row, where his
+    skateboard's wheels are pink): its red (5) is his skateboard's wheels' where it touches the board (6, 9) or its
+    underside (15), and his tongue's and the rest's elsewhere, which go to his row's other red (14); and the white
+    (10) that touches the board and not his skin is its stripe, pink as the wheels (5)"""
     out = im.copy()
     h, w = im.shape
     seen = np.zeros(im.shape, bool)
@@ -212,6 +215,15 @@ def bart_pens(im, shading=14):
         if 2 * beside > len(area):
             for a, b in area:
                 out[a, b] = shading
+    if wheels:
+        for area, about in pen_areas(im, 5):
+            if not about & {6, 9, 15}:
+                for a, b in area:
+                    out[a, b] = 14
+        for area, about in pen_areas(im, 10):       # (the white stripe along the board: pink, as the wheels)
+            if about & {6, 9} and not about & {1, 13}:
+                for a, b in area:
+                    out[a, b] = 5
     return out
 
 
@@ -275,7 +287,7 @@ def milhouse_pens(im):
 
 OWN_PENS = {2: bart_pens}
 FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4))}     # (how, and the eyes it wants)
-PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9),
+PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9, wheels=False),
               'bart': lambda im: bart_pens(im), 'milhouse': milhouse_pens}
 # The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
 # (kind 0E's 8E: '4T' a sprite of 32 by 16, 'H' another) with its '4' (that sprite's left 16 columns) that game's
@@ -318,19 +330,26 @@ PEN_SPLITS.update({'tag%d' % digit: (lambda im, digit=digit: tag_pens(im, digit)
 g_own = None    # (while a character with a row of its own is made: its row, its sprites' codes and its pens' split)
 
 
-def own_row(sp, simpsons_kind):
+def own_row(sp, cells, simpsons_kind):
     """What a character with a row of its own in the extra palette's first page (OWN_ROWS) needs while its sprites
     are made: that row, the codes of the sprites of its sets (its own and its portrait set) that are drawn in its
-    row 0 there, and how its pens are split; None for the others"""
+    row 0 there, and how its pens are split; None for the others. Its team-up animations (OWN_TEAM_UPS) have the
+    family member it teams up with in its set too, in the same row 0: of their sprites only those with its own pens
+    (OWN_TEAM_UPS' pens: Bart's shirt and shorts) are its, the rest staying in row 0"""
     if simpsons_kind not in OWN_ROWS:
         return None
+    team_ups, its_pens = OWN_TEAM_UPS.get(simpsons_kind, ((), ()))
     codes = set()
     for kind in (simpsons_kind, PORTRAIT_KIND + simpsons_kind):
         bank_s, table = Sp.anim_set(sp, kind)
-        for animation in Sp.anim_table(sp, bank_s, table):
+        for number, animation in enumerate(Sp.anim_table(sp, bank_s, table)):
+            team_up = kind == simpsons_kind and number in team_ups
             for f in Sp.frames(sp, bank_s, animation):
-                if not f['end']:
-                    codes.update(s['code'] & 0x7FFF for s in Sp.sprites(sp, bank_s, f['sl'], f['n']) if s['col'] == 0)
+                if f['end']:
+                    continue
+                for s in Sp.sprites(sp, bank_s, f['sl'], f['n']):
+                    if s['col'] == 0 and (not team_up or np.isin(cells.sprite(s['code'], s['attr'] & 15), its_pens).any()):
+                        codes.add(s['code'] & 0x7FFF)
     return dict(row=OWN_ROWS[simpsons_kind][0], codes=codes, pens=OWN_PENS[simpsons_kind])
 
 
@@ -1156,7 +1175,7 @@ def main():
     report = []
     global g_own
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
-        g_own = own_row(sp, simpsons_kind)
+        g_own = own_row(sp, cells, simpsons_kind)
         base = DATA_BASE + len(blob)
         made, start, end, animations_made, lists_made, _ = build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base)
         struct.pack_into('>III', blob, RECORD * index, base, start, end)
@@ -1227,7 +1246,7 @@ def main():
     # the characters' sets with each weapon in hand, then the block of the things to pick up
     weapon_sets = {}
     for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
-        g_own = own_row(sp, simpsons_kind)
+        g_own = own_row(sp, cells, simpsons_kind)
         for weapon in WEAPONS:
             if len(blob) & 1:
                 blob += b'\0'

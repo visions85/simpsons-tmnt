@@ -305,9 +305,16 @@ BUTTE_CLOSING = tuple((who, number) for who in range(4) for number in (0x01, 0x0
 # The players' characters in the show's colours where that game's are not: a row of their own in the extra palette's
 # first page (row 0 there, the one they share, with their colours) and their pens split (build_simpsons.py's
 # OWN_PENS), by their kind there: Bart's shirt red, not light blue (7), with its shading red (14: lines of his
-# shorts' blue, 8, there), and his shorts and shoes the show's blue (8). Its row is 14, which the page leaves black
+# shorts' blue, 8, there), his shorts and shoes the show's blue (8), and his skateboard the show's green (6, its
+# side 9: Marge's dress in that row too, in the frames of the two of them, which stay in row 0: OWN_TEAM_UPS) with
+# pink wheels and stripe, not red and white (5; his tongue's red, that pen there too, to 14; the stripe's white,
+# his eyes' too, to 5). Its row is 14, which the page leaves black
 # (its 15 is the black of a picture's silhouette)
-OWN_ROWS = {2: (14, {7: 'f34f29', 8: '009edd', 14: 'd83628'})}
+OWN_ROWS = {2: (14, {5: 'd060a8', 6: '48a830', 7: 'f34f29', 8: '009edd', 9: '307820', 14: 'd83628'})}
+# ... and their team-up animations, which have the family member they team up with in their set too: those
+# animations, and the pens only theirs (a sprite of those animations with one of them is theirs, the rest the other
+# one's, staying in row 0): Bart's 3A, 3B and 62 to 7F, his shirt (7) and shorts (8)
+OWN_TEAM_UPS = {2: ((0x3A, 0x3B) + tuple(range(0x62, 0x80)), (7, 8))}
 # ... and in the cliff scene, whose family's row (the page 7's 6) has his shirt's pen his alone: that pen red, and
 # his shirt's shading lines (his shorts' pen there too) to a pen nothing in the scene shows (9), red too (its
 # 'bart_cliff' split, KRUSTYLAND_CLIFF's set_rows)
