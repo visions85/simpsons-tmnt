@@ -215,11 +215,17 @@ def bart_pens(im, shading=14):
     return out
 
 
-def frame_marks(cells, sprs):
+def frame_marks(cells, sprs, eyes=None):
     """Where a frame's shadow (pen 15: its top) and its foot are, on the screen from the object's point, for the
-    pens' splits that go by the whole frame (FRAME_SPLITS)"""
-    pens, _, ox, oy = G.compose(cells, sprs)
+    pens' splits that go by the whole frame (FRAME_SPLITS), and with 'eyes' (a pen and the sprite palette it is
+    in) where its eyes are (their top, bottom, left and right)"""
+    pens, cols, ox, oy = G.compose(cells, sprs)
     marks = {'foot': int(np.nonzero(pens.any(axis=1))[0].max()) - oy if pens.any() else 0}
+    if eyes:
+        ys, xs = np.nonzero((pens == eyes[0]) & (cols == eyes[1]))
+        if len(ys):
+            marks.update(eyes_top=int(ys.min()) - oy, eyes_bottom=int(ys.max()) - oy,
+                         eyes_left=int(xs.min()) - ox, eyes_right=int(xs.max()) - ox)
     ys, _ = np.nonzero(pens == 15)
     if len(ys):
         marks['shadow_top'] = int(ys.min()) - oy
@@ -242,8 +248,21 @@ def barney_pens(im, ys, xs, marks):
     return out
 
 
+def skinner_pens(im, ys, xs, marks):
+    """Skinner's sprite's pens for Springfield's row of the show's colours (ROW_COLOURS): that game draws his hair in
+    the brown of the lines in his face (3). By the frame (as barney_pens; 'marks' with his eyes, pen 11): that pen
+    above his eyes, or behind them down to their foot, is his hair, to a grey of its own (12)"""
+    out = im.copy()
+    if 'eyes_top' not in marks:
+        return out
+    for r, y in enumerate(ys):
+        hair = (y < marks['eyes_top']) | ((y <= marks['eyes_bottom']) & (xs < marks['eyes_left'] - 1))
+        out[r][hair & (im[r] == 3)] = 12
+    return out
+
+
 OWN_PENS = {2: bart_pens}
-FRAME_SPLITS = {'barney': barney_pens}
+FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4))}     # (how, and the eyes it wants)
 PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9),
               'bart': lambda im: bart_pens(im)}
 # The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
@@ -322,13 +341,14 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
             cell_page, row, *splits = row
             for name in splits:
                 if name in FRAME_SPLITS:        # (by where its pixels are in the whole frame)
+                    how, eyes = FRAME_SPLITS[name]
                     if marks is None:
-                        marks = frame_marks(cells, sprs)
+                        marks = frame_marks(cells, sprs, eyes)
                     tall, wide = im.shape
                     flips_x = bool(s['code'] & 0x8000) ^ bool(s['attr'] & 0x10)
                     ys = -s['y'] - tall // 2 + (np.arange(tall)[::-1] if s['attr'] & 0x20 else np.arange(tall))
                     xs = s['x'] - wide // 2 + (np.arange(wide)[::-1] if flips_x else np.arange(wide))
-                    im = FRAME_SPLITS[name](im, ys, xs, marks)
+                    im = how(im, ys, xs, marks)
                 else:
                     im = PEN_SPLITS[name](im)
         if own:

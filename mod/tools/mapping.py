@@ -318,11 +318,28 @@ ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'},
                (9, 9): {4: 'f89868', 5: 'c87050'},
                # Moe there, in a row of his own (ROW_COPIES): his hair grey, not dark green (5), his shirt light blue,
                # not blue (7, its shading 8), his apron and bow tie dark teal, not pink (4)
-               (9, 2): {4: '384850', 5: '828486', 7: 'c0d0f0', 8: '98a8d0'}}
+               (9, 2): {4: '384850', 5: '828486', 7: 'c0d0f0', 8: '98a8d0'},
+               # Skinner, a bystander in Springfield, in a row of his own (ROW_COPIES): his suit teal, not a brown
+               # jacket (9) over purple trousers (4, their shading 5), his shirt lavender, not magenta (10), his tie
+               # salmon, not cyan (1), his shoes grey, not brown (6), his hair grey, not the brown of his face's lines
+               # (12, his pens split by his frames, build_simpsons.py's skinner_pens, STAGE1_ROWS)
+               (6, 3): {1: 'e87060', 4: '307890', 5: '185068', 6: '606868', 9: '307890', 10: 'b880c8', 12: '989080'},
+               # Nelson, Springfield Butte's carrier (its page 2's row 4, which nothing else of the page's shows):
+               # his shirt peach, not cyan (1), his vest light blue, not brown (6), his shorts and shoes blue, not
+               # purple (5)
+               (2, 4): {1: 'f8a888', 5: '30a0e0', 6: '88bcd4'},
+               # Sherri and Terri, the girl with food and her partner (A5: Springfield's girl with a burger, Krustyland's
+               # girl with her hot dog), their row 4 in both pages (which nothing else of either shows): their hair
+               # dark indigo, not orange (9), their bows, dresses and shoes lavender, not magenta (10)
+               (6, 4): {9: '3c2c70', 10: 'b8a0d0'},
+               (3, 4): {9: '3c2c70', 10: 'b8a0d0'}}
 # ... rows made copies of others first, for a character whose row there others share: Moe's, Moe's Tavern's row 10
 # (the woman in green's, Bleeding Gums Murphy's and its scenery's too), to that page's row 2 (one of the rows its
 # palette set leaves as the first page's, which nothing of the page's shows)
 ROW_COPIES = {(9, 2): (9, 10),
+              # Skinner's, Springfield's row 4 (the girl with food's too), to its row 3 (which nothing of the page's
+              # shows)
+              (6, 3): (6, 4),
               # Bart's bonus looks in his row of the show's colours, as in the game (OWN_ROWS), in the bonus
               # stages' page (its row 9, which its palette set leaves black: BONUS_ROWS)
               (10, 9): (0, OWN_ROWS[2][0])}
@@ -331,7 +348,9 @@ ROW_COPIES = {(9, 2): (9, 10),
 SET_ROWS = {(10, 11): (0x8C, 11)}
 # ... the bonus stages' family's rows (their sets 0A to 0D), by the set: Bart's (0C) his own, his pens split
 BONUS_ROWS = {0x0C: {0: (10, 9, 'bart')}}
-# ... and Barney's animations there (MOES_LOOKS' 8C's) with his pens split for it
+# ... Skinner's animations in Springfield (STAGE1_PROPS' A8's) in his row, his pens split for it
+STAGE1_ROWS = {(0xA8, number): {4: (6, 3, 'skinner')} for number in (0x03, 0x04, 0x05, 0x06)}
+# ... and Barney's in Moe's Tavern
 MOES_ROWS = {(0x8C, number): {9: (9, 9, 'barney')} for number in (0x0F, 0x06, 0x10, 0x11, 0x09, 0x01)}
 # ... and Moe's (9E's) in his row
 MOES_ROWS.update({(0x9E, number): {10: (9, 2)} for number in (0x06, 0x00, 0x01, 0x02, 0x03, 0x04)})
@@ -574,7 +593,7 @@ MORE_GOONS = (
     dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x04, 0x05)),
     dict(kind=0x05, table_size=8, strikes={}, flying={}, only=(0x00, 0x06, 0x07)),
     # the first stage's things that are only seen (STAGE1_PROPS): its set's first animation, then the others
-    dict(kind=0x0F, table_size=1, strikes={}, flying={}, page=6,
+    dict(kind=0x0F, table_size=1, strikes={}, flying={}, page=6, set_rows=STAGE1_ROWS,
          extras=tuple((kind, number, STAGE1_PROP_STRIKES.get((kind, number))) for kind, number in STAGE1_PROPS[1:])),
     # 94: the first stage's boss, the wrestler (its own code there: bosses/wrestler.c), its 16 animations. His blows' boxes
     # are the program's hit box records (021E99): the punch (07) and the guard's blow back (0F) on their marked frames,
