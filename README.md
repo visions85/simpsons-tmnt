@@ -913,8 +913,13 @@ behaviours and the one with a hat with another, and the robot.
   by the goon it takes three of a turtle's bars, four with three players or more (12 and 16 of a life of 40
   there).
 - **Turtles** take some of this too. A turtle carries and throws an animal or a thing as an extra character
-  does, but has no pictures of carrying (its own throw is a grab and a flip, not a lift): it walks as it always
-  does with the thing over its head, and its own attack is the throw. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
+  does, and its own attack is the throw. The turtle game has no pictures of carrying (its own throw is a grab and
+  a flip, not a lift); the mod's are made for it, if they are there: a turtle standing with the thing overhead,
+  four of walking with it and one of throwing it, redrawn from Leonardo's own with PixelLab and drawn in each
+  turtle's colours (`mod/build/turtle_carry/pens_*.npy`, 96 by 96 pens of the turtles' sixteen, the object's
+  point at 40, 88; not in the repository, as they are made from the game's pictures). The converter makes each
+  turtle a copy of its set with them (`turtle_carry_block`), shown while it carries (`mod_animation`), the thing
+  61 up and 4 ahead the way it faces, on its hands, and in its throw 34 up and 28 ahead, in its hands out in front. Without them it walks as it always does with the thing 52 up. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
   is its own, and a pellet leaves it besides, 20 times. It has no pictures with the mop or the hammer, and
   leaves those lying. With turtles alone in the game the slingshot is the one weapon enemies leave.
 - **Sizes:** the other game's board draws a sprite bigger or smaller by a zoom (40 is its own size, 20 twice,
@@ -1122,10 +1127,13 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
-- The extra cells are nearly all used (`mod/tools/build_simpsons.py`, Bank: 49,136 of the 49,152 the sprite chip's
-  codes reach, the team-ups' packed into what was left): more of the other game's pictures need room made first,
-  by packing the others' too, which some of the game's own sprites, drawn from cells past their own, keep from
-  being safe for now.
+- The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but
+  a third of that is the cells each sprite's alignment leaves unused between the others': about 16,000, room for
+  some 2,800 sprites of two by two cells (the converter says how much is left as it ends). More pictures go there,
+  as the goons added last do (Bank's 'gaps'), a sprite four cells high as its two halves; the others' are not
+  moved, as some of the game's own sprites, drawn from cells past their own, keep that from being safe for now.
+  A cell can be drawn with the turtle game's own colours (page FD, `MOD_BOARD_PAGE`), so that one set of
+  pictures in the pens the four turtles share is each turtle's in its colours.
 - The other game's sounds that are here: the characters' voices, the weapons' (the mop's swing, the hammer's
   blow, the slingshot's shot, a weapon thrown away), and its enemies' where that game's code plays one: every
   enemy hit; the bomb's burst and its goon's slide; the fat goon's bump and its squeeze; the zombies coming up,

@@ -43,6 +43,9 @@ DATA_BASE = 0x200000
 CELL_BASE = 0x4000
 BANK_CELLS = 0xC000         # (the sprite's colour byte has two bits free for the code, past the turtle game's own bit 4
                             # of it: codes up to FFFF, three times the sprite ROM's 4000 cells past it)
+BOARD_PAGE = 0xFD           # (a cell's page that draws it with the board's own sprite rows, as the sprite ROM's cells:
+                            # a turtle's colours, so that one set of pictures in the pens the four share is each one's;
+                            # the runtime's MOD_BOARD_PAGE)
 XO = (0, 1, 4, 5, 16, 17, 20, 21)
 YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}
@@ -95,6 +98,17 @@ class Bank:
         self.fill_from = None
         self.gaps = False
         self.gap_first = {}                     # (... and in the gaps)
+
+    def room(self):
+        """What is left in the gaps under 'next': the free cells, and how many sprites of two by two cells and of four
+        by two still fit there (what 'gaps' places; a sprite four cells high goes there as its two halves)"""
+        free = self.next - sum(self.taken[:self.next])
+        fits = {}
+        for size in ((2, 2), (4, 2)):
+            align = ALIGN[size]
+            offsets = [XO[x] + YO[y] for y in range(size[1]) for x in range(size[0])]
+            fits[size] = sum(1 for c in range(0, self.next - align + 1, align) if not any(self.taken[c + o] for o in offsets))
+        return free, fits
 
     def place(self, im, page=0):
         """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it, drawn with a page of the
@@ -1071,6 +1085,100 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
 # goes on to another, as E2 to E6, is held: the code puts the next). A frame strikes with its animation's box
 # (TEAM_BOXES), while the pair hits: every frame, or its marked ones. Each kind's with its own colours, as its set's
 # (own_row: Bart's in the show's)
+TURTLE_CARRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'turtle_carry')
+CARRY_POINT = (40, 88)          # (where the object's point is in each 96 by 96 picture of TURTLE_CARRY)
+
+
+def carry_pictures():
+    """The turtles' pictures of carrying a thing overhead, if made (mod/build/turtle_carry, not in the repository:
+    redrawn from the turtle game's own): standing, the four of walking, the throw. Each is 96 by 96 pens of the
+    turtles' sixteen, the same pens for all four (each its own colours: BOARD_PAGE); pen 15 under the feet is the
+    shadow, as in the turtles' own. None when they are not there"""
+    names = ('0', '1', '2', '3', '4', 'throw')
+    paths = [os.path.join(TURTLE_CARRY, f'pens_{n}.npy') for n in names]
+    if not all(os.path.exists(path) for path in paths):
+        return None
+    return [np.load(path).astype(np.uint8) for path in paths]
+
+
+def carry_list(bank, pens, row):
+    """A picture of carrying as a sprite list from its point: two by two cells each (what the bank's gaps have room
+    for), in the turtle's own palette row and colours, with the turtle's own sprites' bit 7 (pen 15 its shadow)"""
+    ys, xs = np.nonzero(pens)
+    top, left = ys.min(), xs.min()
+    entries = []
+    for y in range(top, ys.max() + 1, 32):
+        for x in range(left, xs.max() + 1, 32):
+            sub = np.zeros((32, 32), dtype=np.uint8)
+            piece = pens[y:y + 32, x:x + 32]
+            sub[:piece.shape[0], :piece.shape[1]] = piece
+            if not sub.any():
+                continue
+            code = CELL_BASE + bank.place(sub, BOARD_PAGE)
+            colour = 0x80 | (row & 15) | ((code >> 13) & 7) << 4
+            entries.append(struct.pack('>BBBBhh', SIZE_CODE[(2, 2)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour, 0,
+                                       x - CARRY_POINT[0], CARRY_POINT[1] - y))
+    return entries
+
+
+def turtle_carry_block(p, bank, base, pictures):
+    """The turtles' sets for carrying a thing overhead (objects/mod_pickups.c), at 'base': for each turtle in turn
+    its set's start and end in the program and its copy's address, then the copies. A copy is the turtle's own set
+    with its standing (routine 0) shown standing with the thing, its walking (1) walking with it (the four pictures
+    in turn across the animation's frames) and its attacks on the ground (3, 0 to 8) its throw; the rest are its own.
+    The pictures go in the bank's gaps (Bank), drawn with the turtle's own colours"""
+    head = 12 * 4
+    out, body = bytearray(head), bytearray()
+    bank.gaps = True
+    for turtle in range(4):
+        start = SET_STARTS[turtle]
+        pointers, slots, runs, end = walk_set(p, start, turtle)
+        limit = SET_STARTS[turtle + 1] if turtle < 3 else end
+        end = max(end, limit) if turtle < 3 else end
+        where = base + head + len(body)
+        delta = where - start
+        copy = bytearray(p[start:end])
+        for place in pointers:
+            target = T.u32(p, place)
+            if not start <= target < end:
+                raise SystemExit(f"turtle {turtle}: a pointer at {place:06X} leaves the set ({target:06X})")
+            struct.pack_into('>I', copy, place - start, target + delta)
+        row = p[T.u32(p, runs[slots[(0, 0)]][0] + 2) + 2] & 0x0F        # (its own colours: its standing frame's)
+        reach = {}
+        for slot in sorted(slots):              # (each animation by the slot that first plays it, its chain too)
+            pending = [slots[slot]]
+            while pending:
+                a = pending.pop()
+                if a in reach or a not in runs:
+                    continue
+                reach[a] = slot
+                last = runs[a][-1]
+                marker = last + (18 if T.s16(p, last + 8) >= 0 else 10)
+                if not (len(runs[a]) == 1 and p[last] == 0) and p[marker] == 0 and p[marker + 1] != 0:
+                    pending.append(T.u32(p, marker + 2))
+        lists = {}
+        tail = bytearray()
+        for a, frames in sorted(runs.items()):
+            slot = reach.get(a)
+            if slot is None or slot[0] not in (0, 1, 3) or (slot[0] == 3 and slot[1] > 8):
+                continue
+            for i, frame in enumerate(frames):
+                picture = 0 if slot[0] == 0 else 1 + i * 4 // len(frames) if slot[0] == 1 else 5
+                if picture not in lists:
+                    entries = carry_list(bank, pictures[picture], row)
+                    lists[picture] = (end - start + len(tail), len(entries))
+                    tail += b''.join(entries)
+                offset, count = lists[picture]
+                copy[frame - start + 1] = count - 1
+                struct.pack_into('>I', copy, frame - start + 2, where + offset)
+        struct.pack_into('>III', out, 12 * turtle, start, end, where)
+        body += copy + tail
+        if len(body) & 1:
+            body += b'\0'
+    bank.gaps = False
+    return bytes(out + body)
+
+
 def team_block(p, sp, cells, bank, base):
     global g_own
     bank.fill_from = bank.next          # (packed among themselves after the rest: Bank)
@@ -1263,7 +1371,7 @@ def main():
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
     # other goons' blocks (MORE_GOONS), and that of the players' blows
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4)
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4)
     profiles = []
     report = []
     global g_own
@@ -1386,6 +1494,17 @@ def main():
                      DATA_BASE + len(blob))
     blob += team_block(p, sp, cells, bank, DATA_BASE + len(blob))
     report.append(f"team-ups: cells so far {bank.next}")
+    # ... and, its address after the team-ups', the turtles' sets for carrying a thing (turtle_carry_block); 0
+    # without their pictures
+    pictures = carry_pictures()
+    if pictures:
+        if len(blob) & 1:
+            blob += b'\0'
+        struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 8,
+                         DATA_BASE + len(blob))
+        blob += turtle_carry_block(p, bank, DATA_BASE + len(blob), pictures)
+    report.append("turtles carrying: " + (f"{sum(bank.taken)} cells taken" if pictures else
+                                          "no pictures (mod/build/turtle_carry), as they always were"))
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
@@ -1484,6 +1603,8 @@ def main():
     open(os.path.join(out, 'data.bin'), 'wb').write(blob)
     print('\n'.join(report))
     print(f"data.bin {len(blob)} bytes, sprites.bin {bank.next} cells, palette.bin {len(palette) // 32} rows")
+    free, fits = bank.room()
+    print(f"room in the bank's gaps: {free} cells free, {fits[(2, 2)]} places for 2x2 cells, {fits[(4, 2)]} for 4x2")
     # the players' panels of the other game's (simphud.py), and its first stage, Springfield (build_stage.py)
     import simphud, build_stage
     hud = simphud.hud_block(simp_rom)

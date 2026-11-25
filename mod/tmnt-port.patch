@@ -1700,7 +1700,7 @@ index a549029..65265d6 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..4f336c5 100644
+index a0895c2..bc84023 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1711,7 +1711,7 @@ index a0895c2..4f336c5 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,358 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,362 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1727,6 +1727,8 @@ index a0895c2..4f336c5 100644
 +                                           other game's eighth stage's) */
 +#define MOD_PALETTE_ROWS    (16 * MOD_PAGES)
 +#define MOD_MARKER_PAGE     0xFE        /* (a cell's page: players 5 to 8's markers' rows, runtime/src/video.c) */
++#define MOD_BOARD_PAGE      0xFD        /* (... and the board's own sprite rows: a turtle's own colours, drawn with an extra
++                                           cell, so that one set of pictures is each turtle's in its colours) */
 +extern uint8_t mod_pages[3 * GAME_SPRITES_SIZE / 128];
 +extern uint8_t mod_sprites[3 * GAME_SPRITES_SIZE];     /* (three times the sprite ROM's cells: codes 4000 to FFFF) */
 +extern uint8_t mod_palette[MOD_PALETTE_ROWS * 16 * 2];
@@ -2045,6 +2047,8 @@ index a0895c2..4f336c5 100644
 +/* the other game's team-ups (src/system/mod_team.c): its animations' block (mod/tools/build_simpsons.py, team_block),
 +   each frame's pairing, a teamed player's frame in place of the turtle game's control and move, a pair's blow there */
 +uint32_t mod_team_block(void);
++/* whether the turtles have pictures of carrying a thing overhead (mod/tools/build_simpsons.py, turtle_carry_block) */
++bool mod_turtle_carry_pictures(void);
 +void mod_team_frame(void);
 +bool mod_team_turtle(uint32_t object, uint32_t inputs, uint32_t presses);
 +unsigned mod_team_blow(uint32_t object);
@@ -2459,10 +2463,10 @@ index 0000000..1939437
 +}
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..aaea6f4
+index 0000000..6664d91
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,487 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -2553,6 +2557,19 @@ index 0000000..aaea6f4
 +	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_GOON_TYPES) : 0u;
 +}
 +
++/* the turtles' sets for carrying a thing: its address after the team-ups' (mod/tools/build_simpsons.py,
++   turtle_carry_block); 0 without, where their pictures were not made: a turtle carries as it walks */
++static uint32_t carry_block(void)
++{
++	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_GOON_TYPES + 4u) : 0u;
++}
++
++/* whether the turtles have their pictures of carrying a thing overhead */
++bool mod_turtle_carry_pictures(void)
++{
++	return carry_block() != 0u;
++}
++
 +uint32_t mod_pickups_block(void)
 +{
 +	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 4u) : 0u;
@@ -2626,6 +2643,16 @@ index 0000000..aaea6f4
 +		for (unsigned turtle = 0; turtle < 4u; turtle++)
 +			if (read32(held + 12u * turtle) == animation)
 +				return read32(held + 12u * turtle + (character < 4u ? 4u : 8u));
++	}
++	/* a turtle carrying a thing overhead (objects/mod_pickups.c): its own set's copy with its pictures of carrying it,
++	   standing, walking and throwing (mod/tools/build_simpsons.py, turtle_carry_block), where they were made */
++	if (character < 4u && g_weapon[player & 7u] >= MOD_HELD_ANIMAL && carry_block() != 0u)
++	{
++		const uint32_t own = carry_block() + 12u * character;
++
++		start = read32(own);
++		end = read32(own + 4u);
++		return animation >= start && animation < end ? animation - start + read32(own + 8u) : animation;
 +	}
 +	if (character < 4u || !mod_characters_available())
 +		return animation;
@@ -4785,7 +4812,7 @@ index 45098b8..768e123 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..eb43ef4 100644
+index 990b23e..7d48a5f 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -5174,7 +5201,7 @@ index 990b23e..eb43ef4 100644
  	static const int width[8] = { 1, 2, 1, 2, 4, 2, 4, 8 };
  	static const int height[8] = { 1, 1, 2, 2, 2, 4, 4, 8 };
  	int sorted[128];
-@@ -540,18 +821,47 @@ static void draw_sprites(void)
+@@ -540,18 +821,49 @@ static void draw_sprites(void)
  	for (int priority = 0; priority < 128; priority++)
  	{
  		const uint8_t *sprite;
@@ -5215,6 +5242,8 @@ index 990b23e..eb43ef4 100644
 +
 +			if (raw == MOD_MARKER_PAGE)     /* (players 5 to 8's markers: rows of their own) */
 +				colour = MARKER_PEN / 16 + (colour & 0x03);
++			else if (raw == MOD_BOARD_PAGE) /* (the board's own rows, as a cell of the sprite ROM's: a turtle's colours) */
++				colour = k_sprite_colour_base + (colour & 0x0F);
 +			else
 +				colour = (page ? PENS / 16 + 16 * (page - 1) : MOD_PALETTE_ROW) + (colour & 0x0F);
 +		}
@@ -5223,7 +5252,7 @@ index 990b23e..eb43ef4 100644
  		size = (sprite[1] & 0xE0) >> 5;
  		w = width[size];
  		h = height[size];
-@@ -562,14 +872,14 @@ static void draw_sprites(void)
+@@ -562,14 +874,14 @@ static void draw_sprites(void)
  		if (w >= 8) code &= ~0x10;
  		if (h >= 8) code &= ~0x20;
  		ox = (256 * sprite[6] + sprite[7]) & 0x1FF;
@@ -5240,7 +5269,7 @@ index 990b23e..eb43ef4 100644
  		flip_x = (sprite[6] & 0x02) != 0;
  		flip_y = (sprite[4] & 0x02) != 0;
  		/* (the zoom bits, 2-7 of bytes 4 and 6: tmnt never sets them, so the cells keep their 16 pixels) */
-@@ -580,6 +890,15 @@ static void draw_sprites(void)
+@@ -580,6 +892,15 @@ static void draw_sprites(void)
  			flip_x = !flip_x;
  			flip_y = !flip_y;
  		}
@@ -5256,7 +5285,7 @@ index 990b23e..eb43ef4 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -619,11 +938,429 @@ static void update_colours(void)
+@@ -619,11 +940,429 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -5687,7 +5716,7 @@ index 990b23e..eb43ef4 100644
  void tmnt_video_set_layer_window(int map, int first, int last)
  {
  	if (map >= 1 && map <= 2)
-@@ -674,6 +1411,64 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -674,6 +1413,64 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		const bool wide = width > TMNT_VIDEO_WIDTH;
  
  		update_colours();
@@ -5752,7 +5781,7 @@ index 990b23e..eb43ef4 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1476,112 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1478,112 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -5866,7 +5895,7 @@ index 990b23e..eb43ef4 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1594,65 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1596,65 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
@@ -6505,10 +6534,10 @@ index 76cab4e..165d3d7 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..f5c78d7
+index 0000000..aa1cecf
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23336 @@
+@@ -0,0 +1,23346 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -11000,11 +11029,21 @@ index 0000000..f5c78d7
 +				g->step = obstacle(g->type) ? 31u : 5u;
 +				break;
 +			}
-+			OBJECT(object)->x = OBJECT(turtle)->x;
-+			OBJECT(object)->y = OBJECT(turtle)->y;
-+			/* (a turtle carries it 52 up: it has no pictures of carrying, and walks as it always does) */
-+			OBJECT(object)->height = (uint16_t)(OBJECT(turtle)->height
-+				+ ((uint16_t)(mod_player_character[player] < 4u ? 52u : k_up[mod_player_character[player] & 3u]) << 8));
++			/* (where the player is on the screen: a player's x and y are not counted from where an object of the mod's
++			   are, so its own x would put the thing 64 across from it) */
++			/* (a turtle with its pictures of carrying (mod_turtle_carry_pictures) holds it on its hands: 61 up and 4
++			   further the way it faces, and in its throw on the ground, its arms out in front, 34 up and 28 ahead,
++			   where it leaves them; without them 52 up, as it walks as it always does) */
++			const bool pictured = mod_player_character[player] < 4u && mod_turtle_carry_pictures();
++			const bool throwing = pictured && OBJECT(turtle)->routine == 3u
++				&& OBJECT(turtle)->height_whole == OBJECT(turtle)->floor_height;
++			const int ahead = !pictured ? 0 : (OBJECT(turtle)->flags & 0x40u ? -1 : 1) * (throwing ? 28 : 4);
++			const unsigned up = mod_player_character[player] >= 4u ? k_up[mod_player_character[player] & 3u]
++				: !pictured ? 52u : throwing ? 34u : 61u;
++
++			OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)(((int16_t)OBJECT(turtle)->screen_x + ahead - 0x1A0) * 256));
++			OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)(((int16_t)OBJECT(turtle)->screen_y - 0x100) * 256));
++			OBJECT(object)->height = (uint16_t)(OBJECT(turtle)->height + (uint16_t)(up << 8));
 +			OBJECT(object)->flags = (uint8_t)((OBJECT(turtle)->flags & 0x40u) | 0x81u);
 +		}
 +		break;
@@ -29847,10 +29886,10 @@ index 0000000..f5c78d7
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..0a34162
+index 0000000..818a87e
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,906 @@
+@@ -0,0 +1,924 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -30411,6 +30450,20 @@ index 0000000..0a34162
 +	}
 +}
 +
++/* a turtle standing or walking stands again, its standing animation started anew: with a thing taken or put down,
++   its pictures of carrying it (mod_animation) shown or its own again at once, not when it next moves */
++static void turtle_stands_again(uint32_t turtle)
++{
++	uint32_t ignored = 0, ignored_2 = 0, ignored_3 = 0;
++
++	if (OBJECT(turtle)->routine > 1u)
++		return;
++	OBJECT(turtle)->x_speed = 0;
++	OBJECT(turtle)->y_speed = 0;
++	OBJECT(turtle)->flags &= (uint8_t)~0xCu;
++	turtle_set_state(0x000u, turtle, &ignored, &ignored_2, &ignored_3);
++}
++
 +/* A player on the floor presses its buttons (turtle_stand, turtle_walk), an extra character's:
 +     attack on a weapon lying there, with nothing in hand: it takes it (taken);
 +     jump and attack together with a weapon in hand: it throws it away, an attack of the turtle game's that shows
@@ -30430,6 +30483,8 @@ index 0000000..0a34162
 +	{
 +		mod_animal_let_go(player);
 +		mod_lose_weapon(player);
++		if (is_turtle)
++			turtle_stands_again(turtle);    /* (... and its own again, put down) */
 +		return 1u;
 +	}
 +	if (weapon == 0u && (pressed & 0x30u) == 0x20u && (carried = mod_animal_take(turtle)) != 0)    /* (an animal standing there, or
@@ -30439,6 +30494,8 @@ index 0000000..0a34162
 +
 +		mod_take_weapon(player, carried == 2 ? MOD_HELD_OBSTACLE : MOD_HELD_ANIMAL);
 +		queue_sound(0x19u);
++		if (is_turtle)
++			turtle_stands_again(turtle);    /* (a turtle with pictures of carrying shows them from now) */
 +		if (OBJECT(turtle)->routine <= 1u && !is_turtle)        /* (it shows that it has it, as on taking a weapon) */
 +		{
 +			mod_show_next(player, DATA32(mod_pickups_block() + MOD_PICKUPS_TAKING + 4u * (mod_player_character[player] & 3u)));
