@@ -37,7 +37,9 @@
 # two cherry trees), its moon set cleared (the stage's tune again, two goons), its tune's four parts after its first
 # (the robot's, the stage's again, its second half's, its boss's), its four waves begun and over, its camera at its
 # record's end (2256 across), its boss (his doors put in and opened, he out of them, his spear's swing, his charge,
-# a ninja out of a door that turns over, beaten and gone), the stage over, and then the turtle game's first area.
+# a ninja out of a door that turns over, beaten and gone), the stage over, its closing scene (its curtain drawn,
+# Smithers running by, the helicopter taking off, the line "MAGGIE!", the family hanging on) and its end scene, and
+# then the turtle game's first area.
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -96,7 +98,7 @@ run cemetery 4 4,5,6,7 &
 run moes 5 4,5,6,7 &
 run butte 6 4,5,6,7 butte.txt &
 run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
-run channel6 8 4,5,6,7 butte.txt &
+run channel6 8 4,5,6,7 butte.txt $((frames + 4000)) &      # (more: its closing scenes after its boss)
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -269,6 +271,15 @@ awk '
 	/starts its way in 8 / { steps++ }
 	/Channel 6.s boss is beaten/ { beaten = 1 }
 	/Channel 6.s boss is gone/ { gone = 1 }
+	/Channel 6.s closing scene: starts/ { scene_start = 1 }
+	/Channel 6.s closing scene: its curtain is drawn/ { curtain = 1 }
+	/Channel 6.s closing scene: Smithers runs by/ { smithers = 1 }
+	/Channel 6.s closing scene: the helicopter takes off/ { take_off = 1 }
+	/Channel 6.s closing scene: MAGGIE!/ { line = 1 }
+	/Channel 6.s closing scene: the family hangs on/ { hang = 1 }
+	/Channel 6.s closing scene is over/ { scene_over = 1 }
+	/Channel 6.s end scene starts/ { end_start = 1 }
+	/Channel 6.s end scene is over/ { end_over = 1 }
 	/Channel 6.s robot brings its tune/ { robot_tune = 1 }
 	/Channel 6.s moon set is cleared/ { cleared = 1 }
 	/Channel 6.s door opens/ { doors++ }
@@ -284,10 +295,11 @@ awk '
 	END {
 		in_order = tune == 4 && parts[1] == 1 && parts[2] == 1 && parts[3] == 1 && parts[4] == 1
 		boss = boss_doors && opened && out && swings && charges && turns && steps && beaten && gone
+		closing = scene_start && curtain && smithers && take_off && line && hang && scene_over && end_start && end_over
 		bad = came < 60 || ninjas < 15 || robots < 1 || jumps < 1 || locks < 10 || !in_order || !at_end || !over || !after \
 			|| !robot_tune || !cleared || doors < 3 || !lift || !lift_gone || !kent || trees != 2 || waves != 4 || waves_over != 4 \
-			|| !boss
-		printf "Channel 6, the other game'"'"'s characters: %s %d enemies from its list (%d ninjas, %d by the run and jump up; %d robots), %d locks, %d doors open, %s, %s, %d cherry trees, %s, %d waves begun and %d over, %s, %s, %s, %s, %s\n",
+			|| !boss || !closing
+		printf "Channel 6, the other game'"'"'s characters: %s %d enemies from its list (%d ninjas, %d by the run and jump up; %d robots), %d locks, %d doors open, %s, %s, %d cherry trees, %s, %d waves begun and %d over, %s, %s, %s, %s, %s, %s\n",
 			bad ? "FAILED" : "passed", came, ninjas, jumps, robots, locks, doors,
 			lift && lift_gone ? "its lift down and away" : "NO LIFT", kent ? "Kent Brockman hit" : "KENT BROCKMAN NOT HIT", trees,
 			robot_tune && cleared ? "its moon set cleared" : "ITS MOON SET NOT CLEARED", waves, waves_over,
@@ -296,7 +308,11 @@ awk '
 			boss ? sprintf("its boss out of his doors (%d swings, %d charges, %d ninjas out of his doors) beaten and gone", swings, charges, steps) \
 				: sprintf("ITS BOSS NOT ALL THERE (doors %d, opened %d, out %d, swings %d, charges %d, doors turned %d, ninjas out %d, beaten %d, gone %d)",
 					boss_doors, opened, out, swings, charges, turns, steps, beaten, gone),
-			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+			over ? "the stage over" : "THE STAGE NOT OVER",
+			closing ? "its closing scene (the curtain, Smithers, the helicopter, the family hanging on) and its end scene over" \
+				: sprintf("ITS CLOSING SCENES NOT ALL THERE (start %d, curtain %d, Smithers %d, take-off %d, line %d, hang %d, over %d, end scene %d to %d)",
+					scene_start, curtain, smithers, take_off, line, hang, scene_over, end_start, end_over),
+			after ? "the turtle game after it" : "NOTHING AFTER IT"
 	}' "$results/channel6" > "$results/10"
 cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"
 if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"; then

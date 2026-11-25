@@ -782,14 +782,14 @@ def butte_spawns(rom_dir):
 BUTTE_END_AREAS, BUTTE_END_ROWS = (1, 3), (64, 65, 66, 67, 82, 83)
 
 
-def butte_end_block(pictures, used, first_row, sky_row):
+def butte_end_block(pictures, used, first_row, sky_row, end_rows=BUTTE_END_ROWS):
     index = {code: number for number, code in enumerate(used)}
     out = bytearray(struct.pack('>HH', len(pictures), sky_row))
     for picture in pictures:
         out += struct.pack('>HH', picture['width'], picture['height'])
         for y in range(picture['height']):
             for x in range(picture['width']):
-                row = first_row + BUTTE_END_ROWS.index(int(picture['palette_row'][y][x]))
+                row = first_row + end_rows.index(int(picture['palette_row'][y][x]))
                 out += struct.pack('>HBB', index[int(picture['code'][y][x])], row, 0)
     return block(b'CLF2', out)
 
@@ -958,6 +958,10 @@ CHANNEL6_THROWABLES = {0x04: 54, 0x1A: 95, 0x28: 96}
 # scenery, the extra palette's page 4's row 9) and its boss's flash when hit (28)
 CHANNEL6_EFFECTS = (0x29, 0x28)
 CHANNEL6_HURT_ROW = 4           # (its boss's colours as his life goes: boss_shade_by_vitality's row)
+# ... its end scene after its closing scene (stage_7_end, bank 12): its map scene's area 1, layer B alone (the power
+# plant from afar: 36 columns of it shown), in set 8C's colours (0C8C: its row 81), over the backdrop's colour its
+# palette request 7A53 sets, as 'CLF2' (butte_end_block): one picture, then the sky's row
+CHANNEL6_END_AREA, CHANNEL6_END_ROWS, CHANNEL6_END_SKY = 1, (81,), 0x7A53
 
 
 def channel6_spawns(rom_dir):
@@ -1002,10 +1006,17 @@ def channel6_spawns(rom_dir):
 
 def write_stage8(rom_dir, out_dir):
     """stage8.bin: Channel 6's backdrop, its enemies, its floor (from its layer B), its camera and its colours'
-    effects (its boss's levels, row 4 of hurt_effect_rows, and CHANNEL6_EFFECTS)"""
+    effects (its boss's levels, row 4 of hurt_effect_rows, and CHANNEL6_EFFECTS), and its end scene's picture"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
     layers = simpstage.decode_stage(rom_dir, 8)
-    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 8))
+    pictures = [simpstage.decode_layer(prog, 1, 'channel6_end', CHANNEL6_END_AREA)]
+    end_colours = simpstage.stage_palette(rom_dir, 'channel6_end')
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 8), pictures,
+                                   [end_colours[row] for row in CHANNEL6_END_ROWS]
+                                   + [[simpstage.rgb(CHANNEL6_END_SKY)] + [(0, 0, 0)] * 15], True)
     out += channel6_spawns(rom_dir)
+    out += butte_end_block(pictures, used, len(rows), len(rows) + len(CHANNEL6_END_ROWS), CHANNEL6_END_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xA3, CHANNEL6_HURT_ROW, CHANNEL6_EFFECTS)[4:])
     out += floor_block(rom_dir, layers['b'])
     out += camera_block(rom_dir, 8)

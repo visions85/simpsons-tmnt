@@ -1698,7 +1698,7 @@ index a549029..65265d6 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..f87bf74 100644
+index a0895c2..a080255 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1709,7 +1709,7 @@ index a0895c2..f87bf74 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,337 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,342 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1755,7 +1755,7 @@ index a0895c2..f87bf74 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 98u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 99u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -1913,6 +1913,9 @@ index a0895c2..f87bf74 100644
 +	                                   until the next stage starts, mod_stage_black) */
 +	int picture_wide;               /* (its pictures drawn past that game's 288 columns, their sides made: a bonus
 +	                                   stage's, mod/tools/build_stage.py's BONUS_SIDES; WIDE gives it room) */
++	int picture_bars;               /* (a picture's sides black over the sprites too: mod_stage_picture_bars) */
++	int lift_from, lift;            /* (the front layer from so far across its map drawn so many pixels up: Channel
++	                                   6's helicopter taking off, mod_stage_lift) */
 +	int wave_on;                    /* (the back picture's lines put across each by its own: Dreamland's wave) */
 +	int16_t wave[256];
 +} mod_stage_view;
@@ -1994,6 +1997,8 @@ index a0895c2..f87bf74 100644
 +void mod_stage_picture_x(int back, int front);
 +void mod_stage_picture_wide(int on);
 +void mod_stage_black(int on);
++void mod_stage_lift(int from_x, int pixels);
++void mod_stage_picture_bars(int on);
 +void mod_stage_blank_rects(const int rects[4][4]);
 +void mod_stage_blank(int family);
 +void mod_stage_wave(const int16_t *lines);
@@ -3643,10 +3648,10 @@ index 0000000..961e232
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..a0a5029
+index 0000000..6831d93
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,852 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -4141,6 +4146,16 @@ index 0000000..a0a5029
 +/* the game's side, each frame: whether the backdrop is to be shown, and where the area's back layer is, in pixels */
 +static unsigned g_shake;
 +static int g_black;
++static int g_lift_from, g_lift;
++
++/* the front layer's part from 'from_x' across its map on drawn so many pixels up, nothing under it (Channel 6's
++   helicopter, which is in its map, taking off: that game scrolls the layer up, blanking the rows that come round);
++   0 as it is */
++void mod_stage_lift(int from_x, int pixels)
++{
++	g_lift_from = from_x;
++	g_lift = pixels;
++}
 +
 +/* nothing of the stage shown, black behind the sprites and the panels (after a bonus stage, whose stage is over:
 +   until the next stage starts), or as it is: whichever stage's view is the one shown */
@@ -4175,6 +4190,8 @@ index 0000000..a0a5029
 +	}
 +	view->on = (on || g_bonus) && g_files[which] != NULL;
 +	view->black = g_black && !g_bonus;
++	view->lift_from = g_lift_from;
++	view->lift = g_lift;
 +	if (view->flash > 0 && on)
 +		view->flash--;
 +	view->x = x;
@@ -4223,6 +4240,13 @@ index 0000000..a0a5029
 +void mod_stage_picture_wide(int on)
 +{
 +	g_views[file_of_stage()].picture_wide = on;
++}
++
++/* ... or, no wider than that game's 288 columns, its sides black over the sprites too (Channel 6's end scene's
++   helicopter comes in from past them) */
++void mod_stage_picture_bars(int on)
++{
++	g_views[file_of_stage()].picture_bars = on;
 +}
 +
 +/* the pictures shown scrolled up so far, each by its own (a bonus stage's TV: its screen's board rises behind it) */
@@ -4667,7 +4691,7 @@ index 45098b8..768e123 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..5caf0d1 100644
+index 990b23e..a3eb2dc 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -5138,7 +5162,7 @@ index 990b23e..5caf0d1 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -619,11 +938,388 @@ static void update_colours(void)
+@@ -619,11 +938,399 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -5242,8 +5266,19 @@ index 990b23e..5caf0d1 100644
 +					line[x] = STAGE_PEN;    /* (past the map's ends: black) */
 +				continue;
 +			}
-+			const int cell = cells[2 * (map_x >> 3)] << 8 | cells[2 * (map_x >> 3) + 1];
-+			const int pen = (cell & 0xFFF) < stage->tiles ? stage->cells[64 * (cell & 0xFFF) + 8 * (map_y & 7) + (map_x & 7)] & 15 : 0;
++			int row_y = map_y;
++			const uint8_t *row_cells = cells;
++
++			if (which == 1 && stage->lift != 0 && map_x >= stage->lift_from)        /* (its part that rises, nothing
++			                                                                           under it: mod_stage_lift) */
++			{
++				row_y = y - 16 + scroll_y + stage->lift;
++				if (row_y < 0 || row_y >= high)
++					continue;
++				row_cells = stage->layer[which] + 2 * (row_y >> 3) * stage->width;
++			}
++			const int cell = row_cells[2 * (map_x >> 3)] << 8 | row_cells[2 * (map_x >> 3) + 1];
++			const int pen = (cell & 0xFFF) < stage->tiles ? stage->cells[64 * (cell & 0xFFF) + 8 * (row_y & 7) + (map_x & 7)] & 15 : 0;
 +
 +			if (pen)
 +				line[x] = (uint16_t)(STAGE_PEN + 16 * (cell >> 12) + pen);
@@ -5528,7 +5563,7 @@ index 990b23e..5caf0d1 100644
  void tmnt_video_set_layer_window(int map, int first, int last)
  {
  	if (map >= 1 && map <= 2)
-@@ -674,6 +1370,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -674,6 +1381,64 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		const bool wide = width > TMNT_VIDEO_WIDTH;
  
  		update_colours();
@@ -5570,6 +5605,12 @@ index 990b23e..5caf0d1 100644
 +			{
 +				draw_stage_picture(stage);
 +				draw_sprites();
++				if (stage->picture_bars && !stage->picture_wide)        /* (... but for what is past its sides,
++				                                                           which that game's screen does not show) */
++					for (int y = CLIP_TOP; y <= CLIP_BOTTOM; y++)
++						for (int x = CLIP_LEFT - g_left; x <= CLIP_RIGHT + g_right; x++)
++							if (x - 16 < 0 || x - 16 >= 288)
++								g_bitmap[y * BITMAP_WIDTH + BITMAP_LEFT + x] = STAGE_PEN;
 +			}
 +			else
 +			{
@@ -5587,7 +5628,7 @@ index 990b23e..5caf0d1 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1429,82 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1446,82 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -5671,7 +5712,7 @@ index 990b23e..5caf0d1 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1517,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1534,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
@@ -6283,10 +6324,10 @@ index 83e666c..a0c2e7c 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..2496552
+index 0000000..bbe1b56
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,19706 @@
+@@ -0,0 +1,20250 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -11536,6 +11577,10 @@ index 0000000..2496552
 +static void dreamland_closing_start(void);
 +static void mod_bonus_frame(void);
 +static void dreamland_closing(void);
++#define C7_TYPE 98u                     /* (Channel 6's closing scenes' looks) */
++static void channel6_closing_start(void);
++static void channel6_closing(void);
++static void channel6_end(void);
 +static void krusty_cliff_start(void);
 +
 +static void enter(uint32_t object, goon *g)
@@ -14309,6 +14354,13 @@ index 0000000..2496552
 +		butte_closing_start();
 +		return true;
 +	}
++	if (mod_channel6())             /* (Channel 6's: after Smithers to the helicopter, channel6_closing) */
++	{
++		if (getenv("TMNT_NO_BOSS"))
++			return false;
++		channel6_closing_start();
++		return true;
++	}
 +	if (mod_moes())                 /* (Moe's Tavern's: onto the platform, moes_closing) */
 +	{
 +		if (getenv("TMNT_NO_BOSS"))
@@ -15955,7 +16007,7 @@ index 0000000..2496552
 +	take_free_object_in_group(3u, &object, &free);
 +	if (!free)
 +		take_free_object_in_group(1u, &object, &free);
-+	if (!free && (type == KC_TYPE || type == DB_TYPE || (type >= 87u && type <= 93u)))      /* (the closing scene's,
++	if (!free && (type == KC_TYPE || type == DB_TYPE || type == C7_TYPE || (type >= 87u && type <= 93u)))      /* (the closing scene's,
 +	                                   Dreamland's boss's pieces, the bonus stages': the enemies' group is empty then) */
 +		take_free_object_in_group(0u, &object, &free);
 +	if (!free)
@@ -25560,6 +25612,537 @@ index 0000000..2496552
 +		g_c6b.put = springfield_put(C6B_TYPE, C6B_X - mod_simpsons_camera_x() + 0x20, C6B_LINE + 72, 0x20u, 0u, 0u, 0u) != 0u;
 +}
 +
++/* ---- Channel 6's closing scenes ----
++
++   After its boss, as there (its stage_7_closing_scene: story scripts 33 to 37 and the two tracks of
++   scenes/stage_7_scenes.c), from once the players stand still, its frames counted from there:
++   - the family cheers 192 frames, the screen's height going up to 31 (a quarter of a pixel a frame); then each walks
++     to its mark at the platform's front (2 a frame) and stands;
++   - from 192 the curtain is drawn across the stage (its sound 83): six panels of two halves from 848 across the
++     stage, 2 a frame, the first to A28, each next one starting 48 frames later and stopping 96 short of the last;
++   - at 320 Smithers runs by in front of the platform with Maggie, 3 a frame (his steps' sound every 16 frames),
++     to the helicopter, where the two of them are at its window from then on;
++   - from 417 the screen goes right, 2 a frame, to its stop (A4F), the family walking with it; off the platform's end
++     each hops down and walks on; past 9B0 the helicopter's sound (7A), which is in the stage's map there with its
++     rotors, its window and the face on its side over it;
++   - two frames after the screen has passed 9E8 the helicopter starts to rise, its speed 2/256 a frame more each
++     frame; past A00 (T) the family stops, startled; the line "MAGGIE!" 30 frames and those of the family there
++     call (3F08, 3F0A, 3F09, 3F0B, 4 frames apart); at T + 34 each runs to its place under the helicopter; at T + 98
++     (or there sooner) it jumps, and from T + 110 hangs on and rises with it; at T + 334 the scene is over.
++   Then its end scene (stage_7_end): the power plant from afar (its map's area 1, stage8.bin's 'CLF2'), the small
++   helicopter with the family under it flying right, 2 a frame, climbing and shrinking once past the middle; after
++   240 frames it comes back in far off from the right, half a pixel a frame, slowing its climb, and from 130 across
++   sinks toward the plant for 256 frames. From its frame 128 on attack or jump skips it. Then the stage is closed.
++   The family is the players' characters (a turtle by its seat, kf_who), drawn by their own animations
++   (mod/tools/mapping.py, CHANNEL6_CLOSING); the players themselves are out of sight meanwhile. Places are that
++   game's: across, its object x and its camera's, 20 more on this screen; in depth, its y up the screen less 88, and
++   the camera's height. */
++#define C7_HELICOPTER_X 2600            /* (the stage's map from here on is the helicopter alone: what rises) */
++enum { C7_CHEER, C7_WALK, C7_STAND, C7_HOP, C7_STARTLED, C7_RUN, C7_HANG, C7_SMALL, C7_LOOKS_EACH };
++enum { C7_WINDOW = 4 * C7_LOOKS_EACH, C7_TAIL_ROTOR, C7_ROTOR, C7_FACE, C7_FAR, C7_CURTAIN, C7_CURTAIN_LOW, C7_SMITHERS, C7_LINE };
++enum { C7S_CHEER, C7S_TO_MARK, C7S_STAND, C7S_ALONG, C7S_HOP, C7S_ON, C7S_STARTLED, C7S_TO_PLACE, C7S_JUMP, C7S_HANG };
++/* (that game's sets by who a player is, kf_who: Lisa, Bart, Marge, Homer) */
++static const uint8_t k_c7_set[4] = { 3, 2, 0, 1 };
++/* (by the set: Marge, Homer, Bart, Lisa: the marks at the platform's front, the places under the helicopter and how
++   each hangs there, its y up the screen and its height; the riders' places under the small helicopter, near and far) */
++static const int16_t k_c7_marks[4][2] = { { 0x100, 0x7C }, { 0xE0, 0x78 }, { 0xC0, 0x7C }, { 0xA0, 0x78 } };
++static const int16_t k_c7_places[4] = { 0x12C, 0x110, 0xF4, 0xD8 };
++static const uint8_t k_c7_hang[4][2] = { { 0xA6, 5 }, { 0xA4, 2 }, { 0xA6, 4 }, { 0xA6, 0x14 } };
++static const int16_t k_c7_riders[4][2] = { { 0x30, 0x178 }, { 0x20, 0x17C }, { 0x15, 0x180 }, { 0x07, 0x184 } };
++static const struct { int16_t x, z; } k_c7_parts[4] = { { 0x269, -9 }, { 0x2F8, 0x30 }, { 0x2A8, 0x50 }, { 0x2B8, 0x10 } };
++
++static struct
++{
++	bool on, end, done;             /* (the scene on the stage; its end scene; both over, until the stage is left) */
++	unsigned t, e;
++	bc_actor family[SEATS], part[4], curtain[12], smithers, line;
++	uint8_t step[SEATS], set[SEATS];
++	uint16_t wait[SEATS];
++	unsigned cue, T;                /* (the frames the screen passed 9E8 and A00; 0 not yet) */
++	int32_t lift, lift_speed;       /* (the helicopter's rise, 256ths) */
++	bool sounded, stopped;
++	/* (the end scene: the helicopter's place there, its speeds and its zoom, 256ths; its leg, 0 near, 1 far, 2 sinking) */
++	bc_actor far, rider[4];
++	int32_t x, z, xs, zs;
++	unsigned zoom, leg, leg_wait;
++} g_c7;
++
++static void c7_log(const char *what)
++{
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Channel 6's closing scene: %s\n", (unsigned long long)tmnt_board.frame, what);
++}
++
++/* (one put in at a place on this screen, its depth and its height) */
++static void c7_put(bc_actor *a, unsigned look, int screen_x, int depth, int z)
++{
++	memset(a, 0, sizeof(*a));
++	a->object = kt_make_of(C7_TYPE, KT_SCENE, 0u, screen_x, depth, z > 0 ? (unsigned)z : 0u, look);
++	a->z = z << 8;
++	a->on = a->object != 0u;
++	if (a->on)
++		goon_of(a->object)->timer = 0u;
++}
++
++static void c7_family_look(unsigned seat, unsigned look)
++{
++	bc_look(&g_c7.family[seat], C7_LOOKS_EACH * g_c7.set[seat] + look);
++}
++
++/* (a place of that game's on the screen, now: across the stage, and in depth) */
++static int c7_across(int stage_x)
++{
++	return stage_x - mod_simpsons_camera_x() + 0x20;
++}
++
++static int c7_depth(int y)
++{
++	return y - 0x88 + mod_simpsons_camera_y();
++}
++
++/* one of the family toward a place on the screen, 2 a frame; true once it is within 6 of it */
++static bool c7_walk_to(bc_actor *a, int screen_x, int depth)
++{
++	const int dx = screen_x - (int16_t)OBJECT(a->object)->screen_x, dy = depth - (int16_t)OBJECT(a->object)->screen_y;
++	const int ax = abs(dx), ay = abs(dy), length = ax > ay ? ax + ay / 2 : ay + ax / 2;
++
++	if ((ax < 6 && ay < 6) || length == 0)
++	{
++		a->xs = a->ys = 0;
++		return true;
++	}
++	a->xs = dx * 0x200 / length;
++	a->ys = dy * 0x200 / length;
++	bc_face(a, dx);
++	return false;
++}
++
++static void channel6_end_start(void);
++
++/* its start: the stage engine's, once the players stand still (src/system/mod_simpsons_stage.c) */
++static void channel6_closing_start(void)
++{
++	memset(&g_c7, 0, sizeof(g_c7));
++	g_c7.on = true;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		const uint32_t object = SEAT_OBJECT(seat);
++
++		if (!in_play(seat))
++			continue;
++		g_c7.set[seat] = k_c7_set[kf_who(seat)];
++		/* (on its floor: a player still in the air when the scene starts does not stay up there) */
++		c7_put(&g_c7.family[seat], C7_LOOKS_EACH * g_c7.set[seat] + C7_CHEER, (int16_t)OBJECT(object)->screen_x,
++			(int16_t)OBJECT(object)->screen_y, OBJECT(object)->floor_height);
++		g_c7.step[seat] = C7S_CHEER;
++	}
++	/* (the helicopter's window, tail rotor, rotor and face, over the one in the stage's map) */
++	for (unsigned part = 0; part < 4u; part++)
++		c7_put(&g_c7.part[part], C7_WINDOW + part, c7_across(k_c7_parts[part].x + 0x8CF),
++			c7_depth(0xD8) + (k_c7_parts[part].z < 0 ? k_c7_parts[part].z : 0), k_c7_parts[part].z);
++	if (g_c7.part[0].on)            /* (nobody at its window until Smithers is there) */
++		OBJECT(g_c7.part[0].object)->flags &= (uint8_t)~0x80u;
++	mod_simpsons_camera_drive(true, 0, mod_simpsons_camera_y() < 31 ? 0x40 : 0);
++	c7_log("starts");
++}
++
++/* a frame of one of the family, by its step (that game's story script 35) */
++static void c7_member(unsigned seat)
++{
++	bc_actor *a = &g_c7.family[seat];
++	const unsigned set = g_c7.set[seat], t = g_c7.t, T = g_c7.T;
++	/* (two players of one character: the later ones a little aside) */
++	const int aside = 10 * (int)(seat >= 4u ? 1u + (seat & 1u) : 0u);
++
++	if (!a->on)
++		return;
++	switch (g_c7.step[seat])
++	{
++	case C7S_CHEER:
++		if (t < 0xC0u)
++			break;
++		c7_family_look(seat, C7_WALK);
++		g_c7.wait[seat] = 0x60u;
++		g_c7.step[seat] = C7S_TO_MARK;
++		break;
++	case C7S_TO_MARK:
++		if (c7_walk_to(a, k_c7_marks[set][0] + 0x20 - aside, c7_depth(k_c7_marks[set][1]) + aside / 2) || --g_c7.wait[seat] == 0u)
++		{
++			a->xs = a->ys = 0;
++			c7_family_look(seat, C7_STAND);
++			bc_face(a, 1);
++			g_c7.step[seat] = C7S_STAND;
++		}
++		break;
++	case C7S_STAND:         /* (until the screen sets off: along with it, to the platform's end) */
++		if (t < 0x19Fu)
++			break;
++		c7_family_look(seat, C7_WALK);
++		bc_face(a, 1);
++		a->xs = 0x200;
++		g_c7.step[seat] = C7S_ALONG;
++		break;
++	case C7S_ALONG:
++		{
++			const int cell = mod_simpsons_floor_under(a->object);
++
++			if (cell > 0 && cell != 0xFF && T == 0u)
++				break;
++			c7_family_look(seat, C7_HOP);
++			a->zs = 0x200;
++			a->az = -0x60;
++			g_c7.step[seat] = C7S_HOP;
++		}
++		break;
++	case C7S_HOP:
++		if (a->z > 0x100)
++			break;
++		a->z = 0;
++		a->zs = a->az = 0;
++		c7_family_look(seat, C7_WALK);
++		g_c7.step[seat] = C7S_ON;
++		break;
++	case C7S_ON:
++		if (T == 0u || t < T + 2u)
++			break;
++		a->xs = 0;
++		c7_family_look(seat, C7_STARTLED);
++		g_c7.step[seat] = C7S_STARTLED;
++		break;
++	case C7S_STARTLED:
++		if (t < T + 0x22u)
++			break;
++		c7_family_look(seat, C7_RUN);
++		g_c7.wait[seat] = (uint16_t)(0x40u + (unsigned)mod_wide_right() / 2u);
++		g_c7.step[seat] = C7S_TO_PLACE;
++		break;
++	case C7S_TO_PLACE:
++		if (c7_walk_to(a, c7_across(k_c7_places[set] + 0xA45) - aside, c7_depth(0xA8)) || --g_c7.wait[seat] == 0u)
++		{
++			a->xs = a->ys = 0;
++			c7_family_look(seat, C7_HANG);
++			a->zs = 0x400;
++			a->az = -0x60;
++			g_c7.step[seat] = C7S_JUMP;
++		}
++		break;
++	case C7S_JUMP:          /* (up; at T + 110 it has hold of the helicopter's skid, and rises with it) */
++		if (a->z <= 0 && a->zs < 0)
++		{
++			a->z = 0;
++			a->zs = a->az = 0;
++		}
++		if (t < T + 0x6Eu)
++			break;
++		OBJECT(a->object)->y += (uint32_t)((c7_depth(k_c7_hang[set][0]) - (int16_t)OBJECT(a->object)->screen_y) * 256);
++		a->z = k_c7_hang[set][1] << 8;
++		a->zs = 0xF0;
++		a->az = 2;
++		g_c7.step[seat] = C7S_HANG;
++		break;
++	default:
++		break;
++	}
++	if (a->z > (0xF0 << 8))         /* (past the screen's top) */
++	{
++		bc_end(a);
++		return;
++	}
++	bc_move(a);
++}
++
++static void channel6_closing(void)
++{
++	const unsigned t = g_c7.t;
++	/* (WIDE shows so much more at the right: what goes by where the screen is comes that much sooner, and it stops
++	   that much short, the map's end at its side) */
++	const int camera = mod_simpsons_camera_x() + mod_wide_right();
++
++	if (!mod_channel6())            /* (the stage left: nothing of it stays) */
++	{
++		if (g_c7.on || g_c7.end || g_c7.done)
++		{
++			memset(&g_c7, 0, sizeof(g_c7));
++			mod_stage_lift(0, 0);
++		}
++		return;
++	}
++	if (g_c7.done)                  /* (over: the players stay out of sight on the black screen until the next stage) */
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (in_play(seat))
++			{
++				OBJECT(SEAT_OBJECT(seat))->screen_y = (uint16_t)-0x100;
++				OBJECT(SEAT_OBJECT(seat))->y = (uint32_t)(-0x100 << 8);
++			}
++	if (!g_c7.on)
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)  /* (the players are not in it: out of sight) */
++		if (in_play(seat))
++		{
++			OBJECT(SEAT_OBJECT(seat))->screen_y = (uint16_t)-0x100;
++			OBJECT(SEAT_OBJECT(seat))->y = (uint32_t)(-0x100 << 8);
++		}
++	/* (the screen: up to its height, then from 417 right to its stop) */
++	if (!g_c7.stopped)
++	{
++		if (t >= 0x1A1u && camera >= 0xA4F)
++		{
++			g_c7.stopped = true;
++			mod_simpsons_camera_drive(true, 0, 0);
++		}
++		else
++			mod_simpsons_camera_drive(true, t >= 0x1A1u ? 0x200 : 0, mod_simpsons_camera_y() < 31 ? 0x40 : 0);
++	}
++	if (t == 0xC0u)         /* (the curtain's panels, each at the first's start) */
++	{
++		for (unsigned panel = 0; panel < 12u; panel++)
++			c7_put(&g_c7.curtain[panel], (panel & 1u) ? C7_CURTAIN_LOW : C7_CURTAIN, c7_across(0x848), c7_depth(0x90),
++				(panel & 1u) ? 0x20 : 0x50);
++		effect(0x8300u, 0u);
++		c7_log("its curtain is drawn");
++	}
++	if (t >= 0xC0u && t < 0xC0u + 0xF0u)
++		for (unsigned panel = 0; panel < 12u; panel++)
++			if (g_c7.curtain[panel].on && t - 0xC0u >= 0x30u * (panel / 2u) && panel / 2u < 5u)
++				OBJECT(g_c7.curtain[panel].object)->x += 0x200u;
++	if (t == 0x140u)        /* (Smithers, from past the screen's left side) */
++	{
++		c7_put(&g_c7.smithers, C7_SMITHERS, (0x21 < MOD_SCREEN_LEFT - 0x20 ? 0x21 : MOD_SCREEN_LEFT - 0x20), c7_depth(0x70), 0);
++		g_c7.smithers.xs = 0x300;
++		c7_log("Smithers runs by with Maggie");
++	}
++	if (g_c7.smithers.on && (tmnt_board.frame & 0x0Fu) == 0u)
++		effect(0x4A00u, 0u);
++	bc_move(&g_c7.smithers);
++	/* (there he is off the screen's right side before the helicopter is in sight; here, WIDE showing more, he is
++	   gone once he is at it, and from then on he and Maggie are at its window) */
++	if (g_c7.smithers.on && (int16_t)OBJECT(g_c7.smithers.object)->screen_x >= c7_across(k_c7_parts[0].x + 0x8CF) - 8 && t > 0x142u)
++		bc_end(&g_c7.smithers);
++	if (!g_c7.smithers.on && t > 0x142u && g_c7.part[0].on)
++		OBJECT(g_c7.part[0].object)->flags |= 0x80u;
++	if (!g_c7.sounded && camera >= 0x9B0)
++	{
++		g_c7.sounded = true;
++		effect(0x7A00u, 0u);
++	}
++	if (g_c7.cue == 0u && camera > 0x9E8)
++		g_c7.cue = t;
++	if (g_c7.T == 0u && camera > 0xA00)
++	{
++		g_c7.T = t;
++		c7_log("the family sees the helicopter");
++	}
++	if (g_c7.cue != 0u && t >= g_c7.cue + 2u)       /* (the helicopter rises, what is over it with it) */
++	{
++		if (g_c7.lift == 0)
++			c7_log("the helicopter takes off");
++		g_c7.lift_speed += 2;
++		g_c7.lift += g_c7.lift_speed;
++		mod_stage_lift(C7_HELICOPTER_X, g_c7.lift >> 8);
++		for (unsigned part = 0; part < 4u; part++)
++			if (g_c7.part[part].on)
++			{
++				const int z = (k_c7_parts[part].z > 0 ? k_c7_parts[part].z : 0) + (g_c7.lift >> 8);
++
++				if (z > 0xF0)           /* (past the screen's top) */
++					bc_end(&g_c7.part[part]);
++				else
++					OBJECT(g_c7.part[part].object)->height = (uint16_t)(((uint32_t)z << 8) | ((uint32_t)g_c7.lift & 0xFFu));
++			}
++	}
++	if (g_c7.T != 0u)
++	{
++		const unsigned since = t - g_c7.T;
++
++		if (since == 2u)
++		{
++			c7_put(&g_c7.line, C7_LINE, 0xD0 + 0x20, c7_depth(0x90), 0x50);
++			c7_log("MAGGIE!");
++		}
++		if (since == 2u + 0x1Eu)
++			bc_end(&g_c7.line);
++		if (since == 4u || since == 8u || since == 12u || since == 16u)        /* (Marge, Bart, Homer, Lisa, those there) */
++		{
++			static const uint8_t k_order[4] = { 0, 2, 1, 3 };
++			const unsigned set = k_order[(since - 4u) / 4u];
++
++			for (unsigned seat = 0; seat < SEATS; seat++)
++				if (g_c7.family[seat].on && g_c7.set[seat] == set)
++				{
++					effect(0x3F08u + set, 0u);
++					break;
++				}
++		}
++		if (since == 0x6Eu)
++			c7_log("the family hangs on");
++		if (since >= 0x14Eu)
++		{
++			for (unsigned seat = 0; seat < SEATS; seat++)
++				bc_end(&g_c7.family[seat]);
++			for (unsigned part = 0; part < 4u; part++)
++				bc_end(&g_c7.part[part]);
++			for (unsigned panel = 0; panel < 12u; panel++)
++				bc_end(&g_c7.curtain[panel]);
++			bc_end(&g_c7.smithers);
++			bc_end(&g_c7.line);
++			g_c7.on = false;
++			if (getenv("TMNT_GOONS_LOG") || getenv("TMNT_STAGE_LOG"))
++				fprintf(stderr, "frame %llu: Channel 6's closing scene is over\n", (unsigned long long)tmnt_board.frame);
++			channel6_end_start();
++			return;
++		}
++	}
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		c7_member(seat);
++	g_c7.t++;
++}
++
++/* (the end scene's helicopter and its riders put where they are: that game's place on the screen, its camera at 0
++   there, whatever this one's height; a height past 240 up as depth) */
++static void c7_end_place(bc_actor *a, int x, int z)
++{
++	const int height = z < 0 ? 0 : z > 0xF0 ? 0xF0 : z;
++
++	if (!a->on)
++		return;
++	OBJECT(a->object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((x + 0x20 - 0x1A0) * 256));
++	OBJECT(a->object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((0x80 - 0x88 + (z - height) - 0x100) * 256));
++	OBJECT(a->object)->height = (uint16_t)(height << 8);
++	goon_of(a->object)->zoom = (uint8_t)(g_c7.zoom < 0xFFu ? g_c7.zoom : 0xFFu);
++	if (x < -0x80 || x > 0x1A0 + 0x80 + mod_wide_right() || z > 0x1C0)
++		OBJECT(a->object)->flags &= (uint8_t)~0x80u;
++	else
++		OBJECT(a->object)->flags |= 0x80u;
++}
++
++static void channel6_end_start(void)
++{
++	unsigned present = 0u;
++
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (in_play(seat))
++			present |= 1u << k_c7_set[kf_who(seat)];
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++		if (OBJECT(object)->flags != 0u && ((OBJECT(object)->kind & 0x7Fu) == GOON_KIND || (OBJECT(object)->kind & 0x7Fu) == 0x7Du))
++		{
++			goon_of(object)->hat = 0u;
++			remove_object(object);
++		}
++	memset(&g_c6d, 0, sizeof(g_c6d));
++	g_c6d.put = true;               /* (its boss's doors are gone with the rest: not put in again) */
++	g_c7.end = true;
++	g_c7.e = 0u;
++	mod_stage_lift(0, 0);
++	mod_stage_pictures(1, 0);
++	mod_stage_picture_bars(1);
++	mod_music(0u);
++	effect(0x7A00u, 0u);
++	/* (near: from past the screen's left side, 2 a frame; its riders under it) */
++	g_c7.leg = 0u;
++	g_c7.x = (0x10 - mod_wide_left()) << 8;
++	g_c7.z = 0x80 << 8;
++	g_c7.xs = 0x200;
++	g_c7.zs = 0;
++	g_c7.zoom = 0x40u;
++	g_c7.leg_wait = 0xF0u + (unsigned)mod_wide_left() / 2u;
++	c7_put(&g_c7.far, C7_FAR, 0, 0x80 - 0x88, 0x80);
++	bc_face(&g_c7.far, -1);
++	for (unsigned set = 0; set < 4u; set++)
++		if (present & (1u << set))
++		{
++			c7_put(&g_c7.rider[set], C7_LOOKS_EACH * set + C7_SMALL, 0, 0x80 - 0x88, 0x83);
++			bc_face(&g_c7.rider[set], -1);
++		}
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Channel 6's end scene starts\n", (unsigned long long)tmnt_board.frame);
++}
++
++static void channel6_end_over(void)
++{
++	bc_end(&g_c7.far);
++	for (unsigned set = 0; set < 4u; set++)
++		bc_end(&g_c7.rider[set]);
++	g_c7.end = false;
++	g_c7.done = true;
++	mod_simpsons_camera_drive(false, 0, 0);
++	mod_stage_picture(0, 0);
++	mod_stage_picture_bars(0);
++	mod_stage_black(1);             /* (nothing of the stage again: black until the next one starts) */
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: Channel 6's end scene is over\n", (unsigned long long)tmnt_board.frame);
++	mod_simpsons_stage_closed();
++}
++
++static void channel6_end(void)
++{
++	if (!g_c7.end)
++		return;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (in_play(seat))
++		{
++			OBJECT(SEAT_OBJECT(seat))->screen_y = (uint16_t)-0x100;
++			OBJECT(SEAT_OBJECT(seat))->y = (uint32_t)(-0x100 << 8);
++		}
++	if (g_c7.e >= 0x80u)    /* (attack or jump skips it from here) */
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			if (bn_pressed(seat))
++			{
++				channel6_end_over();
++				return;
++			}
++	switch (g_c7.leg)
++	{
++	case 0:         /* (near: past E0 across it climbs, and shrinks a step every fourth frame; then far off, from the right) */
++		if ((g_c7.x >> 8) >= 0xE0)
++		{
++			g_c7.zs += 4;
++			if ((g_c7.e & 3u) == 0u)
++				g_c7.zoom++;
++		}
++		if (--g_c7.leg_wait == 0u)
++		{
++			g_c7.leg = 1u;
++			g_c7.x = (0x180 + mod_wide_right()) << 8;
++			g_c7.z = 0xC0 << 8;
++			g_c7.xs = -0x80;
++			g_c7.zs = 0x80;
++			g_c7.zoom = 0xC0u;
++			bc_face(&g_c7.far, 1);
++			for (unsigned set = 0; set < 4u; set++)
++				bc_face(&g_c7.rider[set], 1);
++		}
++		break;
++	case 1:         /* (its climb slowing; from 130 across, 256 frames more) */
++		g_c7.zs = g_c7.zs > 0 ? g_c7.zs - 1 : 0;
++		if ((g_c7.x >> 8) > 0x130)
++		{
++			if ((g_c7.e & 3u) == 0u)
++				g_c7.zoom++;
++			break;
++		}
++		g_c7.leg = 2u;
++		g_c7.leg_wait = 0x100u;
++		/* fall through */
++	default:        /* (sinking toward the plant) */
++		g_c7.zs--;
++		if ((g_c7.e & 3u) == 0u)
++			g_c7.zoom++;
++		if (--g_c7.leg_wait == 0u)
++		{
++			channel6_end_over();
++			return;
++		}
++		break;
++	}
++	g_c7.x += g_c7.xs;
++	g_c7.z += g_c7.zs;
++	c7_end_place(&g_c7.far, g_c7.x >> 8, g_c7.z >> 8);
++	for (unsigned set = 0; set < 4u; set++)
++		c7_end_place(&g_c7.rider[set], (g_c7.x >> 8) + (g_c7.leg != 0u ? k_c7_riders[set][1] - 0x180 : k_c7_riders[set][0] - 0x10),
++			(g_c7.z >> 8) + (g_c7.leg != 0u ? 0 : 3));
++	g_c7.e++;
++}
++
 +static void butte_music_parts(void)
 +{
 +	static const uint16_t k_parts[8][2] = { { 0x370, 0x7F01 }, { 0x3C5, 0x7F02 }, { 0x41A, 0x7F03 }, { 0x470, 0x7F04 },
@@ -25639,6 +26222,8 @@ index 0000000..2496552
 +	butte_closing();
 +	butte_end();
 +	dreamland_closing();
++	channel6_closing();
++	channel6_end();
 +	mod_bonus_frame();
 +	mod_simpsons_spawns();
 +	foot_arrivals();

@@ -66,6 +66,9 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
           #  colours, 0E89, as Krustyland's cliff scene's)
           'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C},
+          # (Channel 6's end scene, stage_7_end: its map scene's area 1, layer B alone, the power plant from afar, in
+          #  set 8C's colours, 0C8C)
+          'channel6_end': {'map_scene': 0x8C, 'map_area': 1, 'palette_request': 0x0C8C, 'colour_bases': 0x2C},
           # the bonus stages' (src/stages/bonus_1.c, bonus_2.c: their map scenes 83 and 8B, palette request 0F82), and
           # the scene after the second (scenes/stage_ends.c, post_bonus_2_scene: 8B's area 2, request 0E8C)
           'bonus_1': {'map_scene': 0x83, 'map_area': 0, 'palette_request': 0x0F82, 'colour_bases': 0x2C},

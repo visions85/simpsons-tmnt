@@ -467,6 +467,14 @@ CHANNEL6_OWN_LOOKS = ((0x12, 0x09), (0x12, 0x0A), (0x12, 0x0B), (0x12, 0x0C), (0
 CHANNEL6_LOOKS = tuple(CHANNEL6_TREE_LOOKS.get(n, (0x09, 0x10)) for n in range(len(KRUSTYLAND_PROPS))) + CHANNEL6_OWN_LOOKS
 # its doors strike as they swing open, as Moe's Tavern's (door_kind_12_open: attack 08)
 CHANNEL6_STRIKES = {(0x12, 0x0A): (0, 24, 0, 56, 8)}
+# Channel 6's closing scenes (that game's story scripts 33 to 37 and its stage_7_end; src/objects/mod_goon.c's C7_):
+# each of the family (Marge, Homer, Bart, Lisa: their sets 0 to 3) cheering, walking, standing, hopping down,
+# startled, running, hanging on and, small, hanging under the far helicopter (1F, 01, 00, 05, 0F, 02, 13, 26); over
+# the helicopter in the stage's map, its window with Smithers and Maggie, its tail rotor, its rotor and the Krusty
+# Toys face on its side (A4's 03 to 06); the small helicopter (A4's 07); the curtain's upper and lower halves (12's
+# 0D, 0E); Smithers running with Maggie (9C's 01); and the line "MAGGIE!" (B1's 03)
+CHANNEL6_CLOSING = tuple((who, number) for who in range(4) for number in (0x1F, 0x01, 0x00, 0x05, 0x0F, 0x02, 0x13, 0x26)) + \
+    ((0xA4, 0x03), (0xA4, 0x04), (0xA4, 0x05), (0xA4, 0x06), (0xA4, 0x07), (0x12, 0x0D), (0x12, 0x0E), (0x9C, 0x01), (0xB1, 0x03))
 # The bonus stages' turtles, in their own frames held (build_simpsons.turtle_poses_block): a turtle's (routine,
 # state) slot and the frame of it: asleep (down on the ground, its last), getting up (from its back, its first four),
 # up but dazed, standing; and at the pump crouched and up, and hanging (its jump's first). After them, each turtle's
@@ -838,6 +846,17 @@ MORE_GOONS = (
     dict(kind=0xA3, table_size=12, page=4, strikes={}, body_box=WRESTLER_BODY_BOX, shadows=True,
          marked={0x01: (0x30, 0x30, 0, 0x60, 8)}, flying={0x02: (0x30, 0x10, 0, 0x40, 8)},
          extras=((0x12, 0x07, None), (0x12, 0x08, None), (0x12, 0x04, None), (0x12, 0x05, None))),
+    # Channel 6's closing scenes (CHANNEL6_CLOSING), the mod's type 98, in the stage's palette (page 4): the family in
+    # their own row (the first page's 0, as the players' characters; Bart in his, OWN_ROWS), far off in the cliff
+    # scene's family's row (its page 7's 6, which is the end scene's set 8C's too; Bart's pens split as there); the
+    # balloon as theirs; Smithers, running and at the helicopter's window, in his row of the show's colours
+    # (SMITHERS_ROW); and the small helicopter in its row of the end scene's set (8C's 11: page 7's 11 is the same)
+    dict(kind=0x10, table_size=1, page=4, strikes={}, flying={},
+         set_rows={0: {0: (0, 0), 6: (7, 6)}, 1: {0: (0, 0), 6: (7, 6)},
+                   2: {0: (0, OWN_ROWS[2][0], 'bart'), 6: (7, 6, 'bart_cliff')}, 3: {0: (0, 0), 6: (7, 6)},
+                   0xB1: {0: (0, 0)}, 0x9C: {3: SMITHERS_ROW + ('smithers',)},
+                   0xA4: {3: SMITHERS_ROW + ('smithers',), 0xB: (7, 11)}},
+         extras=tuple((kind, number, None) for kind, number in CHANNEL6_CLOSING)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

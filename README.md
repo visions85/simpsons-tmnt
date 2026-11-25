@@ -575,11 +575,27 @@ dark room behind them, poses on their line as they slide shut, and fights:
   stage is over. His colours go by his life as the other bosses'.
 
 His arena is that game's, across the stage and in depth, so in WIDE he keeps to it as there. `TMNT_NO_BOSS=1` leaves
-him out (his doors stay shut).
+him out (his doors stay shut), and the stage's closing scenes with him.
 
-Not yet: the props that fall in and bounce about at the moon set, the shadow that game leaves on the floor under him
-while he is in the air (his own is in his sprites and goes up with him), and the stage's closing scenes (the lift,
-the helicopter): once he is gone the turtle game's stages follow.
+Then its **closing scene**, as there (its `stage_7_closing_scene`: story scripts 33 to 37 and
+`scenes/stage_7_scenes.c`), the family being the players' characters (a turtle by its seat), drawn by their own
+animations, the players themselves out of sight meanwhile:
+- the family cheers, then walks to the platform's front and stands, as the **curtain** is drawn across the stage
+  behind them, six panels one after another;
+- **Smithers** runs by in front of the platform with Maggie, and the screen sets off to the right after him, the
+  family walking with it, off the platform's end (a hop down) and out of the studio;
+- there stands the Krusty Toys **helicopter** (it is in the stage's map; its rotors, its window and the face on its
+  side are over it), Smithers and Maggie at its window. It starts to rise; the family stops short, "MAGGIE!" (the
+  line, and each one's call), runs under it, jumps, and hangs on to its skids as it carries them up and away.
+
+And its **end scene** (`stage_7_end`): the power plant from afar, the small helicopter flying across with the family
+hanging under it, climbing and shrinking, then far off coming back in from the right and sinking toward the plant.
+Attack or jump skips it from its 128th frame. Then the screen is black until the turtle game's stages follow.
+In WIDE the closing scene shows more of the studio at the left (the stage's map ends at the helicopter); the end
+scene's picture is that game's 288 columns, at the screen's left as the other stages' end pictures are.
+
+Not yet: the props that fall in and bounce about at the moon set, and the shadow that game leaves on the floor under
+the boss while he is in the air (his own is in his sprites and goes up with him).
 
 ### The bonus stages
 
