@@ -36,6 +36,7 @@ from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 from mapping import TEAM_ANIMATIONS, TEAM_BOXES
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
+from mapping import MORE_PAGES, MORE_SET_ROWS, MORE_ROW_COLOURS
 from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, OWN_TEAM_UPS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
 DATA_BASE = 0x200000
@@ -81,7 +82,9 @@ class Bank:
     its own unused; but once 'fill_from' is set (the team-ups', which come last), a sprite goes at the first place
     from there where its cells are all free, among those after it and between them (a sprite two cells high takes
     the code and the code + 2, of the four its alignment spans), so that they fit in what is left. (The cells left
-    between the others' stay blank: something of the game's may show one of them now and then)"""
+    between the others' stay blank: something of the game's may show one of them now and then.) And while 'gaps' is
+    set (a block of MORE_GOONS with 'gaps': those added once the bank was full), a sprite goes in the first place
+    under 'next' where its cells are all free, in what the others' alignment left: none of theirs moves, nor 'next'"""
     def __init__(self):
         self.data = bytearray(BANK_CELLS * 128)
         self.pages = bytearray(BANK_CELLS)      # the page of the extra palette a cell is drawn with
@@ -90,6 +93,8 @@ class Bank:
         self.known = {}
         self.first = {}                         # (the lowest code each size might still fit at, from 'fill_from')
         self.fill_from = None
+        self.gaps = False
+        self.gap_first = {}                     # (... and in the gaps)
 
     def place(self, im, page=0):
         """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it, drawn with a page of the
@@ -100,7 +105,14 @@ class Bank:
             return self.known[key]
         align = ALIGN[(w, h)]
         offsets = [XO[x] + YO[y] for y in range(h) for x in range(w)]
-        if self.fill_from is None:
+        if self.gaps:
+            code = self.gap_first.get((w, h), 0)
+            while code + align <= self.next and any(self.taken[code + o] for o in offsets):
+                code += align
+            self.gap_first[(w, h)] = code
+            if code + align > self.next:
+                raise SystemExit("the sprite bank's gaps are full")
+        elif self.fill_from is None:
             code = (self.next + align - 1) // align * align
         else:
             code = self.first.get((w, h), (self.fill_from + align - 1) // align * align)
@@ -111,7 +123,8 @@ class Bank:
             raise SystemExit("the sprite bank is full")
         for o in offsets:
             self.taken[code + o] = 1
-        self.next = max(self.next, code + align if self.fill_from is None else code + max(offsets) + 1)
+        if not self.gaps:
+            self.next = max(self.next, code + align if self.fill_from is None else code + max(offsets) + 1)
         for y in range(h):
             for x in range(w):
                 c = code + XO[x] + YO[y]
@@ -408,6 +421,8 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
         flip_y = bool(s['attr'] & 0x20)
         left, top = s['x'] - w * 8, -s['y'] - h * 8          # screen offsets from the object's point
         pieces = split(w, h)
+        if bank.gaps and len(pieces) == 1 and h == 4:   # (in the bank's gaps: too big for one, its halves, one above
+            pieces = [(0, 0, w, 2), (0, 2, w, 2)]       #  the other)
         for px, py, pw, ph in pieces:
             sub = im[py * 16:(py + ph) * 16, px * 16:(px + pw) * 16]
             if not sub.any():
@@ -610,7 +625,7 @@ def typed_text(lines, column):
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
                marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None,
-               set_rows=None, shadows=False):
+               set_rows=None, shadows=False, gaps=False):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -1346,8 +1361,10 @@ def main():
         if 'turtle_poses' in goon:
             blob += turtle_poses_block(p, DATA_BASE + len(blob), goon['turtle_poses'], turtle_pictures(tmnt_rom, p, bank))
         else:
+            bank.gaps = bool(goon.get('gaps'))      # (in the others' gaps: Bank)
             blob += goon_block(sp, cells, bank, DATA_BASE + len(blob), p, **goon)
-        report.append(f"goon {kind:02X}: cells so far {bank.next}")
+            bank.gaps = False
+        report.append(f"goon {kind:02X}: cells so far {bank.next}" + (f", {sum(bank.taken)} taken" if goon.get('gaps') else ''))
     # the players' blows: what each takes and its kind, two bytes each: the combo's four moves', then an attack's
     # from high and from low in a jump
     if len(blob) & 1:
@@ -1420,6 +1437,14 @@ def main():
                              int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
     # ... and the turtles' pictures' page (PICTURE_PAGE): the choice screen's rows for them (PICTURE_ROWS)
     palette += bytes(PICTURE_PAGE * 16 * 32 - len(palette)) + b''.join(p[at:at + 32] for at in PICTURE_ROWS) + bytes(12 * 32)
+    # ... and the scenes' pages past it (MORE_PAGES)
+    for page, request in sorted(MORE_PAGES.items()):
+        palette += bytes(page * 16 * 32 - len(palette)) + rows_of_set(request)
+    for (page, row), (request, from_row) in MORE_SET_ROWS.items():
+        palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = rows_of_set(request)[32 * from_row:32 * from_row + 32]
+    for (page, row), colours in MORE_ROW_COLOURS.items():
+        palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = b''.join(
+            struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10) for c in colours)
     # ... and Smithers' row of the show's colours, in its page (SMITHERS_ROW)
     at = (16 * SMITHERS_ROW[0] + SMITHERS_ROW[1]) * 32
     palette[at:at + 32] = b''.join(struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)

@@ -39,7 +39,11 @@
 # record's end (2256 across), its boss (his doors put in and opened, he out of them, his spear's swing, his charge,
 # a ninja out of a door that turns over, beaten and gone), the stage over, its closing scene (its curtain drawn,
 # Smithers running by, the helicopter taking off, the line "MAGGIE!", the family hanging on) and its end scene, and
-# then the turtle game's first area.
+# then its eighth stage, the power plant. The power plant (TMNT_STAGE=9), so far: its opening (the family's walk
+# along its corridor, the door into the office open, the players there), its first boss, Smithers (his walk in, his
+# line, his bombs, his three phases, his jump and his dash in the third, beaten and gone), the scene after him (the
+# wall burst), Mr. Burns' robot (out of the wall, its line, its five forms broken, Mr. Burns beaten), the stage over, its closing scenes, the ending's staff roll (which the script's presses skip), and then
+# the turtle game's first area.
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -53,7 +57,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_NO_TEAM=1 TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage|Channel 6" > "$results/$1"
+		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage|Channel 6|power plant|Smithers (walks in|speaks|throws|goes on|jumps|dashes|is beaten|is gone)|scene after Smithers|wall bursts|Mr. Burns|power plant.s closing scenes" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -99,6 +103,7 @@ run moes 5 4,5,6,7 &
 run butte 6 4,5,6,7 butte.txt &
 run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
 run channel6 8 4,5,6,7 butte.txt $((frames + 4000)) &      # (more: its closing scenes after its boss)
+run plant 9 4,5,6,7 butte.txt 26000 &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -291,7 +296,7 @@ awk '
 	/its waves are over/ { waves_over++ }
 	/goes on to its record.s entry 1/ { at_end = 1 }
 	/the stage is over/ { over = 1 }
-	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	end_over && /the power plant.s opening starts/ { after = 1 }      # (its eighth stage after it)
 	END {
 		in_order = tune == 4 && parts[1] == 1 && parts[2] == 1 && parts[3] == 1 && parts[4] == 1
 		boss = boss_doors && opened && out && swings && charges && turns && steps && beaten && gone
@@ -312,10 +317,57 @@ awk '
 			closing ? "its closing scene (the curtain, Smithers, the helicopter, the family hanging on) and its end scene over" \
 				: sprintf("ITS CLOSING SCENES NOT ALL THERE (start %d, curtain %d, Smithers %d, take-off %d, line %d, hang %d, over %d, end scene %d to %d)",
 					scene_start, curtain, smithers, take_off, line, hang, scene_over, end_start, end_over),
-			after ? "the turtle game after it" : "NOTHING AFTER IT"
+			after ? "the power plant after it" : "NO POWER PLANT AFTER IT"
 	}' "$results/channel6" > "$results/10"
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"; then
+# the power plant (TMNT_STAGE=9), so far: its entrance scene (skipped by the script's presses), its opening (the
+# family's walk, the office's door open, the players there), its first boss, Smithers (in, his line, his bombs, his
+# three phases, his jump and his dash, beaten and gone), the stage over once he is, then the turtle game's
+awk '
+	/the power plant.s entrance scene starts/ { yard = 1 }
+	/the power plant.s entrance scene is over/ { yard_over = 1 }
+	yard_over && /the power plant.s opening starts/ { started = 1 }
+	/the power plant.s office door opens/ { door = 1 }
+	/the power plant.s opening is over \(the camera at 80[0-4];/ { arrived = 1 }
+	arrived && /Smithers walks in/ { in_ = 1 }
+	in_ && /Smithers speaks/ { spoke = 1 }
+	spoke && /Smithers throws [0-9]+ bombs/ { throws++ }
+	/Smithers goes on to his next phase/ { phases++ }
+	phases == 2 && /Smithers jumps/ { jumps++ }
+	phases == 2 && /Smithers dashes/ { dashes++ }
+	phases == 2 && /Smithers is beaten/ { beaten = 1 }
+	beaten && /Smithers is gone/ { gone = 1 }
+	gone && /the power plant.s scene after Smithers starts/ { scene = 1 }
+	scene && /the power plant.s wall bursts \(its piece out\)/ { wall = 1 }
+	wall && /Mr. Burns. robot stands in the wall/ { robot = 1 }
+	robot && /Mr. Burns. robot speaks/ { robot_spoke = 1 }
+	robot_spoke && /Mr. Burns. robot fights/ { fights = 1 }
+	fights && /Mr. Burns. robot goes on as its next form/ { forms++ }
+	/Mr. Burns. robot (swings|lobs|holds|fires)/ { moves++ }
+	forms == 4 && /Mr. Burns. robot is gone: Mr. Burns stands there/ { out = 1 }
+	out && /Mr. Burns is beaten/ { burns = 1 }
+	burns && /the stage is over/ { over = 1 }
+	over && /closing scenes: Maggie sits by Mr. Burns/ { maggie = 1 }
+	maggie && /closing scenes: Mr. Burns. face/ { face = 1 }
+	face && /closing scenes: Maggie.s pacifier/ { pacifier = 1 }
+	pacifier && /closing scenes: the reunion in the office/ { reunion = 1 }
+	reunion && /closing scenes: the family together/ { together = 1 }
+	together && /closing scenes: the ending.s staff roll/ { roll = 1 }
+	roll && /closing scenes: (over|its staff roll skipped)/ { closed = 1 }
+	closed && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	END {
+		boss = in_ && spoke && throws >= 5 && phases == 2 && jumps && dashes && beaten && gone
+		second = scene && wall && robot && robot_spoke && fights && forms == 4 && moves >= 20 && out && burns
+		bad = !yard || !yard_over || !started || !door || !arrived || !boss || !second || !over || !closed || !after
+		printf "the power plant, the other game'"'"'s characters: %s %s, %s, %s, %s, %s (%d throws of bombs, %d phases after his first, %d jumps, %d dashes) %s, %s (%d forms after its first, %d of its moves), %s, %s, %s\n", bad ? "FAILED" : "passed",
+			yard && yard_over ? "its entrance scene" : "NO ENTRANCE SCENE", started ? "its opening after it" : "NO OPENING", door ? "the office'"'"'s door open" : "ITS DOOR NOT OPEN",
+			arrived ? "the players in the office" : "THE PLAYERS NOT THERE", in_ && spoke ? "Smithers in with his line" : "NO SMITHERS", throws, phases, jumps, dashes,
+			beaten && gone ? "beaten and gone" : "NOT BEATEN", second ? "the wall burst, Mr. Burns'"'"' robot out of it, broken and Mr. Burns beaten" : "MR. BURNS'"'"' ROBOT NOT ALL THERE", forms, moves,
+			over ? "the stage over" : "THE STAGE NOT OVER",
+			closed ? "its closing scenes (Maggie by Mr. Burns, his face, her pacifier, the reunion, the family together) and the ending'"'"'s staff roll" : sprintf("ITS CLOSING SCENES NOT ALL THERE (%d %d %d %d %d %d %d)", maggie, face, pacifier, reunion, together, roll, closed),
+			after ? "the turtle game after it" : "NOTHING AFTER IT"
+	}' "$results/plant" > "$results/11"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10" "$results/11"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10" "$results/11"; then
 	rm -r "$results"
 	exit 1
 fi

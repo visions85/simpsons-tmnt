@@ -406,6 +406,7 @@ MOES_ROWS.update({(0x9E, number): {10: (9, 2)} for number in (0x06, 0x00, 0x01, 
 SMITHERS_ROW = (7, 15)
 SMITHERS_COLOURS = ('78f088', '5d653d', '505050', '8890a0', '50b8f8', 'd83838', '5c468b', 'f8f8f8',
                     'c09850', '5e8688', 'f08830', '101878', '8c7263', 'f0d010', 'b03030', '202020')
+SMITHERS_BOSS_ROW = (12, 9)     # (... and as the power plant's boss, in its page: see MORE_ROW_COLOURS)
 # Krustyland's closing scene (that game's story scripts 2C to 2F, 44 to 4B and 68 to 6A, src/objects/mod_goon.c's KC_):
 # Smithers with Maggie leaping and under his umbrella; a puff of dust; the stage's broken planks (seven); and the
 # little bits that fly off it: bolts tumbling, three chips, one chip, a scrap, a chunk
@@ -431,6 +432,11 @@ STAGE1_PROP_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x07): (0, 24, 0,
 # the ground to 96) is twice the plain goon's (16 a side, to 64 up: the turtle game's box 4, 50 high and 12 a side,
 # GOON_BODY_BOX): the turtle game's box 192 (a record of its table, 106 high and 32 a side), which its own big ones have
 WRESTLER_BODY_BOX = 192
+POWER_PLANT_END = ((0x11, 0x01), (0x11, 0x06), (0x11, 0x07), (0x11, 0x08), (0x11, 0x09), (0x13, 0x00), (0x13, 0x01), (0x13, 0x02),
+                   (0x13, 0x03), (0x13, 0x04), (0xC9, 0x00), (0xC9, 0x01), (0xC9, 0x02), (0xC9, 0x03), (0xCA, 0x00), (0xCA, 0x01),
+                   # (... and the ending's: the family on the hill, 14's 00 to 07 but its 03, in its set 90's row 6: the page's 5)
+                   (0x14, 0x00), (0x14, 0x01), (0x14, 0x02), (0x14, 0x04), (0x14, 0x05), (0x14, 0x06), (0x14, 0x07))
+ROBOT_MARK = (0, 1, 0, 1, 1)     # (a box that only marks a frame: Mr. Burns' robot's looks, below)
 # What a fat goon carries in on its head and throws, on one of its ways in: the set 05's folded sign (its animation
 # 04 carried, 05 flying, with the box of the program's hit box record 7AA8, and 00 the burst it ends in), all in
 # the palette every scene has. Its throw (27) strikes nobody: its box marks the frame of the program's event, where
@@ -473,6 +479,13 @@ CHANNEL6_STRIKES = {(0x12, 0x0A): (0, 24, 0, 56, 8)}
 # the helicopter in the stage's map, its window with Smithers and Maggie, its tail rotor, its rotor and the Krusty
 # Toys face on its side (A4's 03 to 06); the small helicopter (A4's 07); the curtain's upper and lower halves (12's
 # 0D, 0E); Smithers running with Maggie (9C's 01); and the line "MAGGIE!" (B1's 03)
+# The Springfield Nuclear Power Plant's own looks (its stage_8_start and its opening; src/objects/mod_goon.c's PP_):
+# each of the family let go of the helicopter, landed, looking about and turning (17, 54, 5F, 5C); Smithers jumping
+# out with Maggie (9C's 03); the door into Mr. Burns' office, its back half shut and open and its front half (13's
+# 05, 06, 07) and the piece of the yard's door (13's 08); Mr. Burns behind his office's wall, two looks (CC's 11,
+# 13); and the glints on his office's windows (AA's 05, its poster_update)
+POWER_PLANT_LOOKS = tuple((who, number) for who in range(4) for number in (0x17, 0x54, 0x5F, 0x5C)) + \
+    ((0x9C, 0x03), (0x13, 0x05), (0x13, 0x06), (0x13, 0x07), (0x13, 0x08), (0xCC, 0x11), (0xCC, 0x13), (0xAA, 0x05))
 CHANNEL6_CLOSING = tuple((who, number) for who in range(4) for number in (0x1F, 0x01, 0x00, 0x05, 0x0F, 0x02, 0x13, 0x26)) + \
     ((0xA4, 0x03), (0xA4, 0x04), (0xA4, 0x05), (0xA4, 0x06), (0xA4, 0x07), (0x12, 0x0D), (0x12, 0x0E), (0x9C, 0x01), (0xB1, 0x03))
 # The bonus stages' turtles, in their own frames held (build_simpsons.turtle_poses_block): a turtle's (routine,
@@ -857,6 +870,57 @@ MORE_GOONS = (
                    0xB1: {0: (0, 0)}, 0x9C: {3: SMITHERS_ROW + ('smithers',)},
                    0xA4: {3: SMITHERS_ROW + ('smithers',), 0xB: (7, 11)}},
          extras=tuple((kind, number, None) for kind, number in CHANNEL6_CLOSING)),
+    # The Springfield Nuclear Power Plant's looks (POWER_PLANT_LOOKS), the mod's type 99, in its palette (page 12), the
+    # family in their own row and Smithers in his, as Channel 6's closing scenes'. From here on the blocks' sprites go
+    # in the cells the earlier ones' alignment left free ('gaps': build_simpsons.py's Bank), the bank being full
+    dict(kind=0x10, table_size=1, page=12, strikes={}, flying={}, gaps=True,
+         set_rows={0: {0: (0, 0)}, 1: {0: (0, 0)}, 2: {0: (0, OWN_ROWS[2][0], 'bart')}, 3: {0: (0, 0)},
+                   0x9C: {8: SMITHERS_ROW + ('smithers',)}, (0x13, 0x08): {0xE: (12, 1)}},
+         extras=tuple((kind, number, None) for kind, number in POWER_PLANT_LOOKS)),
+    # 9C again: the power plant's first boss, Smithers (its own code there: bosses/stage_8_boss.c), the mod's type 100:
+    # his set's 37 animations, in his row of the show's colours as everywhere (there his rows 3, 8 and, as its boss, 9
+    # of the stage's set, which is his row 3's colours). His kicks (17, 16) strike on their marked frames with the
+    # box his wind-up takes (stage_8_boss's: 20 a side, 12 in front, to 64 up, 10 deep). After them his bomb flying
+    # and its blast, in that game's own colours (the set's 09 and 0A again, their row 3 as it is; the blast's box 14 a
+    # side, to 32 up, 8 deep), and his speech balloon (B0's 04, in the family's row)
+    dict(kind=0x9C, page=12, strikes={}, flying={}, gaps=True,
+         rows={3: SMITHERS_BOSS_ROW + ('smithers',), 8: SMITHERS_BOSS_ROW + ('smithers',), 9: SMITHERS_BOSS_ROW + ('smithers',)},
+         marked={0x17: (0x0C, 0x14, 0, 0x40, 10), 0x16: (0x0C, 0x14, 0, 0x40, 10)},
+         extras=((0x9C, 0x09, None, {}), (0x9C, 0x0A, (0, 0x0E, 0, 0x20, 8), {}), (0xB0, 0x04, None, {0: (0, 0)}))),
+    # The power plant's second boss, Mr. Burns' robot (its own code there: bosses/burns_robot.c, burns_robot_parts.c),
+    # the mod's types 101 to 105, a set each of its five forms (CC walking, CD on its tracks, CE and D2 its tank, D4
+    # the tank broken), and 106 Mr. Burns himself (D3), all in the stage's palette (page 12; Maggie, in its hand as it
+    # comes, in the family's row), their shadows in their frames. Its swings strike on their marked frames with the
+    # program's boxes (burns_robot_hit_boxes: 03 its first form's, 44 in front and a side, to 80 up; 04 its two
+    # arms', 80 a side, to 96 up; the others 40 in front and a side, to 48 up; all 9 deep). After each set, its
+    # things: CC's its bomb's blast (09 again, the box 0E on all its frames: 48 a side, to 96 up, 16 deep; the code
+    # has it strike one frame), the piece of wall it breaks out of (13's 09), its speech balloon (B0's 03) and its
+    # shot's burst (90's 13); CD's its shot (04 again, 16 a side, to 16 up, 4 deep); CE's and D2's the part it
+    # holds out (CE's 08, the box 10: 104 a side, 56 in front, to 32 up, 9 deep). Its other looks with a marked frame
+    # (a bomb let go, a shot fired, the part held out, its pieces shed, Maggie tossed) have a box there too, which
+    # strikes nobody (ROBOT_MARK): the game's code finds the frame by it
+    dict(kind=0xCC, page=12, strikes={}, flying={}, gaps=True, body_box=WRESTLER_BODY_BOX, shadows=True, rows={0: (0, 0)},
+         marked={0x0A: (0x2C, 0x2C, 0, 0x50, 9), 0x0D: (0, 0x50, 0, 0x60, 9), 0x05: ROBOT_MARK, 0x0E: ROBOT_MARK, 0x01: ROBOT_MARK},
+         extras=((0xCC, 0x09, (0, 0x30, 0, 0x60, 0x10), {}), (0x13, 0x09, None, {}), (0xB0, 0x03, None, {0: (0, 0)}),
+                 (0x90, 0x13, None, {}))),
+    dict(kind=0xCD, page=12, strikes={}, flying={}, gaps=True, body_box=WRESTLER_BODY_BOX, shadows=True,
+         marked={0x0A: (0x28, 0x28, 0, 0x30, 9), 0x08: ROBOT_MARK, 0x03: ROBOT_MARK, 0x0E: ROBOT_MARK, 0x06: ROBOT_MARK},
+         extras=((0xCD, 0x04, (0, 0x10, 0, 0x10, 4), {}),)),
+    dict(kind=0xCE, page=12, strikes={}, flying={}, gaps=True, body_box=WRESTLER_BODY_BOX, shadows=True,
+         marked={0x07: (0x28, 0x28, 0, 0x30, 9), 0x02: ROBOT_MARK, 0x06: ROBOT_MARK, 0x0E: ROBOT_MARK},
+         extras=((0xCE, 0x08, (0x38, 0x68, 0, 0x20, 9), {}),)),
+    dict(kind=0xD2, page=12, strikes={}, flying={}, gaps=True, body_box=WRESTLER_BODY_BOX, shadows=True,
+         marked={0x06: (0x28, 0x28, 0, 0x30, 9), 0x04: ROBOT_MARK, 0x09: ROBOT_MARK, 0x0C: ROBOT_MARK},
+         extras=((0xCE, 0x08, (0x38, 0x68, 0, 0x20, 9), {}),)),
+    dict(kind=0xD4, page=12, strikes={}, flying={}, gaps=True, body_box=WRESTLER_BODY_BOX, shadows=True,
+         marked={0x07: (0x28, 0x28, 0, 0x30, 9), 0x05: ROBOT_MARK}),
+    dict(kind=0xD3, page=12, strikes={}, flying={}, gaps=True, shadows=True),
+    # The power plant's closing scenes' looks (POWER_PLANT_END), the mod's type 107: Maggie (11), the end scene's
+    # pictures' pieces (13's 00 to 04, in its set 8F's rows, put in the stage's page's 6 and 8: MORE_SET_ROWS), Patty
+    # and Selma (C9) and Grampa (CA), in the family's row
+    dict(kind=0x10, table_size=1, page=12, strikes={}, flying={}, gaps=True,
+         set_rows={0x11: {0: (0, 0)}, 0xC9: {0: (0, 0)}, 0xCA: {0: (0, 0)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)}},
+         extras=tuple((kind, number, None) for kind, number in POWER_PLANT_END)),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -875,3 +939,16 @@ GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 #   9  set 87: Moe's Tavern's (its things and its people)
 #  10  set 82: the bonus stages' (their pieces, the family's bonus looks)
 STAGE_PAGES = {1: 0x85, 2: 0x88, 3: 0x83, 4: 0x8D, 5: 0x8B, 6: 0x81, 7: 0x89, 8: 0x86, 9: 0x87, 10: 0x82}
+# ... and those past the turtles' pictures' page (11, build_simpsons.py's PICTURE_PAGE): 12 set 8E, its eighth
+# stage, the Springfield Nuclear Power Plant
+MORE_PAGES = {12: 0x8E}
+# ... and rows of other sets' in rows of those pages that nothing of theirs is drawn with, as SET_ROWS: the power
+# plant's yard's door's (set 91's 14: its entrance scene's palette) in its page's row 1
+MORE_SET_ROWS = {(12, 1): (0x91, 14), (12, 6): (0x8F, 6), (12, 8): (0x8F, 13), (12, 5): (0x90, 6)}    # (... and its end scene's set 8F's 6 and 13)
+# The power plant's first boss, Smithers, in the show's colours as everywhere (SMITHERS_COLOURS), but in a row of the
+# stage's own page, which that game's own colours for him have (its set's row 9), with his lighter colours for his
+# flash when he is hit in the row after it (that game's palette effect 40 turns his row to such colours and back, three
+# times): literal colours for rows of the scenes' pages
+SMITHERS_FLASH = ('78f088', '909868', '807070', 'c8c0c8', '90d0f8', 'e08050', '9080b8', 'f0b888',
+                  'c0c850', '98b8b8', 'f8b060', '4878b8', 'b8a090', 'f0f878', 'e05830', '605858')
+MORE_ROW_COLOURS = {SMITHERS_BOSS_ROW: SMITHERS_COLOURS, (12, 10): SMITHERS_FLASH}

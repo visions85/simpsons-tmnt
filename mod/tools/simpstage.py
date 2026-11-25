@@ -63,6 +63,15 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           # stage 7, Channel 6 (src/stages/stage_7.c, stage_7_begin: map scene 8C, its floor map from layer B, palette
           # request 0F8D; it plays with the bases 2C)
           8: {'map_scene': 0x8C, 'map_area': 0, 'palette_request': 0x0F8D, 'colour_bases': 0x2C},
+          # stage 8, the Springfield Nuclear Power Plant (src/stages/stage_8.c, stage_8_begin: map scene 8D's area 1
+          # on both layers, its floor map from layer B, palette request 0F8E, with 0880 and 0892 for its sprites; it
+          # plays with the bases 2C)
+          9: {'map_scene': 0x8D, 'map_area': 1, 'palette_request': 0x0F8E, 'colour_bases': 0x2C},
+          # (its entrance scene, stage_8_start: the plant's yard, its map scene's area 0, layer A the yard and layer B the
+          #  helicopter that comes down, in set 91's colours, 0E91)
+          'plant_yard': {'map_scene': 0x8D, 'map_area': 0, 'palette_request': 0x0E91, 'colour_bases': 0x2C},
+          'plant_end': {'map_scene': 0x8D, 'map_area': 2, 'palette_request': 0x0E8F, 'colour_bases': 0x2C},
+          'ending': {'map_scene': 0x8E, 'map_area': 0, 'palette_request': 0x0F90, 'colour_bases': 0x2C},
           # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
           #  colours, 0E89, as Krustyland's cliff scene's)
           'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C},

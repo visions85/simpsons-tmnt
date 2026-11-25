@@ -208,19 +208,22 @@ def Sp_r16(prog, at):
     return prog[at] << 8 | prog[at + 1]
 
 
-def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECTS):
-    """a boss's colours (by the kind of his sprites, for the extra palette's page they are in)"""
+def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECTS, page=None):
+    """a boss's colours (by the kind of his sprites, for the extra palette's page they are in; or the page given)"""
     import simpprog as Sp
     from mapping import MORE_GOONS
     prog = Sp.load_prog(rom_dir)
-    page = next(entry['page'] for entry in MORE_GOONS if entry.get('kind') == kind)
+    page = next(entry['page'] for entry in MORE_GOONS if entry.get('kind') == kind) if page is None else page
     row = 0x70000 + Sp_r16(prog, HURT_EFFECT_ROWS + 2 * hurt_row)
     numbers = [Sp_r16(prog, row + 2 * level) for level in range(6)] + list(effects)
     out = bytearray(b'SHD2' + bytes((page, len(numbers))))
     for number in numbers:
         # (an effect given as (its number, its rows): one on other rows than the stage's, a scene's after it)
-        number, these = number if isinstance(number, tuple) else (number, rows)
-        places, loops, steps = palette_effect(prog, number, these)
+        if isinstance(number, dict):    # (colours of the converter's own, set once: the backdrop's places and theirs)
+            places, loops, steps = number['places'], False, [(1, number['colours'])]
+        else:
+            number, these = number if isinstance(number, tuple) else (number, rows)
+            places, loops, steps = palette_effect(prog, number, these)
         out.append(len(places))
         out += b''.join(struct.pack('>H', place) for place in places)
         out += bytes((1 if loops else 0, len(steps)))
@@ -384,7 +387,8 @@ STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1
                   5: {'scene': 5, 'slot': 5, 'start': (0, 0)},
                   6: {'scene': 6, 'slot': 6, 'start': (0, 0)},
                   7: {'scene': 8, 'slot': 9, 'start': (0, 0)},
-                  8: {'scene': 9, 'slot': 7, 'start': (0, 0)}}
+                  8: {'scene': 9, 'slot': 7, 'start': (0, 0)},
+                  9: {'scene': 0x0B, 'slot': 8, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -456,6 +460,7 @@ def write(rom_dir, out_dir):
     write_stage6(rom_dir, out_dir)
     write_stage7(rom_dir, out_dir)
     write_stage8(rom_dir, out_dir)
+    write_stage9(rom_dir, out_dir)
     write_bonus(rom_dir, out_dir, 1)
     write_bonus(rom_dir, out_dir, 2)
 
@@ -1024,6 +1029,85 @@ def write_stage8(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage8.bin'), 'wb') as file:
         file.write(out)
     print(f"stage8.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# ---- stage 8, the Springfield Nuclear Power Plant (a first step) ----
+# That game's eighth and last stage (its step 15: its scene 0B, its camera's slot 8): the plant's corridor, then Mr.
+# Burns' office. Its list has no enemies but its two bosses' records and three of its scenes' objects, which are not
+# here yet: its backdrop, its floor (from its layer B) and its camera alone.
+
+
+# ... and its entrance scene's pictures before it (stage_8_start, bank 12): its map scene's area 0, the plant's yard
+# (layer A) and the helicopter (layer B, which comes down over it), in set 91's colours (0E91: A's row 64, B's 80, 81
+# and 83), as 'CLF2' (butte_end_block): the two pictures, then a black row where neither has a pen
+PLANT_YARD_AREA, PLANT_YARD_ROWS = 0, (64, 80, 81, 83)
+# its colours' effects (as 'SHD2's after a boss's levels, which it has no use for: the runtime's MOD_PLANT_ numbers,
+# in order): the two its stage_8_begin asks for (3D and 3E: colours of its backdrop going round, the plant's lights)
+PLANT_EFFECTS = (0x3D, 0x3E, 0x3F)       # (its lights; the robot's flash when it is hit)
+PLANT_END_AREAS, PLANT_END_ROWS = (2, 3), (67, 82, 83)       # (its end scene's pictures, their set 8F's rows)
+PLANT_SKY_ROWS = (67, 82)        # (the ending's picture's rows of its set 90)
+PLANT_END = 1280                # (its map's columns across to the office's right wall: filler past it)
+
+
+def write_stage9(rom_dir, out_dir):
+    """stage9.bin: the power plant's backdrop, an empty list, its entrance scene's pictures, its floor (from its
+    layer B) and its camera"""
+    import simpprog as Sp
+    prog = Sp.load_prog(rom_dir)
+    layers = simpstage.decode_stage(rom_dir, 9)
+    # (its pictures: 1 and 2 the yard's two layers, its entrance scene's; 3 to 6 its end scene's, the areas 2 and 3 of
+    #  its map, each one's two layers: Mr. Burns and Maggie, and the family together; their rows after the stage's)
+    yard = [simpstage.decode_layer(prog, layer, 'plant_yard', PLANT_YARD_AREA) for layer in (0, 1)]
+    end = [simpstage.decode_layer(prog, layer, 'plant_end', area) for area in PLANT_END_AREAS for layer in (0, 1)]
+    # (... and 7 and 8 the game's ending's, its map scene 8E's two layers: the night sky over the town, and the hill.
+    #  The file has no rows left for their two, the set 90's 67 and 82: they are drawn with the yard's first two,
+    #  which an effect of the converter's own sets to their colours when the ending begins, PLANT_SKY; with it the
+    #  staff roll's text's three colours, that set's fixed layer's, in the last row, the black one)
+    sky = [simpstage.decode_layer(prog, layer, 'ending', 0) for layer in (0, 1)]
+    sky_colours = simpstage.stage_palette(rom_dir, 'ending')
+    pictures = yard + end + sky
+    yard_colours = simpstage.stage_palette(rom_dir, 'plant_yard')
+    end_colours = simpstage.stage_palette(rom_dir, 'plant_end')
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 9), pictures,
+                                   [yard_colours[row] for row in PLANT_YARD_ROWS] + [end_colours[row] for row in PLANT_END_ROWS]
+                                   + [[(0, 0, 0)] * 16], True)
+    out += struct.pack('>H', 0)
+    index = {code: number for number, code in enumerate(used)}
+    block_ = bytearray(struct.pack('>HH', len(pictures), len(rows) + len(PLANT_YARD_ROWS) + len(PLANT_END_ROWS)))
+    for picture, first_row, its_rows in ([(p, len(rows), PLANT_YARD_ROWS) for p in yard]
+                                         + [(p, len(rows) + len(PLANT_YARD_ROWS), PLANT_END_ROWS) for p in end]
+                                         + [(p, len(rows), PLANT_SKY_ROWS) for p in sky]):
+        block_ += struct.pack('>HH', picture['width'], picture['height'])
+        for y in range(picture['height']):
+            for x in range(picture['width']):
+                block_ += struct.pack('>HBB', index[int(picture['code'][y][x])],
+                                      first_row + its_rows.index(int(picture['palette_row'][y][x])), 0)
+    out += block(b'CLF2', block_)
+    end_rows = [None] * (len(rows) + len(PLANT_YARD_ROWS)) + list(PLANT_END_ROWS)
+    def word(colour):
+        return int(colour[0]) >> 3 | (int(colour[1]) >> 3) << 5 | (int(colour[2]) >> 3) << 10
+    black = len(rows) + len(PLANT_YARD_ROWS) + len(PLANT_END_ROWS)
+    places = [0x8000 | (len(rows) + number) * 16 + pen for number in range(len(PLANT_SKY_ROWS)) for pen in range(16)] \
+        + [0x8000 | black * 16 + pen for pen in (1, 2, 8)]
+    colours = [word(sky_colours[row][pen]) for row in PLANT_SKY_ROWS for pen in range(16)] \
+        + [word(sky_colours[32][1]), word(sky_colours[32][2]), word(sky_colours[33][8])]
+    sky_rows = [None] * len(rows) + list(PLANT_SKY_ROWS)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0x9C, HURT_ROW, PLANT_EFFECTS + (
+        (0x39, end_rows), {'places': places, 'colours': colours}, (0x3A, sky_rows)), 12)[4:])
+    out += floor_block(rom_dir, layers['b'])
+    # (its map's cells past the office's right wall, from PLANT_END on, are one filler tile, which that game's screen,
+    #  16 narrower a side than the mod's, never comes to: its camera's last stop, 3CF, is 15 less here, the mod's
+    #  screen's right edge then at the wall; WIDE's right side ends there with it)
+    filler = int(layers['a']['code'][0][-1])
+    assert PLANT_END == 8 * max(x + 1 for x in range(layers['a']['width'])
+                                if any(int(code) != filler for code in layers['a']['code'][:, x]))
+    camera = camera_block(rom_dir, 9)
+    stop = struct.pack('>BHBH', 0, 0x3CF, 0, 0x310)
+    assert camera.count(stop) == 1
+    out += camera.replace(stop, struct.pack('>BHBH', 0, PLANT_END - 320, 0, 0x310))
+    with open(os.path.join(out_dir, 'stage9.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage9.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 # ---- the bonus stages ----

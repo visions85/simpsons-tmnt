@@ -42,7 +42,11 @@ GAUGE_EFFECT, GAUGE_STEP = 7, 2         # row's 5th) goes through its seat's eff
 FIRST_COLUMN, FIRST_ROW = 14, 2         # the first panel's place in the fixed layer
 # the font: each character's tile (its printer's, the character less 30), for those the game's texts have
 # (and '@' its copyright sign, the texts' 5B: the console's title, "@ KONAMI 1991")
-FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30, '@': 0x5B - 0x30}
+FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30, '@': 0x5B - 0x30,
+        '.': 0x0B, '_': 0x0D, '&': 0x0F}       # (... and its staff roll's: its texts' ';', '=' and '?')
+# its big font (print_big_text: four tiles a character, 4 times the character less 30 on, in the fixed layer's tiles
+# from 200), for the staff roll's names: 'FNT2', four tiles' numbers a character
+BIG_FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B) if chr(c) not in ':;<=>?@'}, ' ': 0x10, '.': 0x0B, '_': 0x0D, '&': 0x0F}
 
 
 def pictures(prog):
@@ -101,7 +105,7 @@ def hud_block(rom_dir):
            for i in range(11)]
     small = list(range(10))
     used = sorted({code for pic in pics for code in pic[4]} | {code for pair in steps + big for code in pair} | set(small)
-                  | set(FONT.values()))
+                  | set(FONT.values()) | {0x200 + 4 * code + part for code in BIG_FONT.values() for part in range(4)})
     index = {code: number for number, code in enumerate(used)}
     out = bytearray(b'HUD1')
     for colour in palette(prog):
@@ -120,6 +124,8 @@ def hud_block(rom_dir):
     for delay, colours in effects:
         out += b''.join(bytes(int(part) for part in simpstage.rgb(colour)) for colour in colours)
     out += b'FNT1' + b''.join(struct.pack('>H', index[FONT[chr(c)]] if chr(c) in FONT else 0xFFFF) for c in range(0x20, 0x80))
+    out += b'FNT2' + b''.join(struct.pack('>H', index[0x200 + 4 * BIG_FONT[chr(c)] + part] if chr(c) in BIG_FONT else 0xFFFF)
+                              for c in range(0x20, 0x80) for part in range(4))
     return bytes(out)
 
 

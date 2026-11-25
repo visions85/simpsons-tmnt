@@ -61,7 +61,7 @@ a key are its, as ever.
 
 - **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
   other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern, Springfield Butte,
-  Dreamland and Channel 6, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  Dreamland, Channel 6 and the Nuclear Power Plant with that game's ending, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
@@ -73,9 +73,9 @@ a key are its, as ever.
   keeps the compact row there too.
 
 All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `8` (a later stage of the other game's to
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `9` (a later stage of the other game's to
 start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte, 7 Dreamland,
-8 Channel 6), `TMNT_GOONS=1` or `0`,
+8 Channel 6, 9 the Nuclear Power Plant), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -590,12 +590,115 @@ animations, the players themselves out of sight meanwhile:
 
 And its **end scene** (`stage_7_end`): the power plant from afar, the small helicopter flying across with the family
 hanging under it, climbing and shrinking, then far off coming back in from the right and sinking toward the plant.
-Attack or jump skips it from its 128th frame. Then the screen is black until the turtle game's stages follow.
+Attack or jump skips it from its 128th frame. Then the screen is black until the next stage, the power plant, starts.
 In WIDE the closing scene shows more of the studio at the left (the stage's map ends at the helicopter); the end
 scene's picture is that game's 288 columns, at the screen's left as the other stages' end pictures are.
 
 Not yet: the props that fall in and bounce about at the moon set, and the shadow that game leaves on the floor under
 the boss while he is in the air (his own is in his sprites and goes up with him).
+
+### The Springfield Nuclear Power Plant, the other game's eighth stage, and that game's ending
+
+That game's eighth and last stage (`stage9.bin`; its step 15, map scene 8D's area 1, its camera's slot 8, its list
+0B): its backdrop, both layers, in its own colours: the plant's corridor, then Mr. Burns' office; its floor from its
+map; its camera by its record; its title, STAGE 8, NUCLEAR POWER PLANT. The stage has no enemies of its list's but
+its two bosses, and no Foot soldiers come here either.
+
+So far it has its beginning. First its **entrance scene**, as there (its `stage_8_start`): the plant's yard, the
+Krusty Toys helicopter coming down into it with the family hanging under it; each lets go, drops, sits dazed a
+while, gets up and runs off; Smithers jumps out of the helicopter with Maggie and runs in at the yard's door, which
+opens for him. Attack or jump skips it from its 64th frame. Then its **opening** (its story scripts 5C and 5D): the
+family, the players' characters, walks in and along the corridor, the screen going with them, behind the wall at its end (the stage's front layer) and
+through the door into the office, which opens for them and shuts behind them; there the players have their
+characters again. The glints on the office's windows are there, and Mr. Burns' portrait on its wall. The camera's
+last stop is 15 short of that game's: its map has filler past the office's right wall, which its own screen, 16
+narrower a side than the mod's, never reaches; here the screen's right edge stops at the wall, and WIDE's right side
+with it.
+
+Then its **first boss, Smithers** (its `bosses/stage_8_boss.c`; `src/objects/mod_goon.c`, the power plant's first
+boss). He walks in from the right, the screen held, says "Welcome to my world" (his balloon and his voice), poses,
+and from there the stage's tune plays; then he throws his first bombs, two a player. He fights in three phases: his
+life is 128, and twice, once it is down to 72, it is 128 again and the next begins; in the third he is beaten at the
+players' mark (68, 32, 16 or 0 left for one to four).
+
+- First he walks about, at the nearest player or any way, and every 86 frames throws bombs (4, 6, 8 or 10 by the
+  players; six are about at most), standing or as he goes, now and then several throws on end; with a player down he
+  laughs.
+- Second he runs to and fro across the office, turning at its walls, bombs flying as he runs; then walks at a player
+  dropping bombs that bounce along the floor, and runs again. After a few reels he cannot be hit for a while.
+- Third he keeps away from a player, now and then dashes at one, and when he is cornered, or every fifth time, jumps
+  across the office dropping bombs as he flies.
+
+With a player close he kicks twice, a blow that knocks down. A bomb flies at a player by chance and bursts where it
+lands, its blast striking for 21 frames; in his second phase it may bounce on. Hit, he flashes (his colours lighter
+three times, as that game's palette effect) and reels, or falls and gets up after a heavy blow or in the air.
+Beaten, he staggers, bursts go off about him, he lies and blinks away, and the stage is over. He is in the show's
+colours, as everywhere in the mod, in a row of the stage's own palette page (with the lighter row beside it);
+`TMNT_NO_BOSS=1` leaves him out (the stage is then over a few seconds after its opening).
+
+The screen is free during his fight, as there, and that showed a fault of the mod's camera on all of that game's
+stages, now put right: a player put somewhere else in one frame (one back with a new life) counted as having walked
+there and pushed the screen that far at once; a push of 128 or more went the wrong way in what the players and the
+objects are placed by, and left them 256 off the backdrop for good (seen in WIDE: Mr. Burns' portrait over the
+windows). Such a move is no push now.
+
+Then **the scene after him and Mr. Burns' robot** (its `bosses/burns_robot.c`, `burns_robot_parts.c`;
+`src/objects/mod_goon.c`, the power plant's second boss). The players stand still, then walk to their places before
+the portrait as the screen goes there; the wall bursts open where it hangs (the stage's front layer's cells over the
+hole are blanked, `mod_stage_hole`), and the robot stands in it with Maggie in its hand, steps out, says "Welcome to
+your grave, suckers", tosses Maggie away, and the fight is on with its tune.
+
+The robot has five forms, a sprite set each: walking, on its tracks, its tank, the tank with less left of it, and the
+tank broken; its life in each 160, 160, 128, 128 and 224, a form broken at the players' mark (64, 32, 16 or 0 left
+for one to four). It walks at the nearest player, faster with each form, stopped only by the floor's edges. Close,
+it swings (its first form has a second swing, both arms; from its tank on it slides on as it swings), a blow that
+knocks down; every 640 frames it lobs a bomb (three in its last form), which lands, slides on and blasts, the screen
+shaken; on its tracks it fires a volley of shots across the office when its target is out of reach; its tank holds a
+part out before it as it comes. No blow reaches it from its wind-up to its move's end; hit, it flashes (that game's
+palette effect) and cannot be hit for 16 frames. Its first two forms, broken, shake, shed two pieces, fall, lie and
+get up as the next; its tank sheds its pieces as it goes. Its last form broken, it staggers off and stops, and Mr.
+Burns steps out of it as it falls away and gives up a few seconds later. `TMNT_NO_ROBOT=1` ends the stage with
+Smithers.
+
+Then its **closing scenes** (its `rescued_maggie_run`, and `stage_8_end` of `scenes/stage_ends.c`;
+`src/objects/mod_goon.c`, the power plant's closing scenes). Maggie drops back in beside Mr. Burns, bounces off,
+sits up, looks about and crawls to him, while the players walk to their places by him, the screen going there. Then
+the end scene: Mr. Burns' face and Maggie's hand with her pacifier (a picture of the stage's map, its pieces over it
+as sprites), the picture's other side, Maggie putting it in his mouth; the office again, Mr. Burns lying, Maggie by
+him until a player takes her up, the family's members nobody plays walking in from the left with their voices, and
+with all four played Patty, Selma and Grampa after them; and the family together, its colours going round. The
+pictures are `stage9.bin`'s 3 to 6, with the yard's two; their sprites' colours two rows of that scene's palette
+set put in the stage's page.
+
+And **that game's ending** (its `scenes/ending.c`): the night sky over the town, its stars twinkling, the family on
+the hill seen from behind, and the staff roll over them, a page every 161 frames (the titles in that game's small
+font, the names in its big one, `hud.bin`'s `FNT2`; `mod_text_line` with `MOD_TEXT_BIG` and `MOD_TEXT_STAGE`), the
+sky creeping up meanwhile; the family's gesture now and then; near the end one of them tosses a diamond up, which
+comes down past them growing; THANK YOU FOR PLAYING; the family drifts up and shrinks, and the picture dims. It lasts
+62 seconds; attack or jump ends it from its 193rd frame; `TMNT_NO_ENDING=1` leaves it out. The turtle game's stages
+follow it here (that game goes to its ranking or its attract mode). Its picture is `stage9.bin`'s 7 and 8, drawn
+with two of the yard's rows, which a palette effect of the converter's own sets to its colours as it begins, with
+the text's three colours in the file's last row.
+
+The stage's palette effects (the office's lights, the robot's flash, the pictures' colours going round, the stars)
+are stepped each frame by `mod_boss_shade(6)`; they hold up to 40 colours each now (8 before).
+
+Its looks' marked frames (a bomb let go, a shot fired, its pieces shed) are found by a box that strikes nobody, which
+the converter puts on them: the turtle game's engine shows a frame a tick less than that game's, so that game's tick
+counts do not fit.
+
+Not yet: Smithers's bomb left lying for the players to throw back and his angrier colours in his third phase; blows
+on Mr. Burns himself, the white flash of the robot's bombs; the players' own poses in the closing scenes (they
+stand; the one who takes Maggie up is the first, not the one who struck Mr. Burns); and in the ending that game's
+maker's logo after the last page, with its flash. When a game
+is started on this stage (`TMNT_STAGE=9`), what the turtle game shows as players come in (their markers, its speech
+balloon, the players for a frame) shows over the entrance scene's start.
+
+Its sprites are the first to go **in the sprite bank's gaps**: the bank was full, but the cells that each sprite's
+alignment leaves unused between the earlier ones were blank, about 18,000 of them. A block marked `gaps` in
+`mod/tools/mapping.py` now goes there (`build_simpsons.py`, `Bank`), none of the earlier sprites moved; a sprite four
+cells high goes as its two halves. And since those cells are no longer blank, the turtle game's own sprite lists no
+longer take the bank's two extra code bits from their colour byte (`MOD_SPRITE_COLOUR`): only the mod's own do.
 
 ### The bonus stages
 
