@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 811de28..e1668e8 100644
+index e8698cf..df3d149 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -79,9 +79,58 @@ add_library(tmnt_runtime STATIC
@@ -435,7 +435,7 @@ index 0149c2b..2734b57 100644
 +			: mod_foot_wanted() ? "foot only" : "off");
  }
 diff --git a/console/console.h b/console/console.h
-index 9ae7dd1..1799e03 100644
+index 74eaa9c..bec204b 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -1286,10 +1286,10 @@ index 8a55d0f..c2bdc37 100644
  		uint8_t controls = crossing_way();
  
 diff --git a/console/wide.c b/console/wide.c
-index f461e84..50dcfd7 100644
+index 23fdc47..a0000b3 100644
 --- a/console/wide.c
 +++ b/console/wide.c
-@@ -259,6 +259,19 @@ static void wide_sides_target(int *left, int *right)
+@@ -257,6 +257,19 @@ static void wide_sides_target(int *left, int *right)
  		|| (scene != SCENE_PLAY && scene != SCENE_EXIT && scene != SCENE_CONTINUE) || !area_started)
  		return;    /* (the board's 320 until the area has drawn its layers: Sebas, "no arranca bien del borde") */
  	lift_bar_left = lift_bar_right = 0;
@@ -1309,7 +1309,7 @@ index f461e84..50dcfd7 100644
  	if (exit_picture())
  	{
  		*left = picture_place == PICTURE_AT_LEFT ? 0 : picture_place == PICTURE_AT_RIGHT ? 2 * side : side;
-@@ -611,6 +624,35 @@ static bool highway_car_window(int x, int *first, int *last)
+@@ -614,6 +627,35 @@ static bool highway_car_window(int x, int *first, int *last)
  	return true;
  }
  
@@ -1345,8 +1345,8 @@ index f461e84..50dcfd7 100644
  void console_wide_frame(void)
  {
  	static const uint32_t records[2] = { LAYER_A, LAYER_B };
-@@ -632,6 +674,8 @@ void console_wide_frame(void)
- 	console_wide_sides(&left, &right);
+@@ -637,6 +679,8 @@ void console_wide_frame(void)
+ 	screen_more_right = right;
  	rebuild_layers(left, right);
  	tmnt_video_set_wide(left, right);
 +	mod_set_wide_sides(left, right);    /* (MOD: the other game's stages' edges, src/objects/mod_goon.c) */
@@ -1354,7 +1354,7 @@ index f461e84..50dcfd7 100644
  	/* the boxes in the picture's middle, and in a play the line under them; the continue's whole fixed layer, its
  	   CONTINUE and its count over the play too (an exit's picture: the boxes alone, its texts its own) */
  	tmnt_video_set_fixed_band((right - left) / 2, exit_picture() ? BOXES_ROWS
-@@ -745,19 +789,56 @@ uint32_t draw_sprites(uint32_t object)
+@@ -750,19 +794,56 @@ uint32_t draw_sprites(uint32_t object)
  			do
  			{
  				size = sprite_sizes_ADDRESS + ((SPRITE(sprite)->size_code & 0xE0u) >> 2);
@@ -1413,7 +1413,7 @@ index f461e84..50dcfd7 100644
  					{
  						uint16_t x;
  
-@@ -771,10 +852,18 @@ uint32_t draw_sprites(uint32_t object)
+@@ -776,10 +857,18 @@ uint32_t draw_sprites(uint32_t object)
  							bottom |= 0x200u;
  						colour = OBJECT(object)->colour;
  						colour = (int8_t)colour < 0 || SPRITE(sprite)->colour == 0xFu ? SPRITE(sprite)->colour
@@ -1435,7 +1435,7 @@ index f461e84..50dcfd7 100644
  					}
  				}
  				t3 = count - 1u;
-@@ -793,8 +882,10 @@ uint32_t draw_sprites(uint32_t object)
+@@ -798,8 +887,10 @@ uint32_t draw_sprites(uint32_t object)
  				shadow_y &= 0x1FFu;
  				if ((SPRITE(sprite)->flips & 0x40u) != 0u)
  					shadow_y |= 0x200u;
@@ -1448,7 +1448,7 @@ index f461e84..50dcfd7 100644
  			}
  			if (OBJECT(object)->frame_time != 0u)
  			{
-@@ -1488,6 +1579,12 @@ void spawn_enemies(void)
+@@ -1493,6 +1584,12 @@ void spawn_enemies(void)
  	int side_left, side_right;
  
  	boss_rush_spawns();    /* (BOSS RUSH's crossing: the Foot soldiers passed, modes.c) */
@@ -1575,7 +1575,7 @@ index 717085f..e3172a8 100644
  		scroll_segment += 4u;
  		object_loop_slot = inputs;
 diff --git a/ports/headless/main.c b/ports/headless/main.c
-index af84f3e..2bf4aba 100644
+index fd8782a..77856b6 100644
 --- a/ports/headless/main.c
 +++ b/ports/headless/main.c
 @@ -341,7 +341,7 @@ static void dump_video(void)
@@ -2053,7 +2053,7 @@ index a0895c2..a080255 100644
  }
  #endif
 diff --git a/runtime/include/game/support.h b/runtime/include/game/support.h
-index 3d37b09..52bab80 100644
+index 653ea4a..f5ac6c9 100644
 --- a/runtime/include/game/support.h
 +++ b/runtime/include/game/support.h
 @@ -27,6 +27,7 @@
@@ -5796,7 +5796,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index e60bb44..d2cbbb8 100644
+index bc4a98e..2e455f6 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -6181,7 +6181,7 @@ index e60bb44..d2cbbb8 100644
  	if ((uint8_t)turtle_count == 0u)
  	{
  		enemies_per_turtle = per_turtle;
-@@ -2157,7 +2274,8 @@ void CONSOLE_ORIGINAL(update_object_screen_place)(uint32_t object)
+@@ -2157,7 +2274,8 @@ void update_object_screen_place(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -6189,9 +6189,9 @@ index e60bb44..d2cbbb8 100644
 +		/* MOD: the mod's own kinds of object (7D, 7E), which the table has no margins for, take a Foot soldier's */
 +		margin = spawn_offsets_ADDRESS + (int16_t)((uint32_t)(int8_t)((OBJECT(object)->kind & 0x7Fu) >= 0x7Du ? 0u : OBJECT(object)->kind) << 2);
  		edge_x = (uint16_t)screen_x;
- 		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= 0x1C0 || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < 0x40 || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
+ 		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= PAST_RIGHT(0x20) || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < PAST_LEFT(0x20) || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2289,9 @@ void CONSOLE_ORIGINAL(update_object_screen_place)(uint32_t object)
+@@ -2171,6 +2289,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -6202,7 +6202,7 @@ index e60bb44..d2cbbb8 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 83e666c..a0c2e7c 100644
+index 76cab4e..6d2bb47 100644
 --- a/src/game.h
 +++ b/src/game.h
 @@ -2852,6 +2852,116 @@ void queue_jobs(uint32_t jobs);
@@ -27491,7 +27491,7 @@ index 0000000..0a34162
 +	return 1u;
 +}
 diff --git a/src/objects/scenery.c b/src/objects/scenery.c
-index 5336a5e..35223c2 100644
+index fe0e538..66da4a1 100644
 --- a/src/objects/scenery.c
 +++ b/src/objects/scenery.c
 @@ -756,6 +756,7 @@ void pizza_wait(uint16_t on_right, uint32_t object)
@@ -27531,7 +27531,7 @@ index 1a3f150..426eeb5 100644
  	if (SPAWN_RECORD(spawn_record)->x == 0xFFFFu || (int16_t)(spawn_x >> 8) < (int16_t)SPAWN_RECORD(spawn_record)->x)
  		return;
 diff --git a/src/objects/states.c b/src/objects/states.c
-index 81ec557..4b1751b 100644
+index bcdd069..fc9b6da 100644
 --- a/src/objects/states.c
 +++ b/src/objects/states.c
 @@ -1624,7 +1624,7 @@ uint32_t enemy_nearest_turtles(uint32_t object, uint32_t closest)
@@ -27588,7 +27588,7 @@ index 81ec557..4b1751b 100644
  	OBJECT(object)->flags &= ~6u;
  	animation = enemy_die_animation_ADDRESS;
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 0c7da9c..1b897d8 100644
+index 1ffdfc9..d4911cc 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -28448,7 +28448,7 @@ index 0c7da9c..1b897d8 100644
  		if (OBJECT(object)->health_bars == 0u)
  			reaction_variant = 4u;
 diff --git a/src/scenes/area_exits.c b/src/scenes/area_exits.c
-index 93379e1..f5c08a0 100644
+index 3d5209f..becf1fd 100644
 --- a/src/scenes/area_exits.c
 +++ b/src/scenes/area_exits.c
 @@ -34,6 +34,14 @@ void turtle_start_area_exit(void)

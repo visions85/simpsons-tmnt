@@ -14,8 +14,8 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 
-TMNT_PORT_COMMIT=270848778acb1f72c5eb143a3beaf10b907e191b      # (tmnt-port's release 1.1.1)
-SIMPSONS_COMMIT=78b39f4bd87eae6e00a0d431e4a273a64080d153
+TMNT_PORT_COMMIT=aba58859fbc82f214bf3e82c928cd20d12902bc4      # (tmnt-port's release 1.1.2)
+SIMPSONS_COMMIT=0574c734734e4b050688664d47aeb48108e4fdff
 
 for zip in roms/tmnt.zip roms/simpsons.zip; do
 	if [ ! -f "$zip" ]; then

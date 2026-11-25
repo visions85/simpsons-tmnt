@@ -22,7 +22,7 @@ extraction tools and the converter here.
 2. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
-3. Run `./setup.sh`. It clones tmnt-port (release 1.1.1) and the Simpsons decompilation at the commits this mod was
+3. Run `./setup.sh`. It clones tmnt-port (release 1.1.2) and the Simpsons decompilation at the commits this mod was
    made against, applies `mod/tmnt-port.patch`, extracts both games' assets, converts the extra characters and the
    stages, and builds both games.
 4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
