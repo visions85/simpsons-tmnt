@@ -924,6 +924,13 @@ MORE_GOONS = (
     # ... and the bomb Smithers leaves lying for the players to throw back at him, a thing to throw as Krustyland's
     # ball (the set 04's 26 lying, 27 flying), the mod's type 108
     dict(kind=0x05, table_size=1, page=12, strikes={}, flying={}, gaps=True, extras=((4, 0x26, None), (4, 0x27, (0, 16, 4, 8, 16)))),
+    # ... and Channel 6's moon set's prop (that game's bouncing_prop: the set 05's 12 lying, 13 flying), a thing to
+    # throw as well, in Channel 6's palette, the mod's type 109
+    dict(kind=0x05, table_size=1, page=4, strikes={}, flying={}, gaps=True, extras=((5, 0x12, None), (5, 0x13, (0, 12, 0, 0x30, 8)))),
+    # ... and the team-ups' speech balloons (that game's speech_balloons_2, the set B1: its 00 the hint on its first
+    # stage, 10 to 13 the pair's line, Marge's, Homer's, Bart's, Lisa's), in the family's row, the mod's type 110
+    dict(kind=0x10, table_size=1, strikes={}, flying={}, gaps=True, set_rows={0xB1: {0: (0, 0)}},
+         extras=tuple((0xB1, number, None) for number in (0x00, 0x10, 0x11, 0x12, 0x13))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

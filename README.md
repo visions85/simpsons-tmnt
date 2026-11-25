@@ -143,7 +143,9 @@ Either's jump is the pair's (Marge and Homer bounce on a hard landing); a blow t
 other hurt the same way and losing as much life; the stage's end parts them too. Their pictures are their game's
 team animations (`mod/tools/build_simpsons.py`, team_block; `mapping.py`, TEAM_ANIMATIONS), Bart in the show's
 colours in his. Two of the original's slips are put right: the pair's reach by the move it makes, and Homer's kid's
-strike as strong as the team's other blows. Not here: the pair's speech balloon. `TMNT_NO_TEAM=1` leaves the
+strike as strong as the team's other blows. As they team up the pair's speech balloon shows over them 80 frames, the
+line of the one who says it; on that game's first stage, for Marge and Homer or Bart and Lisa, its hint instead,
+blinking, 256 frames (that game shows the hint at the pair's first press; here as they team up). `TMNT_NO_TEAM=1` leaves the
 team-ups out, for tests whose players stand about.
 
 ### Eight players
@@ -594,8 +596,10 @@ Attack or jump skips it from its 128th frame. Then the screen is black until the
 In WIDE the closing scene shows more of the studio at the left (the stage's map ends at the helicopter); the end
 scene's picture is that game's 288 columns, at the screen's left as the other stages' end pictures are.
 
-Not yet: the props that fall in and bounce about at the moon set, and the shadow that game leaves on the floor under
-the boss while he is in the air (his own is in his sprites and goes up with him).
+At the moon set its props are there, the two green aliens (one with fewer than three players), things to pick up
+and throw at the robots as the stage's others; that game has them fall in from above, creep toward a player and
+leave when the robots are beaten, which is not here: they lie where they are put. In his jump away the boss has a
+shadow on the floor under him (the turtle game's own, for an object in the air).
 
 ### The Springfield Nuclear Power Plant, the other game's eighth stage, and that game's ending
 
@@ -700,7 +704,7 @@ player whose character is a turtle stays a turtle there and in the reunion: it j
 turtle game has no cheer for its players), and the turtles shout "Cowabunga" (the turtle game's coin's sound's sample,
 once: its sound command 8D). After
 the staff roll's last page comes that game's maker's logo (its fixed layer's tiles, in the font's small letters'
-places); its flash is not there. The stage's own backdrop is black until its entrance scene is on, and the players'
+places), with its flash. The stage's own backdrop is black until its entrance scene is on, and the players'
 coming in and their markers are not shown before or in it (they showed for half a second before the yard).
 
 Its sprites are the first to go **in the sprite bank's gaps**: the bank was full, but the cells that each sprite's
@@ -1108,10 +1112,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
-- The team-ups' speech balloons: when a pair teams up, that game shows a balloon over it for 80 frames, the line of
-  the one who speaks (its speech_balloons_2, B1's 90 to 93: Marge's, Homer's, Bart's or Lisa's), and on its first
-  stage a hint for Marge and Homer or Bart and Lisa as they start (B1's 80, blinking, 256 frames); here the line is
-  heard, but neither is shown yet.
 - The extra cells are nearly all used (`mod/tools/build_simpsons.py`, Bank: 49,136 of the 49,152 the sprite chip's
   codes reach, the team-ups' packed into what was left): more of the other game's pictures need room made first,
   by packing the others' too, which some of the game's own sprites, drawn from cells past their own, keep from

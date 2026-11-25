@@ -220,7 +220,7 @@ def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECT
     for number in numbers:
         # (an effect given as (its number, its rows): one on other rows than the stage's, a scene's after it)
         if isinstance(number, dict):    # (colours of the converter's own, set once: the backdrop's places and theirs)
-            places, loops, steps = number['places'], False, [(1, number['colours'])]
+            places, loops, steps = number['places'], False, number.get('steps') or [(1, number['colours'])]
         else:
             number, these = number if isinstance(number, tuple) else (number, rows)
             places, loops, steps = palette_effect(prog, number, these)
@@ -1093,7 +1093,10 @@ def write_stage9(rom_dir, out_dir):
         + [word(sky_colours[32][1]), word(sky_colours[32][2]), word(sky_colours[33][8])] + [word(sky_colours[32][pen]) for pen in (9, 12, 14)]
     sky_rows = [None] * len(rows) + list(PLANT_SKY_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0x9C, HURT_ROW, PLANT_EFFECTS + (
-        (0x39, end_rows), {'places': places, 'colours': colours}, (0x3A, sky_rows)), 12)[4:])
+        (0x39, end_rows), {'places': places, 'colours': colours}, (0x3A, sky_rows),
+        # (... and the logo's flash, that game's palette effect 48 on the text's row: its three colours white on
+        #  every other frame, four times)
+        {'places': places[-3:], 'steps': [(1, [0x7FFF] * 3 if step & 1 else colours[-3:]) for step in range(9)]}), 12)[4:])
     out += floor_block(rom_dir, layers['b'])
     # (its map's cells past the office's right wall, from PLANT_END on, are one filler tile, which that game's screen,
     #  16 narrower a side than the mod's, never comes to: its camera's last stop, 3CF, is 15 less here, the mod's
