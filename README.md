@@ -996,6 +996,10 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
+- The team-ups' speech balloons: when a pair teams up, that game shows a balloon over it for 80 frames, the line of
+  the one who speaks (its speech_balloons_2, B1's 90 to 93: Marge's, Homer's, Bart's or Lisa's), and on its first
+  stage a hint for Marge and Homer or Bart and Lisa as they start (B1's 80, blinking, 256 frames); here the line is
+  heard, but neither is shown yet.
 - The extra cells are nearly all used (`mod/tools/build_simpsons.py`, Bank: 49,136 of the 49,152 the sprite chip's
   codes reach, the team-ups' packed into what was left): more of the other game's pictures need room made first,
   by packing the others' too, which some of the game's own sprites, drawn from cells past their own, keep from

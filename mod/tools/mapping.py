@@ -337,8 +337,8 @@ BUTTE_CLOSING = tuple((who, number) for who in range(4) for number in (0x01, 0x0
 OWN_ROWS = {2: (14, {5: 'd060a8', 6: '48a830', 7: 'f34f29', 8: '009edd', 9: '307820', 14: 'd83628'})}
 # ... and their team-up animations, which have the family member they team up with in their set too: those
 # animations, and the pens only theirs (a sprite of those animations with one of them is theirs, the rest the other
-# one's, staying in row 0): Bart's 3A, 3B and 62 to 7F, his shirt (7) and shorts (8)
-OWN_TEAM_UPS = {2: ((0x3A, 0x3B) + tuple(range(0x62, 0x80)), (7, 8))}
+# one's, staying in row 0): Bart's 3A, 3B and 61 to 7F, his shirt (7) and shorts (8)
+OWN_TEAM_UPS = {2: ((0x3A, 0x3B) + tuple(range(0x61, 0x80)), (7, 8))}
 # ... and in the cliff scene, whose family's row (the page 7's 6) has his shirt's pen his alone: that pen red, and
 # his shirt's shading lines (his shorts' pen there too) to a pen nothing in the scene shows (9), red too (its
 # 'bart_cliff' split, KRUSTYLAND_CLIFF's set_rows)
