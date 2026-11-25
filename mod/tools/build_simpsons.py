@@ -261,10 +261,22 @@ def skinner_pens(im, ys, xs, marks):
     return out
 
 
+def milhouse_pens(im):
+    """Milhouse's sprite's pens for Krustyland's row of the show's colours (ROW_COLOURS): that game gives his shirt's
+    white (10) to his glasses' lenses too; its small areas (to 30 pixels) that touch none of his shirt's shading (11)
+    are his lenses, to a white of their own (4)"""
+    out = im.copy()
+    for area, about in pen_areas(im, 10):
+        if len(area) <= 30 and 11 not in about:
+            for a, b in area:
+                out[a, b] = 4
+    return out
+
+
 OWN_PENS = {2: bart_pens}
 FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4))}     # (how, and the eyes it wants)
 PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9),
-              'bart': lambda im: bart_pens(im)}
+              'bart': lambda im: bart_pens(im), 'milhouse': milhouse_pens}
 # The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
 # (kind 0E's 8E: '4T' a sprite of 32 by 16, 'H' another) with its '4' (that sprite's left 16 columns) that game's
 # digit in its place (0E's B5 to B8, its timer's, which it never shows), its pens the sign's (its fill 1 the sign's

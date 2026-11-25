@@ -332,7 +332,12 @@ ROW_COLOURS = {(7, 6): {7: 'f34f29', 8: '009edd', 9: 'd83628'},
                # girl with her hot dog), their row 4 in both pages (which nothing else of either shows): their hair
                # dark indigo, not orange (9), their bows, dresses and shoes lavender, not magenta (10)
                (6, 4): {9: '3c2c70', 10: 'b8a0d0'},
-               (3, 4): {9: '3c2c70', 10: 'b8a0d0'}}
+               (3, 4): {9: '3c2c70', 10: 'b8a0d0'},
+               # Milhouse, Krustyland's carrier, in a row of his own (ROW_COPIES): his shirt lavender, not white (10,
+               # its shading 11; his lenses, that white too there, to a white of their own, 4: build_simpsons.py's
+               # milhouse_pens, KRUSTYLAND_ROWS), his shorts, shoes and glasses' frames rust, not red (5, their
+               # shading 14), his hair the show's lighter blue (12)
+               (3, 6): {4: 'f8f8f8', 5: 'c86048', 10: 'd8c0d8', 11: 'b8a0c0', 12: '5088c0', 14: '984030'}}
 # ... rows made copies of others first, for a character whose row there others share: Moe's, Moe's Tavern's row 10
 # (the woman in green's, Bleeding Gums Murphy's and its scenery's too), to that page's row 2 (one of the rows its
 # palette set leaves as the first page's, which nothing of the page's shows)
@@ -340,6 +345,9 @@ ROW_COPIES = {(9, 2): (9, 10),
               # Skinner's, Springfield's row 4 (the girl with food's too), to its row 3 (which nothing of the page's
               # shows)
               (6, 3): (6, 4),
+              # Milhouse's, Krustyland's row 0 (the one the family shares, and some of its things'), to its row 6
+              # (which nothing of the page's shows)
+              (3, 6): (3, 0),
               # Bart's bonus looks in his row of the show's colours, as in the game (OWN_ROWS), in the bonus
               # stages' page (its row 9, which its palette set leaves black: BONUS_ROWS)
               (10, 9): (0, OWN_ROWS[2][0])}
@@ -350,6 +358,8 @@ SET_ROWS = {(10, 11): (0x8C, 11)}
 BONUS_ROWS = {0x0C: {0: (10, 9, 'bart')}}
 # ... Skinner's animations in Springfield (STAGE1_PROPS' A8's) in his row, his pens split for it
 STAGE1_ROWS = {(0xA8, number): {4: (6, 3, 'skinner')} for number in (0x03, 0x04, 0x05, 0x06)}
+# ... Milhouse's in Krustyland (KRUSTYLAND_PROPS' A7's)
+KRUSTYLAND_ROWS = {(0xA7, number): {0: (3, 6, 'milhouse')} for number in (0x01, 0x02, 0x04, 0x00)}
 # ... and Barney's in Moe's Tavern
 MOES_ROWS = {(0x8C, number): {9: (9, 9, 'barney')} for number in (0x0F, 0x06, 0x10, 0x11, 0x09, 0x01)}
 # ... and Moe's (9E's) in his row
@@ -641,7 +651,7 @@ MORE_GOONS = (
     dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x04, 0x04, None), (0x04, 0x05, (0, 16, 4, 8, 16)))),
     # Krustyland's things (src/objects/mod_goon.c, its things' section), in the stage's palette: their looks
     # (KRUSTYLAND_PROPS) after its set's first (look n is its animation n + 1), with the boxes those that strike have
-    dict(kind=0xD7, table_size=1, page=3, strikes={}, flying={},
+    dict(kind=0xD7, table_size=1, page=3, strikes={}, flying={}, set_rows=KRUSTYLAND_ROWS,
          extras=tuple((kind, number, KRUSTYLAND_PROP_STRIKES.get((kind, number))) for kind, number in KRUSTYLAND_PROPS)),
     # ... and the drink stall's drink, a thing to throw (the set 04's 1E lying, 1F flying), as the soda can
     dict(kind=0x05, table_size=1, page=3, strikes={}, flying={}, extras=((0x04, 0x1E, None), (0x04, 0x1F, (0, 16, 4, 8, 16)))),
