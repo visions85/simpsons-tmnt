@@ -4785,7 +4785,7 @@ index 45098b8..768e123 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..2fda3b7 100644
+index 990b23e..eb43ef4 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -5256,7 +5256,7 @@ index 990b23e..2fda3b7 100644
  		for (int y = 0; y < h; y++)
  			for (int x = 0; x < w; x++)
  			{
-@@ -619,11 +938,424 @@ static void update_colours(void)
+@@ -619,11 +938,429 @@ static void update_colours(void)
  		if (g_palette_seen[entry * 2] == palette[entry * 2] && g_palette_seen[entry * 2 + 1] == palette[entry * 2 + 1])
  			continue;
  		g_colours[entry] = (uint32_t)red << 16 | (uint32_t)green << 8 | blue;
@@ -5509,8 +5509,11 @@ index 990b23e..2fda3b7 100644
 +
 +/* MOD: lines of text in the other game's font over the fixed layer (runtime/src/mod_hud.c, mod_text_line: its stages'
 +   titles), each character a tile of its font in the panels' colours, where the fixed layer's cell would be */
++static bool g_stage_text;        /* (a line in the stage's own colours is shown this frame: the fade leaves its row as it is) */
++
 +static void draw_text_lines(const mod_hud_data *hud, bool scene)
 +{
++	g_stage_text = false;
 +	for (unsigned row = 0; hud && hud->font && row < MOD_TEXT_ROWS; row++)
 +	{
 +		unsigned column = 0, colour = 0;
@@ -5518,6 +5521,8 @@ index 990b23e..2fda3b7 100644
 +
 +		if (scene && !(colour & MOD_TEXT_STAGE))        /* (over a scene's picture only its own: the ending's staff roll) */
 +			continue;
++		if (text && (colour & MOD_TEXT_STAGE))
++			g_stage_text = true;
 +		for (int at = 0; text && text[at]; at++)
 +		{
 +			const int character = (unsigned char)text[at];
@@ -5682,7 +5687,7 @@ index 990b23e..2fda3b7 100644
  void tmnt_video_set_layer_window(int map, int first, int last)
  {
  	if (map >= 1 && map <= 2)
-@@ -674,6 +1406,64 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -674,6 +1411,64 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		const bool wide = width > TMNT_VIDEO_WIDTH;
  
  		update_colours();
@@ -5747,7 +5752,7 @@ index 990b23e..2fda3b7 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1471,111 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1476,112 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -5791,7 +5796,8 @@ index 990b23e..2fda3b7 100644
 +			}
 +		}
 +		/* (MOD: no fixed layer, panels or icons over a scene's picture: that game's gauges are off then) */
-+		const bool scene = stage && stage->on && stage->picture_on;
++		/* (... nor under that game's GAME OVER, which clears its fixed layer first) */
++		const bool scene = (stage && stage->on && stage->picture_on) || (mod_hud() && mod_hud()->game_over && mod_game_over_frames() >= 0);
 +
 +		if (!scene)
 +			draw_layer(0, false);
@@ -5860,7 +5866,7 @@ index 990b23e..2fda3b7 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1588,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1594,65 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
@@ -5897,10 +5903,17 @@ index 990b23e..2fda3b7 100644
 +			if (stage && stage->on && stage->fade)
 +			{
 +				const uint32_t less = (uint32_t)(8 * stage->fade);
++				const bool over = mod_hud() && mod_hud()->game_over && mod_game_over_frames() >= 0;
 +
 +				for (int x = 0; x < width; x++)
 +				{
 +					const uint32_t c = colours[x];
++
++					/* (not the staff roll's text and that game's maker's logo, in the stage's last row; nor that
++					   game's GAME OVER's letters, the panels' pens: its fade is of its layers and sprites) */
++					if ((g_stage_text && line[x] >= STAGE_PEN + 16 * (MOD_STAGE_ROWS - 1) && line[x] < STAGE_PEN + 16 * MOD_STAGE_ROWS)
++						|| (over && line[x] >= HUD_PEN && line[x] < HUD_PEN + 16 * MOD_HUD_COLOUR_ROWS))
++						continue;
 +					const uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
 +
 +					colours[x] = (r > less ? r - less : 0) << 16 | (g > less ? g - less : 0) << 8 | (b > less ? b - less : 0);
@@ -6492,10 +6505,10 @@ index 76cab4e..165d3d7 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..0df10f1
+index 0000000..f5c78d7
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23247 @@
+@@ -0,0 +1,23336 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -25115,7 +25128,14 @@ index 0000000..0df10f1
 +   there, once the robots are beaten and nobody is about (its list's cleared_wave event, here a lock of none: the screen
 +   at 3A0 or past it), the stage's tune again, and two goons come in, one that keeps away from the right and a goon
 +   from the left, of one life each, 48 nearer than the event (its children 3 and 4). */
-+static struct { bool robots, cleared, props; unsigned part; } g_c6;
++static struct
++{
++	bool robots, cleared, props;
++	unsigned part;
++	/* (its moon set's props: each one's object, its fall in (its height and its speed up, 256ths; 0 landed), its
++	   creep's speeds, and its frames of leaving) */
++	struct { uint32_t object; int32_t z, zs, xs, ys; unsigned zoom, leaving; } prop[2];
++} g_c6;
 +
 +/* its tune's parts (that game's stage_music_lists, its scene 9's): the stage's, the robot's, the stage's again, its
 +   second half's, its boss's */
@@ -25149,8 +25169,8 @@ index 0000000..0df10f1
 +
 +   When two of the other game's characters team up (src/system/mod_team.c) that game shows a balloon over the pair,
 +   the line of the one who says it, 80 frames (its speech_balloons_2, the set B1's 10 to 13), 128 over the pair's feet;
-+   on its first stage, for Marge and Homer or Bart and Lisa, the hint how to use the pair instead (B1's 00), blinking
-+   48 frames on and 16 off, 256 frames. It goes with the pair's leader, whose object is the pair's. */
++   on its first stage, for Marge and Homer or Bart and Lisa, the hint how to use the pair (B1's 00) in its place at
++   the pair's first press, blinking 48 frames on and 16 off, 256 frames. It goes with the pair's leader, whose object is the pair's. */
 +static struct { uint32_t object; uint16_t left; bool hint; } g_tb[SEATS];
 +
 +void mod_team_balloon(unsigned leader, unsigned speaker, int hint)
@@ -25190,6 +25210,10 @@ index 0000000..0df10f1
 +
 +#define C6_PROP_TYPE 109u
 +static int c7_depth(int y);
++static bool sm_wall(uint32_t object, int xs, int ys);
++static unsigned db_direction(int dx, int dy);
++static int db_cos(unsigned d);
++static int db_sin(unsigned d);
 +static void channel6_frame(void)
 +{
 +	static bool second;
@@ -25212,9 +25236,82 @@ index 0000000..0df10f1
 +	if (g_c6.robots && !g_c6.props && mod_simpsons_camera_x() >= 0x3A0)
 +	{
 +		g_c6.props = true;
-+		springfield_put(C6_PROP_TYPE, 0xA0 + 0x20, c7_depth(0xC0), 0u, 0u, 0u, 0u);
-+		if (players() >= 3u)
-+			springfield_put(C6_PROP_TYPE, 0xE0 + 0x20, c7_depth(0xC0), 0u, 0u, 0u, 0u);
++		for (unsigned each = 0; each < (players() >= 3u ? 2u : 1u); each++)
++		{
++			g_c6.prop[each].object = springfield_put(C6_PROP_TYPE, (each ? 0xE0 : 0xA0) + 0x20, c7_depth(0xC0), 0x40u, 0u, 0u, 0u);
++			g_c6.prop[each].z = 0x40 << 8;          /* (it falls in from 64 up, small, rising first: 2 a frame up, its
++			                                           own gravity 16) */
++			g_c6.prop[each].zs = 0x200;
++			g_c6.prop[each].zoom = 0xFFu;
++		}
++	}
++	for (unsigned each = 0; each < 2u; each++)
++	{
++		const uint32_t object = g_c6.prop[each].object;
++		goon *g;
++
++		if (object == 0u)
++			continue;
++		g = goon_of(object);
++		if (OBJECT(object)->flags == 0u || (OBJECT(object)->kind & 0x7Fu) != GOON_KIND || g->type != C6_PROP_TYPE || g->hat != 0u)
++		{
++			g_c6.prop[each].object = 0u;    /* (thrown and gone) */
++			continue;
++		}
++		if (g_c6.prop[each].zs != 0 || g_c6.prop[each].z != 0)  /* (falling in: nearer as it comes, growing) */
++		{
++			g_c6.prop[each].zs -= 0x10;
++			g_c6.prop[each].z += g_c6.prop[each].zs;
++			OBJECT(object)->y -= 0x80u;
++			if (g_c6.prop[each].zoom > 0x47u)
++				g_c6.prop[each].zoom -= 8u;
++			if (g_c6.prop[each].z <= 0)
++			{
++				g_c6.prop[each].z = g_c6.prop[each].zs = 0;
++				g_c6.prop[each].zoom = 0x40u;
++			}
++			g->zoom = (uint8_t)(g_c6.prop[each].zoom == 0x40u ? 0u : g_c6.prop[each].zoom);
++			OBJECT(object)->height = (uint16_t)(((uint16_t)OBJECT(object)->floor_height << 8) + (uint32_t)g_c6.prop[each].z);
++			continue;
++		}
++		if (g->step != 30u)             /* (carried or thrown: the players') */
++			continue;
++		if (g_c6.cleared)               /* (the robots beaten: it rises and shrinks away, 64 frames) */
++		{
++			g->zoom = (uint8_t)(0x40u + 2u * g_c6.prop[each].leaving);
++			OBJECT(object)->height = (uint16_t)(OBJECT(object)->height + 0x100u);
++			if (++g_c6.prop[each].leaving >= 0x40u)
++			{
++				g->zoom = 0u;
++				remove_object(object);
++				g_c6.prop[each].object = 0u;
++			}
++			continue;
++		}
++		if ((tmnt_board.frame & 0x3Fu) == 0u)   /* (every 64 frames it heads for a place 64 beside the nearest player,
++		                                           half a pixel a frame; none within 64 of one) */
++		{
++			const unsigned nearest = nearest_player(object);
++
++			g_c6.prop[each].xs = g_c6.prop[each].ys = 0;
++			if (nearest < NOBODY)
++			{
++				const int dx = across(object, SEAT_OBJECT(nearest)) + (each ? -0x40 : 0x40), dy = in_depth(object, SEAT_OBJECT(nearest));
++
++				if (abs(across(object, SEAT_OBJECT(nearest))) >= 0x40 || abs(dy) >= 0x40)
++				{
++					const unsigned direction = db_direction(dx, dy);
++
++					g_c6.prop[each].xs = db_cos(direction) * 0x10 / 16;
++					g_c6.prop[each].ys = db_sin(direction) * 0x10 / 16;
++				}
++			}
++		}
++		if (!sm_wall(object, g_c6.prop[each].xs, g_c6.prop[each].ys))
++		{
++			OBJECT(object)->x += (uint32_t)g_c6.prop[each].xs;
++			OBJECT(object)->y += (uint32_t)g_c6.prop[each].ys;
++		}
 +	}
 +	if (g_c6.robots && !g_c6.cleared && mod_simpsons_camera_x() >= 0x3A0 && springfield_enemies() == 0u)
 +	{
@@ -27840,6 +27937,11 @@ index 0000000..0df10f1
 +			stand_still(object);
 +		}
 +	}
++	/* (nor past the screen's sides: there its floor ends within that game's narrower screen; here it would walk out
++	   of sight) */
++	if ((OBJECT(object)->x_speed > 0 && (int16_t)OBJECT(object)->screen_x >= MOD_SCREEN_RIGHT - 0x30)
++		|| (OBJECT(object)->x_speed < 0 && (int16_t)OBJECT(object)->screen_x <= MOD_SCREEN_LEFT + 0x30))
++		OBJECT(object)->x_speed = 0;
 +	move_object(object);
 +}
 +
@@ -34149,7 +34251,7 @@ index 0000000..57b0f54
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..bcd32c2
+index 0000000..46244b5
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
 @@ -0,0 +1,1292 @@
@@ -35113,7 +35215,7 @@ index 0000000..bcd32c2
 +
 +/* That game's GAME OVER on its stages (its game/game_over.c: game_over_start, game_over_show, game_over_wait), in the
 +   turtle game's GAME OVER's place (scenes/continue.c): its letters across the screen, their colour pulsing (the
-+   runtime draws them: mod_game_over_show), the stage darkened in 8 steps over 128 frames, 384 frames in all, of which
++   runtime draws them: mod_game_over_show), the stage and the sprites darkened by half in 8 steps over 128 frames, 384 frames in all, of which
 +   the turtle game's own count is the last 240. With 1 it starts; with -1, each frame of the wait, it says whether
 +   its own first 144 frames are still running; with 0 it is taken away (objects/mod_goon.c, mod_music_frame, once
 +   the game has left its GAME OVER), and after that game's ending the turtle game's stage is the next game's again. */
@@ -35147,7 +35249,7 @@ index 0000000..bcd32c2
 +	if (mod_game_over_frames() < 0)
 +		return 0;
 +	frames++;
-+	mod_stage_fade((int)(frames < 0x80u ? frames / 0x10u : 8u));
++	mod_stage_fade((int)(frames < 0x80u ? frames / 8u : 16u));     /* (8 steps of 2 of its 31: the fade's 16 of 8 of 255) */
 +	return frames < 0x180u - 0xF0u;
 +}
 +
@@ -35447,10 +35549,10 @@ index 0000000..bcd32c2
 +}
 diff --git a/src/system/mod_team.c b/src/system/mod_team.c
 new file mode 100644
-index 0000000..f5ec578
+index 0000000..9438688
 --- /dev/null
 +++ b/src/system/mod_team.c
-@@ -0,0 +1,656 @@
+@@ -0,0 +1,659 @@
 +/**
 + *    Name:        system/mod_team.c
 + *    Description: MOD: the other game's team-ups, two of its characters as one
@@ -35702,11 +35804,10 @@ index 0000000..f5ec578
 +	mod_sound_command(k_pairs[record].line);
 +	{
 +		/* (its speech balloon over the pair, the line of the one who says it, that game's pair_balloon_players:
-+		   Homer's with Marge, Marge's with a kid, Bart's with Homer or Lisa, Lisa's with Homer; on that game's first
-+		   stage, for Marge and Homer or Bart and Lisa, its hint instead, which takes its place there) */
++		   Homer's with Marge, Marge's with a kid, Bart's with Homer or Lisa, Lisa's with Homer) */
 +		static const uint8_t k_speaker[6] = { 1u, 2u, 0u, 0u, 2u, 3u };
 +
-+		mod_team_balloon(leader, k_speaker[record], k_pairs[record].move < 2u && mod_stage_chosen() == 1u);
++		mod_team_balloon(leader, k_speaker[record], 0);
 +	}
 +	if (logging())
 +		fprintf(stderr, "team frame %llu: players %u and %u team up (move %u, player %u leads)\n",
@@ -35977,6 +36078,10 @@ index 0000000..f5ec578
 +			g_team[seat].timer = g_team[other].timer = (uint16_t)TEAM_FRAMES;
 +			g_team[seat].state = T_MOVING;
 +			show(seat, A_START + move);
++			/* (on that game's first stage, for Marge and Homer or Bart and Lisa, the hint how to use the pair, at its
++			   first press, in its line's balloon's place: player_team_ready) */
++			if (move < 2u && mod_stage_chosen() == 1u)
++				mod_team_balloon(seat, 0u, 1);
 +		}
 +		return true;
 +	case T_MOVING:

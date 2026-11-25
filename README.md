@@ -145,7 +145,7 @@ team animations (`mod/tools/build_simpsons.py`, team_block; `mapping.py`, TEAM_A
 colours in his. Two of the original's slips are put right: the pair's reach by the move it makes, and Homer's kid's
 strike as strong as the team's other blows. As they team up the pair's speech balloon shows over them 80 frames, the
 line of the one who says it; on that game's first stage, for Marge and Homer or Bart and Lisa, its hint instead,
-blinking, 256 frames (that game shows the hint at the pair's first press; here as they team up). `TMNT_NO_TEAM=1` leaves the
+in its place at the pair's first press, blinking, 256 frames. `TMNT_NO_TEAM=1` leaves the
 team-ups out, for tests whose players stand about.
 
 ### Eight players
@@ -597,8 +597,9 @@ In WIDE the closing scene shows more of the studio at the left (the stage's map 
 scene's picture is that game's 288 columns, at the screen's left as the other stages' end pictures are.
 
 At the moon set its props are there, the two green aliens (one with fewer than three players), things to pick up
-and throw at the robots as the stage's others; that game has them fall in from above, creep toward a player and
-leave when the robots are beaten, which is not here: they lie where they are put. In his jump away the boss has a
+and throw at the robots as the stage's others: they fall in from above, creep toward a place beside the nearest
+player every 64 frames, and rise and shrink away once the robots are beaten, as there (thrown, they burst where
+they land as the stage's other things do; there they bounce off the screen's edges three times). In his jump away the boss has a
 shadow on the floor under him (the turtle game's own, for an object in the air).
 
 ### The Springfield Nuclear Power Plant, the other game's eighth stage, and that game's ending
@@ -686,8 +687,9 @@ title (`scenes/game.c`, `area_exit_next_area`; that game itself shows no GAME OV
 **That game's GAME OVER** is shown on its stages in the turtle game's GAME OVER box's place (`scenes/continue.c`;
 `src/system/mod_simpsons_stage.c`, `mod_simpsons_game_over`), when the last player is out and after the ending: its
 letters across the screen (its `game_over_draw`'s picture, `hud.bin`'s `GOV1`), their colour pulsing as its palette
-effect 0B has it, the stage darkened in 8 steps, 384 frames as there (a button ends it as the turtle game's), with
-its game over tune. The players' panels stay (there the fixed layer is cleared first). Its picture is `stage9.bin`'s 7 and 8, drawn
+effect 0B has it, the stage darkened, 384 frames as there (a button ends it as the turtle game's), with
+its game over tune. The stage and the sprites darken by half, the players' panels are gone and the letters stay
+bright, as that game's own GAME OVER shows it. Its picture is `stage9.bin`'s 7 and 8, drawn
 with two of the yard's rows, which a palette effect of the converter's own sets to its colours as it begins, with
 the text's three colours in the file's last row.
 
@@ -711,7 +713,8 @@ player whose character is a turtle stays a turtle there and in the reunion: it j
 turtle game has no cheer for its players), and the turtles shout "Cowabunga" (the turtle game's coin's sound's sample,
 once: its sound command 8D). After
 the staff roll's last page comes that game's maker's logo (its fixed layer's tiles, in the font's small letters'
-places), with its flash. The stage's own backdrop is black until its entrance scene is on, and the players'
+places), with its flash; the staff roll's text and the logo stay bright as the picture dims. The robot does not
+walk past the screen's sides (there its floor ends within that game's narrower screen). The stage's own backdrop is black until its entrance scene is on, and the players'
 coming in and their markers are not shown before or in it (they showed for half a second before the yard).
 
 Its sprites are the first to go **in the sprite bank's gaps**: the bank was full, but the cells that each sprite's
