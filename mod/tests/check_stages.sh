@@ -49,7 +49,7 @@ cd "$tmnt" || exit 1
 
 # run NAME STAGE CHARACTERS [SCRIPT [FRAMES]]: the run's log lines that count
 run() {
-	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
+	TMNT_NO_TEAM=1 TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
 		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage|Channel 6" > "$results/$1"
 }

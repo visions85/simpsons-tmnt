@@ -196,6 +196,30 @@ THROW_AWAY = 49
 TAKING = 62                     # what a character shows on taking a thing (the program's state 1D)
 STUMBLE = 0x17                  # ... and on walking into a gorge rock (its pose blow: state 2A, 32 frames)
 STUMBLE_FRAMES = 32
+# The players' team-ups (that game's players/states.c, player_team_*; src/system/mod_team.c): of the sets of those
+# who lead a pair (Marge 0, Bart 2, Lisa 3; Homer never leads), their team animations E0 to FF by the move the pair
+# makes (0 Marge and Homer rolling, 1 Bart and Lisa hand in hand, 2 Marge with a kid she swings and throws, 3 Homer
+# with a kid on his shoulders): its ready, start, still, moving, jump and fall (E0, E4, E8, EC, F0, F4 plus the move),
+# its blows (F8, FC plus the move) and the thrown kid's and Marge's after the throw (F9). Each with the box of the blow
+# it can strike with (TEAM_BOXES; struck only while the pair hits: the 'marked' its marked frames alone), or none
+TEAM_ANIMATIONS = {
+    0: {0x60: None, 0x64: 'roll', 0x70: 'roll', 0x74: 'roll', 0x79: None},
+    2: {0x61: None, 0x65: 'roll', 0x69: 'roll', 0x6D: 'roll', 0x71: 'roll', 0x75: 'roll',
+        0x62: None, 0x66: None, 0x6A: None, 0x6E: None, 0x72: None, 0x76: None, 0x7A: 'swing', 0x7E: 'swing',
+        0x79: 'thrown',
+        0x63: None, 0x67: None, 0x6B: None, 0x6F: None, 0x73: None, 0x77: None, 0x7B: 'marked', 0x7F: 'dive'},
+    3: {0x62: None, 0x66: None, 0x6A: None, 0x6E: None, 0x72: None, 0x76: None, 0x7A: 'swing', 0x7E: 'swing',
+        0x79: 'thrown',
+        0x63: None, 0x67: None, 0x6B: None, 0x6F: None, 0x73: None, 0x77: None, 0x7B: 'marked', 0x7F: 'dive'},
+}
+# ... the boxes, as an attack's (its depth, across, from, half, high): the pair's own while it rolls or swings (32 a
+# side, 8 deep: team_move_box_widths), the thrown kid's, Homer's strike's (18 a side, 16 ahead: player_ground_attack)
+# and the dive's (8 a side, 8 ahead, 4 deep: player_start_jump_attack)
+TEAM_BOXES = {'roll': (8, 0, ATTACK_HEIGHT_FROM - 24, 0x20, ATTACK_HEIGHT + 24),
+              'swing': (8, 0, ATTACK_HEIGHT_FROM - 24, 0x20, ATTACK_HEIGHT + 24),
+              'thrown': (8, 0, ATTACK_HEIGHT_FROM - 24, 0x14, ATTACK_HEIGHT + 24),
+              'marked': (8, 0x10, ATTACK_HEIGHT_FROM - 24, 0x12, ATTACK_HEIGHT + 24),
+              'dive': (4, 8, ATTACK_HEIGHT_FROM - 24, 8, ATTACK_HEIGHT + 24)}
 # its sound effects that are a sample (the others are the FM chip's): the mop's swing (its sound command 6A)
 EFFECT_SAMPLES = (83,)
 # (those the program's sound board makes on its chips are not converted: that board runs in the game, on the

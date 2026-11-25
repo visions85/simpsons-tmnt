@@ -1,0 +1,19 @@
+# MOD test (mod/tests/check_team.sh): two of the other game's characters on Springfield; player 2 walks to player 1, both
+# stand still (they team up), player 1 starts them going right, then attacks, jumps and attacks; player 2 attacks,
+# jumps and attacks
+700 press coin1
+710 press coin2
+760 press jump1
+770 press jump2
+1100 hold left2
+1130 release left2
+1250 hold right1
+1330 release right1
+1340 press attack1
+1400 hold right1
+1460 release right1
+1470 press jump1
+1480 press attack1
+1600 press attack2
+1700 press jump1
+1712 press attack2

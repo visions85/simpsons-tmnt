@@ -11,7 +11,7 @@ tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-TMNT_CHARACTERS=0,1,2,3,4,5,6,7 TMNT_STAGE=1 build/bin/tmnt_game_headless --script "$here/eight_ranking.txt" \
+TMNT_NO_TEAM=1 TMNT_CHARACTERS=0,1,2,3,4,5,6,7 TMNT_STAGE=1 build/bin/tmnt_game_headless --script "$here/eight_ranking.txt" \
 	--frames 9501 --dump 9500 --dump-dir "$results" > /dev/null 2>&1
 python3 - "$results/9500_work_ram.bin" <<'EOF'
 import sys

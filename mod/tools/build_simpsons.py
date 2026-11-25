@@ -34,6 +34,7 @@ from mapping import ZOOM_STEPS_POINTER, ZOOM_STEPS_BANK
 from mapping import WEAPON_USE_OWN, WEAPONS_NO_BLOW
 from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
+from mapping import TEAM_ANIMATIONS, TEAM_BOXES
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
 from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, OWN_TEAM_UPS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
@@ -75,11 +76,20 @@ def cell_bytes(px):
 
 
 class Bank:
+    """The extra cells. A sprite's cells are where the K051960 reads them: from a code aligned to its size, its cells
+    at XO and YO from it. Each sprite goes after the last one ('next' past it), the cells its alignment leaves between
+    its own unused; but once 'fill_from' is set (the team-ups', which come last), a sprite goes at the first place
+    from there where its cells are all free, among those after it and between them (a sprite two cells high takes
+    the code and the code + 2, of the four its alignment spans), so that they fit in what is left. (The cells left
+    between the others' stay blank: something of the game's may show one of them now and then)"""
     def __init__(self):
         self.data = bytearray(BANK_CELLS * 128)
         self.pages = bytearray(BANK_CELLS)      # the page of the extra palette a cell is drawn with
+        self.taken = bytearray(BANK_CELLS)
         self.next = 0
         self.known = {}
+        self.first = {}                         # (the lowest code each size might still fit at, from 'fill_from')
+        self.fill_from = None
 
     def place(self, im, page=0):
         """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it, drawn with a page of the
@@ -89,10 +99,19 @@ class Bank:
         if key in self.known:
             return self.known[key]
         align = ALIGN[(w, h)]
-        code = (self.next + align - 1) // align * align
+        offsets = [XO[x] + YO[y] for y in range(h) for x in range(w)]
+        if self.fill_from is None:
+            code = (self.next + align - 1) // align * align
+        else:
+            code = self.first.get((w, h), (self.fill_from + align - 1) // align * align)
+            while code + align <= BANK_CELLS and any(self.taken[code + o] for o in offsets):
+                code += align
+            self.first[(w, h)] = code
         if code + align > BANK_CELLS:
             raise SystemExit("the sprite bank is full")
-        self.next = code + align
+        for o in offsets:
+            self.taken[code + o] = 1
+        self.next = max(self.next, code + align if self.fill_from is None else code + max(offsets) + 1)
         for y in range(h):
             for x in range(w):
                 c = code + XO[x] + YO[y]
@@ -1030,6 +1049,65 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
     return bytes(out + body)
 
 
+# The players' team-ups (mapping.py's TEAM_ANIMATIONS; src/system/mod_team.c): for each of the other game's four
+# kinds (0 Marge, 1 Homer, 2 Bart, 3 Lisa), its animations E0 to FF, 8 bytes each: where it is (0: none), its frames
+# once through (in the turtle game's frames), and those before its first marked frame; then the animations, as the
+# turtle game plays them: round from the frame that game's goes round from, else held on their last frame (one that
+# goes on to another, as E2 to E6, is held: the code puts the next). A frame strikes with its animation's box
+# (TEAM_BOXES), while the pair hits: every frame, or its marked ones. Each kind's with its own colours, as its set's
+# (own_row: Bart's in the show's)
+def team_block(p, sp, cells, bank, base):
+    global g_own
+    bank.fill_from = bank.next          # (packed among themselves after the rest: Bank)
+    head = 4 * 32 * 8
+    out, body = bytearray(head), bytearray()
+    for name, simpsons_kind, turtle in CHARACTERS:
+        if simpsons_kind not in TEAM_ANIMATIONS:
+            continue
+        g_own = own_row(sp, cells, simpsons_kind)
+        pointers, slots, runs, end = walk_set(p, SET_STARTS[turtle], turtle)
+        stand = runs[slots[(0, 0)]][0]
+        body_box = p[stand + 6:stand + 8]
+        bank_s, table = Sp.anim_set(sp, simpsons_kind)
+        animations = Sp.anim_table(sp, bank_s, table)
+        for number, box_name in sorted(TEAM_ANIMATIONS[simpsons_kind].items()):
+            entries_all = Sp.frames(sp, bank_s, animations[number])
+            frames = [f for f in entries_all if not f['end']]
+            ending = [f for f in entries_all if f['end']]
+            round_to = ending[0]['raw'][1] if ending and ending[0]['raw'][0] & 1 and ending[0]['raw'][1] < len(frames) else None
+            box = TEAM_BOXES.get(box_name) if box_name else None
+            lists = [convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                     for f in frames]
+            if len(body) & 1:
+                body.append(0)
+            at = base + head + len(body)
+            places, records = [], bytearray()
+            for f, entries in zip(frames, lists):
+                places.append(len(records))
+                records += struct.pack('>BBI', max(1, f['time']), len(entries) - 1, 0) + body_box
+                if box and (box_name != 'marked' or f['flip']):
+                    records += struct.pack('>hhhhh', box[0], box[1], box[2], box[3], box[4])
+                else:
+                    records += struct.pack('>h', -1)
+            if round_to is not None:
+                records += struct.pack('>BBI', 0, 1, at + places[round_to])
+            else:
+                records += b'\0\0'
+            if len(records) & 1:
+                records += b'\0'
+            lists_at = at + len(records)
+            for place, entries in zip(places, lists):
+                struct.pack_into('>I', records, place + 2, lists_at)
+                lists_at += 8 * len(entries)
+            body += records + b''.join(b''.join(entries) for entries in lists)
+            marked = [i for i, f in enumerate(frames) if f['flip']]
+            times = [max(1, f['time']) for f in frames]
+            struct.pack_into('>IHH', out, 8 * (32 * simpsons_kind + number - 0x60), at, sum(times),
+                             sum(times[:marked[0]]) if marked else 0)
+        g_own = None
+    return bytes(out + body)
+
+
 # Players 5 to 8's markers: the 1UP marker (its sprite, 32 x 32, in the turtle game's sprite ROM) with its number
 # made 5 to 8, in the pens its own number is drawn with: B the number, A its shadow; the marker's green under it
 MARKER_TABLE = 0x19F24          # the turtle game's table of the four players' markers' animations
@@ -1170,7 +1248,7 @@ def main():
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
     # other goons' blocks (MORE_GOONS), and that of the players' blows
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4)
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4)
     profiles = []
     report = []
     global g_own
@@ -1284,6 +1362,13 @@ def main():
     # ... and, after them, players 5 to 8's markers (the 5UP to 8UP over a player when it comes in): four
     # animations' addresses, then the animations
     blob += player_markers(p, tmnt_rom, bank, DATA_BASE + len(blob))
+    # ... and, its address after the players' blows', the players' team-ups (team_block)
+    if len(blob) & 1:
+        blob += b'\0'
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 4,
+                     DATA_BASE + len(blob))
+    blob += team_block(p, sp, cells, bank, DATA_BASE + len(blob))
+    report.append(f"team-ups: cells so far {bank.next}")
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:

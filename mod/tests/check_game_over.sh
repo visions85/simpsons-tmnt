@@ -21,9 +21,9 @@ byte() {
 check() {
 	mkdir -p "$results/$1"
 	# (a dump a run: the headless game takes one frame to dump)
-	TMNT_CHARACTERS=$2 build/bin/tmnt_game_headless --script "$here/eight_game_over.txt" --frames 3001 \
+	TMNT_NO_TEAM=1 TMNT_CHARACTERS=$2 build/bin/tmnt_game_headless --script "$here/eight_game_over.txt" --frames 3001 \
 		--dump 3000 --dump-dir "$results/$1" > /dev/null 2>&1
-	TMNT_CHARACTERS=$2 build/bin/tmnt_game_headless --script "$here/eight_game_over.txt" --frames "$frames" \
+	TMNT_NO_TEAM=1 TMNT_CHARACTERS=$2 build/bin/tmnt_game_headless --script "$here/eight_game_over.txt" --frames "$frames" \
 		--dump $((frames - 1)) --dump-dir "$results/$1" > /dev/null 2>&1
 	early="$results/$1/3000_work_ram.bin"
 	late="$results/$1/$((frames - 1))_work_ram.bin"

@@ -1,0 +1,14 @@
+# MOD test (mod/tests/check_team.sh): as team_up.txt, the pair going right into Springfield's enemies, striking
+700 press coin1
+710 press coin2
+760 press jump1
+770 press jump2
+1100 hold left2
+1130 release left2
+1170 hold right1
+1500 release right1
+1200 press attack1
+1240 press attack1
+1280 press attack2
+1320 press attack1
+1360 press attack1

@@ -122,6 +122,30 @@ red shirt, not that game's light blue one, in play and in Krustyland's cliff sce
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
 
+### Team-ups
+
+Two of the extra characters **team up**, as in their own game (its players' team moves; `src/system/mod_team.c`):
+both standing still on the floor for half a second, holding nothing, touching each other. The pair hugs and one of
+them says their line; one sprite shows the two of them (the other player is hidden, out of the blows' reach, and
+kept where the pair is). A jump of either undoes it; either's attack or stick starts it, for 480 frames (8 seconds),
+and then the two part where they stand:
+
+- **Marge and Homer** roll together, **Bart and Lisa** run hand in hand: whoever moves first steers, the other adds
+  blows; every 16 frames they strike whatever they touch, and an attack is a blow that sends flying (Bart and Lisa
+  call out every third one).
+- **Marge with Bart or Lisa**: Marge carries the kid, harmless; an attack (or the time running out) is her swing of
+  the kid, then her throw: the kid flies straight across the screen and back, three times, striking what it meets,
+  and drops; the team is over.
+- **Homer with Bart or Lisa**: the kid rides on his shoulders; an attack is the kid's strike, or a dive in a jump,
+  and they go on.
+
+Either's jump is the pair's (Marge and Homer bounce on a hard landing); a blow that hurts the pair parts them, the
+other hurt the same way and losing as much life; the stage's end parts them too. Their pictures are their game's
+team animations (`mod/tools/build_simpsons.py`, team_block; `mapping.py`, TEAM_ANIMATIONS), Bart in the show's
+colours in his. Two of the original's slips are put right: the pair's reach by the move it makes, and Homer's kid's
+strike as strong as the team's other blows. Not here: the pair's speech balloon. `TMNT_NO_TEAM=1` leaves the
+team-ups out, for tests whose players stand about.
+
 ### Eight players
 
 Up to eight play at once, each a character of its own. Players 1 to 4 are the cabinet's; players 5 to 8 have
@@ -918,6 +942,8 @@ mod/tests/check_stages.sh     plays the other game's stages through on its engin
                               camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
                               to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
+mod/tests/check_team.sh       the team-ups: each of the four moves made by its pair (team_up.txt), and a pair's blows on
+                              enemies (team_enemies.txt)
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 mod/tests/check_ranking.sh    eight players with set scores to the ranking of eight, two of them typing their initials
                               (mod/tests/eight_ranking.txt), and checks the table after it
@@ -952,8 +978,12 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 - The attract mode's demo shows the characters last chosen.
 - Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
   ice, a defeated player's greyed icon) are stand-ins.
-- The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the team
-  attacks and the objects to carry and throw have not come over.
+- The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
+  to carry and throw have not come over.
+- The extra cells are nearly all used (`mod/tools/build_simpsons.py`, Bank: 49,136 of the 49,152 the sprite chip's
+  codes reach, the team-ups' packed into what was left): more of the other game's pictures need room made first,
+  by packing the others' too, which some of the game's own sprites, drawn from cells past their own, keep from
+  being safe for now.
 - The other game's sounds that are here: the characters' voices, the weapons' (the mop's swing, the hammer's
   blow, the slingshot's shot, a weapon thrown away), and its enemies' where that game's code plays one: every
   enemy hit; the bomb's burst and its goon's slide; the fat goon's bump and its squeeze; the zombies coming up,
