@@ -694,11 +694,14 @@ he stands there: he gives up at once, and who struck him takes Maggie up in the 
 drawn as the family by its own looks, as in the stage's opening. `TMNT_ROBOT_VOLLEY=1` has the robot fire its volley
 wherever its target is, for tests.
 
-Not yet: the white flash of the robot's bombs, and its shots bursting on a player (they burst at a wall); the
-players' own poses in the office before the end scene (they stand); and in the ending that game's maker's logo
-after the last page, with its flash. When a game
-is started on this stage (`TMNT_STAGE=9`), what the turtle game shows as players come in (their markers, its speech
-balloon, the players for a frame) shows over the entrance scene's start.
+The robot's bombs flash the screen white as they blast, and its shots burst on a player they strike as at a wall.
+In the office before the end scene the players, once by Mr. Burns, are drawn as the family in its glad pose. A
+player whose character is a turtle stays a turtle there and in the reunion: it jumps for joy where it stands (the
+turtle game has no cheer for its players), and the turtles shout "Cowabunga" (the turtle game's coin's sound's sample,
+once: its sound command 8D). After
+the staff roll's last page comes that game's maker's logo (its fixed layer's tiles, in the font's small letters'
+places); its flash is not there. The stage's own backdrop is black until its entrance scene is on, and the players'
+coming in and their markers are not shown before or in it (they showed for half a second before the yard).
 
 Its sprites are the first to go **in the sprite bank's gaps**: the bank was full, but the cells that each sprite's
 alignment leaves unused between the earlier ones were blank, about 18,000 of them. A block marked `gaps` in

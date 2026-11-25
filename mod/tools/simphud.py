@@ -43,7 +43,9 @@ FIRST_COLUMN, FIRST_ROW = 14, 2         # the first panel's place in the fixed l
 # the font: each character's tile (its printer's, the character less 30), for those the game's texts have
 # (and '@' its copyright sign, the texts' 5B: the console's title, "@ KONAMI 1991")
 FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 0x30, '@': 0x5B - 0x30,
-        '.': 0x0B, '_': 0x0D, '&': 0x0F}       # (... and its staff roll's: its texts' ';', '=' and '?')
+        '.': 0x0B, '_': 0x0D, '&': 0x0F,       # (... and its staff roll's: its texts' ';', '=' and '?')
+        # (... and its maker's logo after it, the tiles 41 to 4D, 50 to 5D, 60 and 61: 'a' to '}')
+        **{chr(0x61 + number): tile for number, tile in enumerate(list(range(0x41, 0x4E)) + list(range(0x50, 0x5E)) + [0x60, 0x61])}}
 # its big font (print_big_text: four tiles a character, 4 times the character less 30 on, in the fixed layer's tiles
 # from 200), for the staff roll's names: 'FNT2', four tiles' numbers a character
 BIG_FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B) if chr(c) not in ':;<=>?@'}, ' ': 0x10, '.': 0x0B, '_': 0x0D, '&': 0x0F}

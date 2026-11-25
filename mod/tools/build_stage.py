@@ -1088,9 +1088,9 @@ def write_stage9(rom_dir, out_dir):
         return int(colour[0]) >> 3 | (int(colour[1]) >> 3) << 5 | (int(colour[2]) >> 3) << 10
     black = len(rows) + len(PLANT_YARD_ROWS) + len(PLANT_END_ROWS)
     places = [0x8000 | (len(rows) + number) * 16 + pen for number in range(len(PLANT_SKY_ROWS)) for pen in range(16)] \
-        + [0x8000 | black * 16 + pen for pen in (1, 2, 8)]
+        + [0x8000 | black * 16 + pen for pen in (1, 2, 8, 9, 12, 14)]     # (... and the logo's three)
     colours = [word(sky_colours[row][pen]) for row in PLANT_SKY_ROWS for pen in range(16)] \
-        + [word(sky_colours[32][1]), word(sky_colours[32][2]), word(sky_colours[33][8])]
+        + [word(sky_colours[32][1]), word(sky_colours[32][2]), word(sky_colours[33][8])] + [word(sky_colours[32][pen]) for pen in (9, 12, 14)]
     sky_rows = [None] * len(rows) + list(PLANT_SKY_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0x9C, HURT_ROW, PLANT_EFFECTS + (
         (0x39, end_rows), {'places': places, 'colours': colours}, (0x3A, sky_rows)), 12)[4:])
