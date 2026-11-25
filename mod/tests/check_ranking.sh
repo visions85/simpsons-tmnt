@@ -12,8 +12,8 @@ results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
 TMNT_NO_TEAM=1 TMNT_CHARACTERS=0,1,2,3,4,5,6,7 TMNT_STAGE=1 build/bin/tmnt_game_headless --script "$here/eight_ranking.txt" \
-	--frames 9501 --dump 9500 --dump-dir "$results" > /dev/null 2>&1
-python3 - "$results/9500_work_ram.bin" <<'EOF'
+	--frames 9645 --dump 9644 --dump-dir "$results" > /dev/null 2>&1
+python3 - "$results/9644_work_ram.bin" <<'EOF'
 import sys
 ram = open(sys.argv[1], "rb").read()      # (the work RAM from 060000, as the 68000 has it)
 scores = [ram[0x3500 + 2 * i:0x3502 + 2 * i].hex() for i in range(12)]

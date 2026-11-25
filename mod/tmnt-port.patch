@@ -1700,7 +1700,7 @@ index a549029..65265d6 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..9f7054a 100644
+index a0895c2..4f336c5 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1711,7 +1711,7 @@ index a0895c2..9f7054a 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,352 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,358 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1832,7 +1832,13 @@ index a0895c2..9f7054a 100644
 +	const uint8_t *pulse;           /* ... and each row's steps' colours, red, green, blue */
 +	const uint8_t *font;            /* the game's font: a tile (16 bits, FFFF none) a character, 20 to 7F */
 +	const uint8_t *big_font;        /* its big font: four tiles a character (top left and right, bottom left and right) */
++	const uint8_t *game_over;       /* its GAME OVER: column, row, width, height, colour row, a tile (16 bits) a cell; then
++	                                   its pulse: the pen, the frames a step, how many steps, each red, green, blue */
 +} mod_hud_data;
++/* the other game's GAME OVER across the screen, shown or not (the game's side: scenes/continue.c), and since when */
++void mod_game_over_show(int on);
++int mod_game_over_frames(void);         /* (the frames it has been shown; -1 when it is not) */
++int mod_game_over_tick(void);
 +void mod_hud_load(const char *folder);
 +/* the other game's title screen (runtime/src/mod_title.c): its sky's colour, its colours (red, green, blue; 0 none),
 +   its two cloud layers (a colour a pixel, 'layer_width' across, going round, from the frame's top) and its logo */
@@ -2923,10 +2929,10 @@ index 0000000..aaea6f4
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
-index 0000000..ec2f68b
+index 0000000..809d326
 --- /dev/null
 +++ b/runtime/src/mod_hud.c
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,239 @@
 +/**
 + *    Name:        mod_hud.c
 + *    Description: MOD: the other game's players' panels, for the players whose characters are that game's
@@ -3001,7 +3007,13 @@ index 0000000..ec2f68b
 +		g_hud.font = at + 4;
 +		at += 4 + 2 * 96;
 +		if (at + 4 + 8 * 96 <= g_file + size && memcmp(at, "FNT2", 4) == 0)   /* (... and its big one) */
++		{
 +			g_hud.big_font = at + 4;
++			at += 4 + 8 * 96;
++			if (at + 9 <= g_file + size && memcmp(at, "GOV1", 4) == 0
++				&& at + 9 + 2 * at[6] * at[7] + 3 + 3 * at[9 + 2 * at[6] * at[7] + 2] <= g_file + size)       /* (... and its GAME OVER) */
++				g_hud.game_over = at + 4;
++		}
 +	}
 +	return;
 +bad:
@@ -3033,6 +3045,27 @@ index 0000000..ec2f68b
 +	*column = g_text[row].column;
 +	*colour = g_text[row].colour;
 +	return g_text[row].text;
++}
++
++static int g_game_over = -1;
++
++void mod_game_over_show(int on)
++{
++	if (!on)
++		g_game_over = -1;
++	else if (g_game_over < 0)
++		g_game_over = 0;
++}
++
++int mod_game_over_frames(void)
++{
++	return g_file && g_hud.game_over ? g_game_over : -1;
++}
++
++/* (a frame of it, the video's side: its count) */
++int mod_game_over_tick(void)
++{
++	return g_game_over >= 0 ? g_game_over++ : -1;
 +}
 +
 +const mod_hud_data *mod_hud(void)
@@ -4752,7 +4785,7 @@ index 45098b8..768e123 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..4f7d937 100644
+index 990b23e..2fda3b7 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -5714,7 +5747,7 @@ index 990b23e..4f7d937 100644
  		/* tmnt.cpp's screen_update */
  		draw_layer(2, true);
  		if ((tmnt_board.priority & 1) == 1)
-@@ -681,7 +1471,81 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -681,7 +1471,111 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  		draw_layer(1, false);
  		if ((tmnt_board.priority & 1) == 0)
  			draw_sprites();
@@ -5770,6 +5803,36 @@ index 990b23e..4f7d937 100644
 +		if (mod_ranking_labels())
 +			draw_ranking_labels(mod_ranking_labels());    /* MOD */
 +		draw_text_lines(mod_hud(), scene);      /* MOD */
++		/* MOD: the other game's GAME OVER across the screen (runtime/src/mod_hud.c, mod_game_over_show), its colour
++		   pulsing through its steps and back */
++		if (mod_hud() && mod_hud()->game_over && mod_game_over_frames() >= 0)
++		{
++			const mod_hud_data *hud = mod_hud();
++			const uint8_t *picture = hud->game_over, *pulse = picture + 5 + 2 * picture[2] * picture[3];
++			const int frames = mod_game_over_tick(), steps = pulse[2], at = (frames / (pulse[1] ? pulse[1] : 1)) % (2 * steps > 2 ? 2 * steps - 2 : 1);
++			const uint8_t *colour = pulse + 3 + 3 * (at < steps ? at : 2 * steps - 2 - at);
++
++			g_colours[HUD_PEN + 16 * picture[4] + pulse[0]] = (uint32_t)colour[0] << 16 | (uint32_t)colour[1] << 8 | colour[2];
++			for (int row = 0; row < picture[3]; row++)
++				for (int column = 0; column < picture[2]; column++)
++				{
++					const unsigned tile = (unsigned)picture[5 + 2 * (row * picture[2] + column)] << 8 | picture[6 + 2 * (row * picture[2] + column)];
++					const int x = (picture[0] + column) * 8 - 96 + g_band_dx, y = (picture[1] + row) * 8;
++
++					if ((int)tile >= hud->tiles)
++						continue;
++					for (int dy = 0; dy < 8; dy++)
++					{
++						const uint8_t *pens = hud->cells + 64 * tile + 8 * dy;
++
++						if (y + dy < CLIP_TOP || y + dy > CLIP_BOTTOM)
++							continue;
++						for (int dx = 0; dx < 8; dx++)
++							if (pens[dx] && x + dx >= CLIP_LEFT - g_left && x + dx <= CLIP_RIGHT + g_right)
++								g_bitmap[(y + dy) * BITMAP_WIDTH + BITMAP_LEFT + x + dx] = (uint16_t)(HUD_PEN + 16 * picture[4] + (pens[dx] & 15));
++					}
++				}
++		}
 +		/* MOD: where a player's box shows its turtle's head (4 by 2 tiles of the fixed layer, from MOD_HEAD_TILE
 +		   and the row under it), an extra character's icon in its place (take_tile leaves the head's tiles out) */
 +		for (int seat = 0; seat < 4; seat++)
@@ -5797,7 +5860,7 @@ index 990b23e..4f7d937 100644
  		/* the pens into colours, a line at a time: the board's picture, or WIDE's with its sides and the board's
  		   320 columns out of it */
  		g_wide_width = width;
-@@ -694,13 +1558,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
+@@ -694,13 +1588,58 @@ void tmnt_video_vblank_start(tmnt_frame *frame)
  
  			for (int x = 0; x < width; x++)
  				colours[x] = g_colours[line[x]];
@@ -6299,10 +6362,10 @@ index bc4a98e..59cc01c 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 76cab4e..1b719da 100644
+index 76cab4e..165d3d7 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,122 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,124 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -6410,6 +6473,8 @@ index 76cab4e..1b719da 100644
 +unsigned mod_closing_stick(unsigned seat);     /* MOD: objects/mod_goon.c, a closing scene steering a player */
 +void mod_simpsons_players_stop(void);
 +void mod_simpsons_players_go(void);
++void mod_simpsons_game_ends(void);
++int mod_simpsons_game_over(int on);     /* (system/mod_simpsons_stage.c: the other game's GAME OVER on its stages) */
 +void mod_team_balloon(unsigned leader, unsigned speaker, int hint);   /* (objects/mod_goon.c: a team-up's speech balloon) */
 +bool mod_simpsons_players_idle(void);
 +void mod_simpsons_stage_end(bool has_boss);
@@ -6427,10 +6492,10 @@ index 76cab4e..1b719da 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..82d4d48
+index 0000000..0df10f1
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23245 @@
+@@ -0,0 +1,23247 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -29353,6 +29418,8 @@ index 0000000..82d4d48
 +{
 +	int now = 0;
 +
++	if (!(scene == 7u && scene_step == 2u))
++		mod_simpsons_game_over(0);       /* (that game's GAME OVER, once the game has left it) */
 +	if (scene == 7u)
 +		mod_springfield_continued(1);    /* (the stage, if it goes on, goes on as it was) */
 +	else if (scene == 0u)
@@ -32145,6 +32212,37 @@ index f5f779b..0668787 100644
  }
  
  /* the title, the places, the initials and the scores of the best ten */
+diff --git a/src/scenes/continue.c b/src/scenes/continue.c
+index 7dc0179..b62c630 100644
+--- a/src/scenes/continue.c
++++ b/src/scenes/continue.c
+@@ -211,6 +211,14 @@ void game_over_start(void)
+ 	if (jobs_pending != 0u)
+ 		return;
+ 	continue_count = 0xF0u;
++	if (mod_springfield())          /* MOD: on the other game's stages its own GAME OVER, across the darkened screen
++	                                   (objects/mod_goon.c, the other game's music: its tune), 384 frames as there */
++	{
++		mod_simpsons_game_over(1);
++		fade_state = 0u;
++		scene_substep++;
++		return;
++	}
+ 	text_number = 1u;
+ 	print_colour_text(text_number);
+ 	clear_palette_effects();
+@@ -232,7 +240,10 @@ void game_over_wait(void)
+ 	if (jobs_pending == 0u)
+ 	{
+ 		game_over_skip();
+-		game_over_dim();
++		if (mod_simpsons_game_over(-1))         /* MOD: the other game's: its own dim, and its longer time */
++			return;
++		if (!mod_springfield())
++			game_over_dim();
+ 		t1 = continue_count;
+ 		continue_count = t1 - 1u;
+ 		if (t1 == 1u)
 diff --git a/src/scenes/demo.c b/src/scenes/demo.c
 index a79678b..e3a81d8 100644
 --- a/src/scenes/demo.c
@@ -32158,7 +32256,7 @@ index a79678b..e3a81d8 100644
  
  /* Unused: the four players' inputs recorded as a demo's streams, an input and its frames at a time */
 diff --git a/src/scenes/game.c b/src/scenes/game.c
-index f44ea99..5ecd78f 100644
+index f44ea99..0435a48 100644
 --- a/src/scenes/game.c
 +++ b/src/scenes/game.c
 @@ -181,7 +181,7 @@ void scene_area_title(void)
@@ -32195,15 +32293,28 @@ index f44ea99..5ecd78f 100644
  	scene_substep = 0u;
  	scene_subsubstep = 0u;
  }
-@@ -751,6 +754,20 @@ void area_exit_next_area(void)
+@@ -751,6 +754,33 @@ void area_exit_next_area(void)
  		scene_step = 0u;
  		return;
  	}
 +	if (mod_springfield())          /* MOD: after the other game's first stage its second (when its data is there), and
 +	                                   after that the turtle game's own from its first area */
 +	{
++		/* (after the power plant and that game's ending, its staff roll, the game is over: its GAME OVER, then
++		   the turtle game's ranking) */
++		if (mod_stage_chosen() == 9u)
++		{
++			mod_simpsons_game_ends();
++			mod_music(0u);
++			area_cleared = 0u;
++			drop_players_in_play();
++			scene = 7u;             /* (the continue's scene, at its GAME OVER: that game's own, over the ending's picture) */
++			scene_step = 2u;
++			scene_substep = 0u;
++			return;
++		}
 +		/* (Springfield, Krustyland, the forest, the cemetery, Moe's Tavern, Springfield Butte, Dreamland, Channel 6, the
-+		   power plant, then the turtle game's: as far as their data is there) */
++		   power plant; before it, with no data for the next, the turtle game's) */
 +		mod_stage_choose(mod_stage_chosen() >= 1u && mod_stage_chosen() < 9u && mod_stage_count() > mod_stage_chosen() + 1u
 +			? mod_stage_chosen() + 1u : 0u);
 +		mod_simpsons_stage_idle();      /* (the stage engine at rest until the next one starts) */
@@ -34038,10 +34149,10 @@ index 0000000..57b0f54
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..02cfa34
+index 0000000..bcd32c2
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,1241 @@
+@@ -0,0 +1,1292 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -34987,6 +35098,57 @@ index 0000000..02cfa34
 +void mod_simpsons_players_stop(void)
 +{
 +	g_end.stop = true;
++}
++
++/* (the game is over after that game's last stage and its ending: scenes/game.c, area_exit_next_area) */
++static bool g_game_ended;
++
++void mod_simpsons_game_ends(void)
++{
++	g_game_ended = true;
++	if (log_on())
++		fprintf(stderr, "simpsons stage: frame %llu the game is over after its last stage: GAME OVER, then the ranking\n",
++			(unsigned long long)tmnt_board.frame);
++}
++
++/* That game's GAME OVER on its stages (its game/game_over.c: game_over_start, game_over_show, game_over_wait), in the
++   turtle game's GAME OVER's place (scenes/continue.c): its letters across the screen, their colour pulsing (the
++   runtime draws them: mod_game_over_show), the stage darkened in 8 steps over 128 frames, 384 frames in all, of which
++   the turtle game's own count is the last 240. With 1 it starts; with -1, each frame of the wait, it says whether
++   its own first 144 frames are still running; with 0 it is taken away (objects/mod_goon.c, mod_music_frame, once
++   the game has left its GAME OVER), and after that game's ending the turtle game's stage is the next game's again. */
++int mod_simpsons_game_over(int on)
++{
++	static unsigned frames;
++
++	if (on > 0)
++	{
++		frames = 0u;
++		mod_game_over_show(1);
++		if (log_on())
++			fprintf(stderr, "simpsons stage: frame %llu its GAME OVER\n", (unsigned long long)tmnt_board.frame);
++		return 1;
++	}
++	if (on == 0)
++	{
++		if (mod_game_over_frames() >= 0)
++		{
++			mod_game_over_show(0);
++			mod_stage_fade(0);
++		}
++		if (g_game_ended)
++		{
++			g_game_ended = false;
++			mod_stage_choose(0u);
++			mod_simpsons_stage_idle();
++		}
++		return 0;
++	}
++	if (mod_game_over_frames() < 0)
++		return 0;
++	frames++;
++	mod_stage_fade((int)(frames < 0x80u ? frames / 0x10u : 8u));
++	return frames < 0x180u - 0xF0u;
 +}
 +
 +/* (... and theirs again: the power plant's scene between its bosses is over) */

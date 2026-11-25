@@ -51,6 +51,19 @@ FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B)}, ' ': 0x10, "'": 0xA5 - 
 BIG_FONT = {**{chr(c): c - 0x30 for c in range(0x30, 0x5B) if chr(c) not in ':;<=>?@'}, ' ': 0x10, '.': 0x0B, '_': 0x0D, '&': 0x0F}
 
 
+# GAME OVER across the screen (players/gauges.c, game_over_draw): the picture at 0416F4 (its width and height, its
+# colour, its tiles) put at the fixed layer's 2394 (column 14, row 0E), and palette effect 0B, which takes its colour
+# (the fixed layer's palette 3's 5) through four steps of 5 frames and back
+GAME_OVER_PICTURE, GAME_OVER_PLACE = 0x416F4, 0x2394
+GAME_OVER_PEN, GAME_OVER_FRAMES, GAME_OVER_PULSE = 5, 5, (0x7FFF, 0x7C1F, 0x5C17, 0x380E)
+
+
+def game_over(prog):
+    width, height, colour = prog[GAME_OVER_PICTURE], prog[GAME_OVER_PICTURE + 1], prog[GAME_OVER_PICTURE + 2]
+    codes = [(colour & 0x3F) << 8 | prog[GAME_OVER_PICTURE + 3 + i] for i in range(width * height)]
+    return GAME_OVER_PLACE & 63, (GAME_OVER_PLACE & 0x7FF) >> 6, width, height, codes, colour >> 6
+
+
 def pictures(prog):
     """the 11 pictures, each as one rectangle: a picture's parts (PRESS START is two) put together, the cells between
     them, if any, the fixed layer's blank (0x10)"""
@@ -106,7 +119,8 @@ def hud_block(rom_dir):
     big = [(prog[BIG_DIGITS + 4 * i] << 8 | prog[BIG_DIGITS + 4 * i + 1], prog[BIG_DIGITS + 4 * i] << 8 | prog[BIG_DIGITS + 4 * i + 2])
            for i in range(11)]
     small = list(range(10))
-    used = sorted({code for pic in pics for code in pic[4]} | {code for pair in steps + big for code in pair} | set(small)
+    over = game_over(prog)
+    used = sorted({code for pic in pics for code in pic[4]} | {code for pair in steps + big for code in pair} | set(small) | set(over[4])
                   | set(FONT.values()) | {0x200 + 4 * code + part for code in BIG_FONT.values() for part in range(4)})
     index = {code: number for number, code in enumerate(used)}
     out = bytearray(b'HUD1')
@@ -128,6 +142,13 @@ def hud_block(rom_dir):
     out += b'FNT1' + b''.join(struct.pack('>H', index[FONT[chr(c)]] if chr(c) in FONT else 0xFFFF) for c in range(0x20, 0x80))
     out += b'FNT2' + b''.join(struct.pack('>H', index[0x200 + 4 * BIG_FONT[chr(c)] + part] if chr(c) in BIG_FONT else 0xFFFF)
                               for c in range(0x20, 0x80) for part in range(4))
+    # 'GOV1': the game's GAME OVER (game_over_draw's picture: its column and row in the fixed layer, its width and
+    # height, its colour row, a tile a cell), and its colour's pulse (palette effect 0B: the row's pen, the frames a
+    # step, how many steps, each red, green, blue; through them and back)
+    out += b'GOV1' + bytes(over[:4]) + bytes((over[5],)) + b''.join(struct.pack('>H', index[code]) for code in over[4])
+    out += bytes((GAME_OVER_PEN, GAME_OVER_FRAMES, len(GAME_OVER_PULSE)))
+    for word in GAME_OVER_PULSE:
+        out += bytes(int(part) for part in simpstage.rgb(word))
     return bytes(out)
 
 

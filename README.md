@@ -61,7 +61,7 @@ a key are its, as ever.
 
 - **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
   other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern, Springfield Butte,
-  Dreamland, Channel 6 and the Nuclear Power Plant with that game's ending, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  Dreamland, Channel 6 and the Nuclear Power Plant with that game's ending, after which the game is over (GAME OVER, the ranking's name entry for a score that makes it, and the title again). SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
@@ -249,8 +249,8 @@ In TMNT, left and right on the menu's title (or OPTIONS > MOD > GAME) choose the
 right on any player's stick while its attract plays (and nobody has a credit), or up and down on the screen where
 the players choose their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
 the turtle game's is taken away: with SIMPSONS, Springfield, its downtown, is played first, then Krustyland, the
-cemetery, Moe's Tavern, Springfield Butte, Dreamland and Channel 6, and after it the turtle game's stages follow from
-their first. `TMNT_STAGE=1` to `8` starts on one of the other game's stages, for tests.
+cemetery, Moe's Tavern, Springfield Butte, Dreamland, Channel 6 and the Nuclear Power Plant, and after that game's
+ending the game is over (before, the turtle game's stages followed). `TMNT_STAGE=1` to `9` starts on one of the other game's stages, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -679,8 +679,15 @@ the hill seen from behind, and the staff roll over them, a page every 161 frames
 font, the names in its big one, `hud.bin`'s `FNT2`; `mod_text_line` with `MOD_TEXT_BIG` and `MOD_TEXT_STAGE`), the
 sky creeping up meanwhile; the family's gesture now and then; near the end one of them tosses a diamond up, which
 comes down past them growing; THANK YOU FOR PLAYING; the family drifts up and shrinks, and the picture dims. It lasts
-62 seconds; attack or jump ends it from its 193rd frame; `TMNT_NO_ENDING=1` leaves it out. The turtle game's stages
-follow it here (that game goes to its ranking or its attract mode). Its picture is `stage9.bin`'s 7 and 8, drawn
+62 seconds; attack or jump ends it from its 193rd frame; `TMNT_NO_ENDING=1` leaves it out. The game is
+over after it: that game's GAME OVER over the ending's picture, then the turtle game's ranking's name entry or its
+title (`scenes/game.c`, `area_exit_next_area`; that game itself shows no GAME OVER after its ending).
+
+**That game's GAME OVER** is shown on its stages in the turtle game's GAME OVER box's place (`scenes/continue.c`;
+`src/system/mod_simpsons_stage.c`, `mod_simpsons_game_over`), when the last player is out and after the ending: its
+letters across the screen (its `game_over_draw`'s picture, `hud.bin`'s `GOV1`), their colour pulsing as its palette
+effect 0B has it, the stage darkened in 8 steps, 384 frames as there (a button ends it as the turtle game's), with
+its game over tune. The players' panels stay (there the fixed layer is cleared first). Its picture is `stage9.bin`'s 7 and 8, drawn
 with two of the yard's rows, which a palette effect of the converter's own sets to its colours as it begins, with
 the text's three colours in the file's last row.
 

@@ -353,7 +353,8 @@ awk '
 	reunion && /closing scenes: the family together/ { together = 1 }
 	together && /closing scenes: the ending.s staff roll/ { roll = 1 }
 	roll && /closing scenes: (over|its staff roll skipped)/ { closed = 1 }
-	closed && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	closed && /the game is over after its last stage/ { ended = 1 }
+	ended && /its GAME OVER/ { after = 1 }
 	END {
 		boss = in_ && spoke && throws >= 5 && phases == 2 && jumps && dashes && beaten && gone
 		second = scene && wall && robot && robot_spoke && fights && forms == 4 && moves >= 20 && out && burns
@@ -364,7 +365,7 @@ awk '
 			beaten && gone ? "beaten and gone" : "NOT BEATEN", second ? "the wall burst, Mr. Burns'"'"' robot out of it, broken and Mr. Burns beaten" : "MR. BURNS'"'"' ROBOT NOT ALL THERE", forms, moves,
 			over ? "the stage over" : "THE STAGE NOT OVER",
 			closed ? "its closing scenes (Maggie by Mr. Burns, his face, her pacifier, the reunion, the family together) and the ending'"'"'s staff roll" : sprintf("ITS CLOSING SCENES NOT ALL THERE (%d %d %d %d %d %d %d)", maggie, face, pacifier, reunion, together, roll, closed),
-			after ? "the turtle game after it" : "NOTHING AFTER IT"
+			after ? "the game over after it, with that game'"'"'s GAME OVER" : "THE GAME NOT OVER AFTER IT"
 	}' "$results/plant" > "$results/11"
 cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10" "$results/11"
 if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10" "$results/11"; then
