@@ -921,6 +921,9 @@ MORE_GOONS = (
     dict(kind=0x10, table_size=1, page=12, strikes={}, flying={}, gaps=True,
          set_rows={0x11: {0: (0, 0)}, 0xC9: {0: (0, 0)}, 0xCA: {0: (0, 0)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)}},
          extras=tuple((kind, number, None) for kind, number in POWER_PLANT_END)),
+    # ... and the bomb Smithers leaves lying for the players to throw back at him, a thing to throw as Krustyland's
+    # ball (the set 04's 26 lying, 27 flying), the mod's type 108
+    dict(kind=0x05, table_size=1, page=12, strikes={}, flying={}, gaps=True, extras=((4, 0x26, None), (4, 0x27, (0, 16, 4, 8, 16)))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
@@ -951,4 +954,8 @@ MORE_SET_ROWS = {(12, 1): (0x91, 14), (12, 6): (0x8F, 6), (12, 8): (0x8F, 13), (
 # times): literal colours for rows of the scenes' pages
 SMITHERS_FLASH = ('78f088', '909868', '807070', 'c8c0c8', '90d0f8', 'e08050', '9080b8', 'f0b888',
                   'c0c850', '98b8b8', 'f8b060', '4878b8', 'b8a090', 'f0f878', 'e05830', '605858')
-MORE_ROW_COLOURS = {SMITHERS_BOSS_ROW: SMITHERS_COLOURS, (12, 10): SMITHERS_FLASH}
+# ... and his angrier colours in his fight's third phase, in the page's row 11: that game's row 10 for him turns his
+# skin orange-red, his reds brighter, his whites peach, his cape purple; the show's colours turned the same way
+SMITHERS_ANGRY = ('78f088', '8a5a35', '404040', 'd06850', '50b8f8', 'ff0000', '8c3090', 'ffd6b5',
+                  '6b4a21', 'a06858', 'f78494', '94189c', '94583a', 'ff6b18', 'ff3131', '202020')
+MORE_ROW_COLOURS = {SMITHERS_BOSS_ROW: SMITHERS_COLOURS, (12, 10): SMITHERS_FLASH, (12, 11): SMITHERS_ANGRY}

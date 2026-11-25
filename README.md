@@ -687,10 +687,16 @@ Its looks' marked frames (a bomb let go, a shot fired, its pieces shed) are foun
 the converter puts on them: the turtle game's engine shows a frame a tick less than that game's, so that game's tick
 counts do not fit.
 
-Not yet: Smithers's bomb left lying for the players to throw back and his angrier colours in his third phase; blows
-on Mr. Burns himself, the white flash of the robot's bombs; the players' own poses in the closing scenes (they
-stand; the one who takes Maggie up is the first, not the one who struck Mr. Burns); and in the ending that game's
-maker's logo after the last page, with its flash. When a game
+Smithers also leaves a bomb lying where he stands when all of a throw's are out, which a player can pick up and
+throw back at him (a thing to throw, as Krustyland's ball; it bursts of itself after 256 frames), and in his third
+phase he is in his angrier colours (that game's turn of his row, on the show's colours). Mr. Burns can be struck as
+he stands there: he gives up at once, and who struck him takes Maggie up in the reunion, where the players are
+drawn as the family by its own looks, as in the stage's opening. `TMNT_ROBOT_VOLLEY=1` has the robot fire its volley
+wherever its target is, for tests.
+
+Not yet: the white flash of the robot's bombs, and its shots bursting on a player (they burst at a wall); the
+players' own poses in the office before the end scene (they stand); and in the ending that game's maker's logo
+after the last page, with its flash. When a game
 is started on this stage (`TMNT_STAGE=9`), what the turtle game shows as players come in (their markers, its speech
 balloon, the players for a frame) shows over the entrance scene's start.
 

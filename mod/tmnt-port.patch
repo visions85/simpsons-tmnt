@@ -1700,7 +1700,7 @@ index a549029..65265d6 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..a52cddd 100644
+index a0895c2..7632c30 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1758,7 +1758,7 @@ index a0895c2..a52cddd 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 108u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 109u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -6416,10 +6416,10 @@ index 76cab4e..41e8c9f 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..7c0d82e
+index 0000000..8f29cdc
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23025 @@
+@@ -0,0 +1,23087 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -10442,8 +10442,8 @@ index 0000000..7c0d82e
 +{
 +	return (type >= 37u && type <= 44u) || (type >= 46u && type <= 49u) || type == 53u || type == 54u || type == 62u
 +		|| (type >= 65u && type <= 67u) || (type >= 69u && type <= 72u) || type == 74u || (type >= 78u && type <= 84u)
-+		|| type == 95u || type == 96u;
-+	/* (40 the bluebird, 41 the rabbit that stands about, 42 to 44, 46 to 48, 53 and 54 things, 49 the car's top, 62 a
++		|| type == 95u || type == 96u || type == 108u;
++	/* (108 Smithers's bomb to throw back; 40 the bluebird, 41 the rabbit that stands about, 42 to 44, 46 to 48, 53 and 54 things, 49 the car's top, 62 a
 +	   cemetery barrel's body, 65 to 67 Moe's Tavern's things, 69 to 72 and 74 Springfield Butte's, 78 to 84 Dreamland's
 +	   letters, 95 and 96 Channel 6's telephone and throwing star) */
 +}
@@ -10456,7 +10456,8 @@ index 0000000..7c0d82e
 +	   Butte's rock, boulder, tree stump and stone, 74 its beehive; 78 to 84 Dreamland's letters) */
 +	return (type >= 42u && type <= 44u) || (type >= 46u && type <= 48u) || type == 53u || type == 54u
 +		|| (type >= 65u && type <= 67u) || (type >= 69u && type <= 72u) || type == 74u || (type >= 78u && type <= 84u)
-+		|| type == 95u || type == 96u;  /* (Channel 6's telephone and throwing star) */
++		|| type == 95u || type == 96u   /* (Channel 6's telephone and throwing star) */
++		|| type == 108u;                /* (the power plant's: Smithers's bomb to throw back at him) */
 +}
 +
 +static unsigned obstacle_look(unsigned type)
@@ -26571,8 +26572,9 @@ index 0000000..7c0d82e
 +   reels, or falls and gets up after a heavy blow or in the air (66); a light touch takes its life's worth and no
 +   more. Beaten (66, 79) he staggers 120 frames (47 at their end), then 80 more, bursts go off about him (6F), he
 +   lies 60 frames (FD) and blinks away 60 more.
-+   Not here yet: the bomb that game leaves lying for the players to throw back, his angrier colours in his third
-+   phase, and what follows him there (the scene after him and Mr. Burns' robot): the stage is over when he is gone. */
++   With all of a throw's bombs out he leaves one more lying where he stands, a thing to pick up and throw back at
++   him (the mod's type 108), which bursts of itself after 256 frames (6C). In his third phase his colours are his
++   angrier ones (the row after his flash's). The scene after him and Mr. Burns' robot follow (its section). */
 +enum { SA_THROW = 0x0D, SA_WALK = 0x10, SA_DASH = 0x11, SA_RUN = 0x12, SA_JUMP = 0x13, SA_POSE = 0x14, SA_KICK_2 = 0x16,
 +	SA_KICK = 0x17, SA_LAUGH = 0x18, SA_REEL = 0x19, SA_BEATEN = 0x1A, SA_BEATEN_2 = 0x1B, SA_BLASTS = 0x1C, SA_LIE = 0x1D,
 +	SA_FALL = 0x1E, SA_GET_UP = 0x20, SA_STAND = 0x21, SA_BLASTS_2 = 0x23, SA_BOMB = 37, SA_BLAST, SA_BALLOON };
@@ -26581,6 +26583,7 @@ index 0000000..7c0d82e
 +	SS_FALL, SS_BEATEN, SS_BEATEN_2, SS_BLASTS, SS_BLASTS_2, SS_LIE, SS_VANISH, SS_WIND_UP, SS_GET_UP };
 +enum { SB_FLY = 1, SB_BLAST, SB_BOUNCE };
 +#define SM_BOMBS 6u
++#define SM_PICK_TYPE 108u
 +static const uint8_t k_sm_stop[4] = { 0x60, 0x70, 0x80, 0x90 }, k_sm_bombs[4] = { 4, 6, 8, 10 }, k_sm_run[4] = { 2, 3, 4, 5 };
 +static const uint8_t k_sm_untouched[4] = { 0x14, 0x1C, 0x1E, 0x26 }, k_sm_run_skip[4] = { 0xE0, 0xF0, 0xF8, 0xFF };
 +static const uint8_t k_sm_beaten[4] = { 0x44, 0x20, 0x10, 0x00 }, k_sm_retreat[4] = { 0x28, 0x38, 0x48, 0x58 };
@@ -26598,6 +26601,8 @@ index 0000000..7c0d82e
 +	struct { uint32_t object; int32_t xs, ys, z, zs; uint8_t state; uint16_t timer; } bomb[SM_BOMBS];
 +	uint32_t balloon;
 +	uint16_t balloon_left;
++	uint32_t pick;                  /* (his bomb left lying for the players, and its frames left before it bursts) */
++	uint16_t pick_left;
 +} g_sm;
 +
 +static void sm_log(uint32_t object, const char *what)
@@ -26760,6 +26765,14 @@ index 0000000..7c0d82e
 +
 +	while (thrown < count && sm_bomb(object, g))
 +		thrown++;
++	/* (all of them out, he on the floor and well on the screen: one more left lying where he stands, which a player
++	   can pick up and throw back at him, and which bursts of itself after a while: that game's kind 04's 26) */
++	if (thrown == count && g_sm.pick == 0u && !in_air(object) && (int16_t)OBJECT(object)->screen_x > 0x50
++		&& (int16_t)OBJECT(object)->screen_x < 0x1C0 && (int16_t)OBJECT(object)->screen_y > c7_depth(0x90))
++	{
++		g_sm.pick = springfield_put(SM_PICK_TYPE, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, 0u, 0u, 0u, 0u);
++		g_sm.pick_left = 0x100u;
++	}
 +	if (thrown && getenv("TMNT_GOONS_LOG"))
 +		fprintf(stderr, "goon %u frame %llu: Smithers throws %u bombs\n", (unsigned)((object - OBJECT_ADDRESS(0)) / 0x50u),
 +			(unsigned long long)tmnt_board.frame, thrown);
@@ -26948,7 +26961,8 @@ index 0000000..7c0d82e
 +	   row's neighbour, the extra palette's page 12's row 10) */
 +	if (g_sm.flash != 0u)
 +		g_sm.flash--;
-+	OBJECT(object)->colour = (g_sm.flash / 3u) & 1u ? 0x0Au : 0xFFu;
++	OBJECT(object)->colour = (g_sm.flash / 3u) & 1u ? 0x0Au : g_sm.phases_left == 0u && state < SS_BEATEN ? 0x0Bu : 0xFFu;   /* (his
++	                                   third phase: his angrier colours, the row after) */
 +	if (g_sm.phases_left != 0u && g->life <= 0x48u && state < SS_BEATEN)
 +	{
 +		g_sm.phases_left--;
@@ -27276,6 +27290,30 @@ index 0000000..7c0d82e
 +	if (g_pp.portrait.on && (++g_pp.portrait_f & 0x7Fu) == 0u)      /* (the portrait's two looks, 128 frames each) */
 +		kt_look(g_pp.portrait.object, (g_pp.portrait_f & 0x80u) ? PP_BURNS_2 : PP_BURNS);
 +	mod_boss_shade(6u);             /* (a frame of the stage's palette effects: none is a boss's colours by his life) */
++	if (g_sm.pick != 0u)            /* (his bomb left lying: it bursts once it has lain 256 frames, 6C) */
++	{
++		const bool there = OBJECT(g_sm.pick)->flags != 0u && (OBJECT(g_sm.pick)->kind & 0x7Fu) == GOON_KIND
++			&& goon_of(g_sm.pick)->type == SM_PICK_TYPE && goon_of(g_sm.pick)->hat == 0u;
++
++		if (!there)
++			g_sm.pick = 0u;
++		else if (goon_of(g_sm.pick)->step == 30u && --g_sm.pick_left == 0u)
++		{
++			unsigned which = 0;
++
++			while (which < SM_BOMBS && g_sm.bomb[which].object != 0u)
++				which++;
++			if (which < SM_BOMBS && (g_sm.bomb[which].object = kt_make_of(SM_TYPE, 0u, 0u, (int16_t)OBJECT(g_sm.pick)->screen_x,
++					(int16_t)OBJECT(g_sm.pick)->screen_y, 0u, SA_BLAST - 1u)) != 0u)
++			{
++				goon_of(g_sm.bomb[which].object)->timer = 0u;
++				sm_bomb_burst(which);
++				effect(0x6C00u, 0u);
++			}
++			remove_object(g_sm.pick);
++			g_sm.pick = 0u;
++		}
++	}
 +	if (!mod_boss_effect_on(MOD_PLANT_LIGHTS_A))
 +		mod_boss_effect(MOD_PLANT_LIGHTS_A);
 +	if (!mod_boss_effect_on(MOD_PLANT_LIGHTS_B))
@@ -27311,7 +27349,8 @@ index 0000000..7c0d82e
 +   the next (3F35); its tank sheds its pieces as it goes. The tunes: FD and AA as its first form lies broken, AC as
 +   its fourth begins. Its last form broken, it staggers to 420 along the stage (192 frames or more), stops (6E), and
 +   Mr. Burns steps out of it as it falls away; 192 frames on he gives up (98, 3F39), and the closing scenes follow
-+   (their section, below). Not here yet: the white flash of a bomb's blast, and blows on Mr. Burns himself. */
++   (their section, below); a blow on him (63) makes him give up at once. Not here yet: the white flash of a bomb's
++   blast. */
 +enum { BK_CC, BK_CD, BK_CE, BK_D2, BK_D4, BK_D3 };
 +#define BL(kind, animation) ((unsigned)(kind) << 8 | (animation))
 +static const uint16_t k_br_stand[5] = { BL(BK_CC, 0x0B), BL(BK_CD, 0x0B), BL(BK_CE, 0x04), BL(BK_D2, 0x00), BL(BK_D4, 0x00) };
@@ -27345,6 +27384,7 @@ index 0000000..7c0d82e
 +	bool holding, hole;
 +	struct { uint32_t object; uint8_t kind, state; uint16_t timer; int32_t xs, ys, z, zs; } thing[BR_THINGS];
 +	uint32_t burns;
++	unsigned burns_by;              /* (the seat that struck Mr. Burns, and 1; 0 nobody) */
 +} g_br;
 +
 +static void br_log(const char *what)
@@ -27443,6 +27483,8 @@ index 0000000..7c0d82e
 +{
 +	unsigned which = 0;
 +
++	if (t->variant == KT_SCENE)     /* (a piece of the closing scenes, of one of its sets: they move it) */
++		return;
 +	while (which < BR_THINGS && g_br.thing[which].object != object)
 +		which++;
 +	if (which >= BR_THINGS)
@@ -27559,7 +27601,16 @@ index 0000000..7c0d82e
 +			OBJECT(object)->attack = (uint8_t)((left ? 0x80u : 0u) | 4u);
 +		}
 +		return;
-+	default:                /* (the wall's piece, Mr. Burns: their scenes') */
++	case BT_BURNS:          /* (a blow on him: he gives up at once, and who struck him takes Maggie up later) */
++		if (kt_hit(object) && g_br.burns_by == 0u)
++		{
++			const uint32_t attacker = 0x60000u | OBJECT(object)->attacker;
++
++			g_br.burns_by = is_seat_object(attacker) ? seat_of(attacker) + 1u : SEATS + 1u;
++			effect(0x6300u, 0u);
++		}
++		return;
++	default:                /* (the wall's piece: its scene's) */
 +		return;
 +	}
 +}
@@ -27738,7 +27789,8 @@ index 0000000..7c0d82e
 +		br_log("aims a bomb");
 +		return true;
 +	}
-+	if (form == 1u && abs(dx) > 0x58 && g_br.volley_frames >= 0x80u && dy >= 0 && dy <= 0x22 && middle)
++	/* (for tests: TMNT_ROBOT_VOLLEY has it fire wherever its target is) */
++	if (form == 1u && g_br.volley_frames >= 0x80u && ((abs(dx) > 0x58 && dy >= 0 && dy <= 0x22 && middle) || getenv("TMNT_ROBOT_VOLLEY")))
 +	{
 +		face(object, dx);
 +		stand_still(object);
@@ -28095,6 +28147,9 @@ index 0000000..7c0d82e
 +			const int which = br_thing(BT_BURNS, BK_D3, 0x00u, (int16_t)OBJECT(object)->screen_x, (int16_t)OBJECT(object)->screen_y, 0, false);
 +
 +			g_br.burns = which >= 0 ? g_br.thing[which].object : 0u;
++			g_br.burns_by = 0u;
++			if (g_br.burns)
++				OBJECT(g_br.burns)->flags |= 0x02u;     /* (he can be hit) */
 +		}
 +		g->step = RS_LEAVE;
 +		br_look(object, g, BL(BK_D4, 0x09));
@@ -28265,9 +28320,13 @@ index 0000000..7c0d82e
 +		break;
 +	case BV_FIGHT:
 +		break;
-+	case BV_BURNS:          /* (Mr. Burns: he gives up 192 frames on, and 32 later the stage is over) */
++	case BV_BURNS:          /* (Mr. Burns: he gives up 192 frames on, or once he is hit, and 32 later the stage is over) */
++		if (g_br.burns_by != 0u && g_br.f < 0xC0u)
++			g_br.f = 0xC0u;
 +		if (g_br.f == 0xC0u)
 +		{
++			if (g_br.burns)
++				OBJECT(g_br.burns)->flags &= (uint8_t)~0x0Eu;
 +			br_tune(0x9800u);
 +			effect(0x3F39u, 0u);
 +			if (g_br.burns)
@@ -28305,7 +28364,8 @@ index 0000000..7c0d82e
 +     players by them, one of them taking her up after 128 frames; the family's members nobody plays walk in from the
 +     left (their voices 3F08 on), and with all four played Patty, Selma and Grampa after them (3F09, 3F0A); and the
 +     family together (its area 3; its colours going round, its palette effect 39; the tune 8B), 320 frames.
-+   The game's ending follows (below). Not here yet: the players' own poses in it (they stand). */
++   The game's ending follows (below). In the reunion the players are drawn as the family, by its own looks, as in the
++   stage's opening; in the office before it they are themselves, and only stand. */
 +#define PE_TYPE 107u
 +enum { PE_CRAWL, PE_SIT, PE_LOOK, PE_STOP, PE_TURN, PE_HUG, PE_FACE, PE_HAND, PE_BLINK, PE_PACIFIER, PE_PATTY, PE_PATTY_WALK,
 +	PE_SELMA, PE_SELMA_WALK, PE_GRAMPA, PE_GRAMPA_WALK };
@@ -28339,7 +28399,7 @@ index 0000000..7c0d82e
 +{
 +	unsigned state, f, story_f, maggie_step, maggie_wait, bounces, walkers, page, gesture, tossed_step, zoom, family_zoom;
 +	bool story, maggie_done, landed;
-+	bc_actor ball, maggie, piece[3], walker[7], burns;
++	bc_actor ball, maggie, piece[3], walker[7], burns, cast[SEATS];
 +	uint8_t walker_set[7], walker_step[7];
 +	int16_t walker_stop[7];
 +	int sx, sy;                     /* (where Mr. Burns lies, on the screen) */
@@ -28526,20 +28586,19 @@ index 0000000..7c0d82e
 +	}
 +	pe_put(&g_pe.maggie, PE_TYPE, PE_SIT, g_pe.sx + 0x60, g_pe.sy - 0x10, 0);
 +	bc_face(&g_pe.maggie, -1);
-+	for (unsigned seat = 0; seat < SEATS; seat++)   /* (the players: the first takes her, the others stand by) */
++	/* (the players, drawn as the family by their own looks, as in the stage's opening, themselves out of sight: who
++	   struck Mr. Burns takes her, or the first; the others stand by, glad) */
++	for (unsigned seat = 0; seat < SEATS; seat++)
 +		if (in_play(seat))
 +		{
-+			const uint32_t player = SEAT_OBJECT(seat);
-+			const int x = taker ? g_pe.sx + 0x60 - 0x20 * (int)standers++ : g_pe.sx + 0x70, y = taker ? g_pe.sy + 0x10 : g_pe.sy - 0x0E;
++			const unsigned set = k_c7_set[kf_who(seat)];
++			const bool takes = g_br.burns_by >= 1u && g_br.burns_by <= SEATS && in_play(g_br.burns_by - 1u) ? seat == g_br.burns_by - 1u : !taker;
++			const int x = takes ? g_pe.sx + 0x70 : g_pe.sx + 0x60 - 0x20 * (int)standers++, y = takes ? g_pe.sy - 0x0E : g_pe.sy + 0x10;
 +
-+			taker = true;
-+			present |= 1u << k_c7_set[kf_who(seat)];
-+			OBJECT(player)->x = (uint32_t)(x << 8);
-+			OBJECT(player)->y = (uint32_t)(y << 8);
-+			OBJECT(player)->screen_x = (uint16_t)x;
-+			OBJECT(player)->screen_y = (uint16_t)y;
-+			OBJECT(player)->height = 0u;
-+			OBJECT(player)->flags |= 0x40u;
++			taker = taker || takes;
++			present |= 1u << set;
++			pe_put(&g_pe.cast[seat], C7_TYPE, C7_LOOKS_EACH * set + (takes ? C7_STAND : C7_CHEER), x, y, 0);
++			bc_face(&g_pe.cast[seat], -1);
 +		}
 +	g_pe.walkers = 0u;
 +	for (unsigned set = 0; set < 4u; set++)         /* (the family's members nobody plays) */
@@ -28807,11 +28866,14 @@ index 0000000..7c0d82e
 +		break;
 +	case PC_REUNION:
 +		mod_simpsons_camera_drive(true, 0, 0);
++		pe_hide_players();
 +		pe_reunion();
 +		if (g_pe.f < 0x1C0u)
 +			break;
 +		for (unsigned each = 0; each < g_pe.walkers; each++)
 +			bc_end(&g_pe.walker[each]);
++		for (unsigned seat = 0; seat < SEATS; seat++)
++			bc_end(&g_pe.cast[seat]);
 +		bc_end(&g_pe.burns);
 +		bc_end(&g_pe.maggie);
 +		mod_stage_pictures(5, 6);
