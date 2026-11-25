@@ -340,7 +340,7 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
     third, the name of how their pens are split for that row (PEN_SPLITS); 'page' is a page of the extra palette
     past its first, which has the other game's sixteen sprite palettes of one of its scenes as they are; with 'shadow',
     a sprite all of the other game's shadow pen (15) is one of this game's shadows (its colour's bit 7: what is under
-    it darker)"""
+    it darker); with 'any' for it, a sprite with any of that pen casts it, the rest of it drawn as it is"""
     out = []
     marks = None
     for s in sprs:
@@ -389,7 +389,7 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
             colour = (row & 15) | ((code >> 13) & 7) << 4
-            if shadow and (sub[sub != 0] == 15).all():
+            if shadow and ((sub == 15).any() if shadow == 'any' else (sub[sub != 0] == 15).all()):
                 colour |= 0x80
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0) | part, sx, -sy))
@@ -572,14 +572,15 @@ def typed_text(lines, column):
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
                marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None,
-               set_rows=None):
+               set_rows=None, shadows=False):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
     it strikes; an animation that goes back to a frame of its own goes round, the others stay on their last). Its
     body box is 'body_box', or for the animations 'bodies' names (by their number in the block) the one it gives;
     'set_rows' gives the rows (as 'rows') for the extras of a set it names, by the set's kind, or of one animation of
-    it, by its kind and number"""
+    it, by its kind and number; with 'shadows', the set's own animations have their shadows in their frames (that
+    game's shadow pen, among a sprite's others), drawn as this game's shadows"""
     kind, behaviour, setup = kind or GOON_KIND, behaviour or GOON_BEHAVIOUR, setup or GOON_SETUP
     strikes = GOON_STRIKES if strikes is None else strikes
     waits = GOON_STRIKE_WAITS if waits is None else waits
@@ -640,7 +641,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         addresses.append(base + head + len(body))
         places = []
         for i, f in enumerate(shown):
-            shadow = (bank_f, address) in shadow_sets
+            shadow = (bank_f, address) in shadow_sets or ('any' if shadows and number < len(set_animations) else False)
             key = (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())), shadow)
             if key not in lists:
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page, shadow) \
@@ -664,7 +665,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
             body += b'\0\0'
         for i, f in enumerate(shown):
             lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())),
-                                                             (bank_f, address) in shadow_sets)))
+                                                             (bank_f, address) in shadow_sets
+                                                             or ('any' if shadows and number < len(set_animations) else False))))
     if len(body) & 1:
         body += b'\0'
     # the sprite lists after the animations, and each frame pointed at its own

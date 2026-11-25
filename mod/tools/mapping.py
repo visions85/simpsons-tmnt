@@ -424,6 +424,18 @@ MOES_LOOKS = [(0x0F, 0x0E), (0x0F, 0x0F), (0x0F, 0x10), (0x10, 0x08), (0x0F, 0x1
 # the doors strike as they swing open (door_kind_0f_open: attack 08, which knocks a player down): a box 24 a side of
 # the door's middle, from the ground to 56 up, 8 deep, as Springfield's shop door's
 MOES_STRIKES = {(0x0F, 0x0F): (0, 24, 0, 56, 8), (0x0F, 0x15): (0, 24, 0, 56, 8)}
+# Channel 6's things (src/objects/mod_goon.c, C6_TYPE): first Krustyland's looks in their order (KL_), for its cherry
+# trees, which are Krustyland's orange tree with their own looks (12's 10 standing, 11 shaking, 13 to 16 the rabbit's
+# "all gone, beat it!"; the petal, 09's 10, in the leaf's place and standing in for those it does not show), then its
+# own (CL_, from 38 on): the studio's door shut, swinging open and closing (12's 09, 0A, 0B), the goons' lift (0C) and
+# its gate shut, opening and open (01, 02, 0F), Kent Brockman reading, looking up, startled and with his papers
+# knocked over (B3's 00 to 03), the big screen's pictures and the monitors' (AA's 03, 04)
+CHANNEL6_TREE_LOOKS = {3: (0x12, 0x10), 4: (0x12, 0x11), 5: (0x12, 0x13), 6: (0x12, 0x14), 7: (0x12, 0x15), 8: (0x12, 0x16)}
+CHANNEL6_OWN_LOOKS = ((0x12, 0x09), (0x12, 0x0A), (0x12, 0x0B), (0x12, 0x0C), (0x12, 0x01), (0x12, 0x02), (0x12, 0x0F),
+                      (0xB3, 0x00), (0xB3, 0x01), (0xB3, 0x02), (0xB3, 0x03), (0xAA, 0x03), (0xAA, 0x04))
+CHANNEL6_LOOKS = tuple(CHANNEL6_TREE_LOOKS.get(n, (0x09, 0x10)) for n in range(len(KRUSTYLAND_PROPS))) + CHANNEL6_OWN_LOOKS
+# its doors strike as they swing open, as Moe's Tavern's (door_kind_12_open: attack 08)
+CHANNEL6_STRIKES = {(0x12, 0x0A): (0, 24, 0, 56, 8)}
 # The bonus stages' turtles, in their own frames held (build_simpsons.turtle_poses_block): a turtle's (routine,
 # state) slot and the frame of it: asleep (down on the ground, its last), getting up (from its back, its first four),
 # up but dazed, standing; and at the pump crouched and up, and hanging (its jump's first). After them, each turtle's
@@ -778,6 +790,23 @@ MORE_GOONS = (
     #                                                                        Channel 6, in its row: SET_ROWS)
     # ... and the turtles' own frames for them (TURTLE_POSES), the mod's type 93
     dict(kind=0xFF, turtle_poses=TURTLE_POSES),
+    # Channel 6's things (CHANNEL6_LOOKS), in its palette (page 4), look n the set's animation n + 1: the mod's type
+    # 94; and its things to throw, lying and thrown, as Krustyland's soda can: the telephone (04's 1A, 1B) and the
+    # throwing star (28, 29), 95 and 96
+    dict(kind=0x0F, table_size=1, page=4, strikes={}, flying={},
+         extras=tuple((kind, number, CHANNEL6_STRIKES.get((kind, number))) for kind, number in CHANNEL6_LOOKS)),
+    dict(kind=0x05, table_size=1, page=4, extras=((4, 0x1A, None), (4, 0x1B, (0, 16, 4, 8, 16)))),
+    dict(kind=0x05, table_size=1, page=4, extras=((4, 0x28, None), (4, 0x29, (0, 16, 4, 8, 16)))),
+    # A3: Channel 6's boss, the kabuki actor with his spear (its own code there: bosses/stage_7_boss.c), the mod's type
+    # 97: his 12 animations (00 to 0B), in the stage's palette, then his four helpers', the sliding doors along the
+    # stage's back (stage_7_boss_helper.c: the set 12's 07 and 08 shut, 04 and 05 turning over as a ninja steps out).
+    # His blows' boxes are the program's hit box records (stage_7_boss_hit_boxes: its centre in front of him and up,
+    # half its width and its height): his spear's swing (01) on its marked frame (48 a side, 48 in front, to 96 up, 8
+    # deep) and his charge, spinning it (02), on all its frames (16 a side, 48 in front, to 64 up, 8 deep). His body
+    # the big box; his shadow is in his frames ('shadows')
+    dict(kind=0xA3, table_size=12, page=4, strikes={}, body_box=WRESTLER_BODY_BOX, shadows=True,
+         marked={0x01: (0x30, 0x30, 0, 0x60, 8)}, flying={0x02: (0x30, 0x10, 0, 0x40, 8)},
+         extras=((0x12, 0x07, None), (0x12, 0x08, None), (0x12, 0x04, None), (0x12, 0x05, None))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

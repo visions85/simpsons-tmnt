@@ -60,6 +60,9 @@ STAGES = {1: {'map_scene': 0x82, 'map_area': 0, 'palette_request': 0x0F81, 'colo
           # from layer A, palette request 0F88; it plays with the bases 2C)
           6: {'map_scene': 0x89, 'map_area': 0, 'palette_request': 0x0F88, 'colour_bases': 0x2C},
           7: {'map_scene': 0x8A, 'map_area': 0, 'palette_request': 0x0F8B, 'colour_bases': 0x2C},
+          # stage 7, Channel 6 (src/stages/stage_7.c, stage_7_begin: map scene 8C, its floor map from layer B, palette
+          # request 0F8D; it plays with the bases 2C)
+          8: {'map_scene': 0x8C, 'map_area': 0, 'palette_request': 0x0F8D, 'colour_bases': 0x2C},
           # (Springfield Butte's end scene, stage_5_end: its map scene's area 1, with its own tile banks, and set 89's
           #  colours, 0E89, as Krustyland's cliff scene's)
           'butte_end': {'map_scene': 0x89, 'map_area': 1, 'palette_request': 0x0E89, 'colour_bases': 0x2C},

@@ -278,11 +278,11 @@ def block(tag, payload):
     return tag + struct.pack('>I', len(payload)) + bytes(payload)
 
 
-def waves_block(rom_dir, lists, enemies):
+def waves_block(rom_dir, lists, enemies, ninjas=()):
     """'WAV1': the stage's waves (that game's enemy_waves event, stages/stage_events.c): how many lists, then each:
     its enemies left for its end, those left for its next wave by the players (1 to 4), how many spawns, and each
     spawn: its wave, its x on the screen (that game's object x, in pixels), its map line, its height, the players
-    there must be more than, the mod's type and its way in."""
+    there must be more than, the mod's type and its way in (a ninja's, of 'ninjas', by its spawn's param: NINJA_WAYS)."""
     import simpprog as Sp
     prog = Sp.load_prog(rom_dir)
     out = bytearray([len(lists)])
@@ -293,6 +293,8 @@ def waves_block(rom_dir, lists, enemies):
             time, wave_x, wave_y, wave_z, need, _, param, kind = prog[at:at + 8]
             if kind in enemies:
                 mod_kind, way = enemies[kind]
+                if kind in ninjas:
+                    way = NINJA_WAYS[param]
                 # (its object's y is 8 * its y and the camera's, as a list record's is 0x190 - 8 * that record's
                 #  y and the camera's: the same map line as a record of y 50 - its y)
                 spawns.append(struct.pack('>BHBBBBB', time, 8 * wave_x, 8 * (50 - wave_y) - 24, wave_z, need, mod_kind, way))
@@ -381,7 +383,8 @@ STAGE_SETTINGS = {1: {'scene': 0, 'slot': 0, 'start': (0, 0x10)}, 2: {'scene': 1
                   3: {'scene': 3, 'slot': 3, 'start': (0, 0)}, 4: {'scene': 4, 'slot': 4, 'start': (0x10, 0)},
                   5: {'scene': 5, 'slot': 5, 'start': (0, 0)},
                   6: {'scene': 6, 'slot': 6, 'start': (0, 0)},
-                  7: {'scene': 8, 'slot': 9, 'start': (0, 0)}}
+                  7: {'scene': 8, 'slot': 9, 'start': (0, 0)},
+                  8: {'scene': 9, 'slot': 7, 'start': (0, 0)}}
 STORY_SCENE_SETTINGS = 0x3FEDC
 
 
@@ -452,6 +455,7 @@ def write(rom_dir, out_dir):
     write_stage5(rom_dir, out_dir)
     write_stage6(rom_dir, out_dir)
     write_stage7(rom_dir, out_dir)
+    write_stage8(rom_dir, out_dir)
     write_bonus(rom_dir, out_dir, 1)
     write_bonus(rom_dir, out_dir, 2)
 
@@ -911,6 +915,104 @@ def write_stage7(rom_dir, out_dir):
     with open(os.path.join(out_dir, 'stage7.bin'), 'wb') as file:
         file.write(out)
     print(f"stage7.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
+
+
+# ---- stage 7, Channel 6 ----
+# That game's step 13 (src/stages/stage_7.c: its scene 9, its camera's slot 7; its floor map from layer B). Its
+# enemies by their type in its list 0 (spawn_lists_9), as the mod's types and ways in: those of the stages before
+# (Krustyland's, Moe's, the Butte's, the forest's brawler with a hat), and its own: the robot (30, the mod's 36),
+# the ninjas (32 the plain one, 33 the one that fights hand to hand, 3D the one that throws stars: 14, 13, 15; their
+# set A1 in this scene's palette, the extra palette's page 4) and the fat goon that punches (FA: the fat goon's
+# striking behaviour, 76B2, the mod's 7). Each at its record's height (many come in on its crates, 96 up, or on its
+# boss's platform, 32). Its boss (37) and its closing scene are not yet.
+CHANNEL6_SCENE = 9
+CHANNEL6_ENEMIES = {**BUTTE_ENEMIES, 0xE7: (35, PLAIN), 0x30: (36, PLAIN), 0x32: (14, PLAIN), 0x33: (13, PLAIN),
+                    0x3D: (15, PLAIN), 0xFA: (7, PLAIN)}
+# ... its ninjas' ways in, by their record's param (that game's kind_a1_entrance_steps: 0 none, it fights at once from
+# the screen's side; 1 it runs in; 5 it runs in along the screen's foot and jumps up onto the floor behind it; 9 it
+# dashes in), as a record's 'way': 0 none, else 1 more than the mod's way (src/objects/mod_goon.c's W_ numbers: 2
+# running, 5 dashing, 7 the run and jump up)
+# In its waves' lists, too: 2 appearing in smoke, 3 rising in front, 4 leaping in, 6 as two, A falling in (the mod's
+# 0, 3, 4, 1 and 6)
+CHANNEL6_NINJAS = (0x32, 0x33, 0x3D)
+NINJA_WAYS = {0: 0, 1: 1 + 2, 2: 1 + 0, 3: 1 + 3, 4: 1 + 4, 5: 1 + 7, 6: 1 + 1, 9: 1 + 5, 0x0A: 1 + 6}
+# its waves (list 3's type 01: their lists in that game's object_15_spawn_lists, as WAV1 has them, by their record's
+# param): ninjas all, at its Japanese set and its boss's platform
+CHANNEL6_WAVES = [7, 8, 0x0C, 0x0B]
+# its things (src/objects/mod_goon.c, Channel 6's things: a record of type THING each, its 'way' which, its number that
+# game's param, its height its z, at its place on the map), by their type in its list 1: the studio's doors (38:
+# door_kind_12), the goons' lift (39), the cherry trees that drop apples (06: shaking_scenery, as Krustyland's orange
+# tree, which 1), Kent Brockman at his desk (32) and the big screen's poster (EE: the game puts in its pair, the
+# monitors'); its food (27: a plate, a burger, by that game's param) and its weapons (FC: 0 to 2) lying, as Moe's
+# Tavern's (a food's number the mod's food's, a weapon's 64 more than its param)
+C6_TREE, C6_DOOR, C6_LIFT, C6_KENT, C6_POSTER, C6_LAID_FOOD, C6_LAID_ITEM = 1, 40, 41, 42, 43, 44, 45
+CHANNEL6_THINGS = {0x38: C6_DOOR, 0x39: C6_LIFT, 0x06: C6_TREE, 0x32: C6_KENT, 0xEE: C6_POSTER}
+# its things to throw, lying, by their animation (list 1's types 01 and 2D, the one that bounces): the soda can
+# (04's 04, Krustyland's: the mod's 54), the telephone (1A) and the throwing star (28): the mod's 95 and 96
+CHANNEL6_THROWABLES = {0x04: 54, 0x1A: 95, 0x28: 96}
+# (its list 3's type 04, at its moon set, cleared_wave: the screen held while anyone is about, a lock of none; what
+#  follows it, the stage's tune again and two goons, is the game's: src/objects/mod_goon.c, channel6_frame. Its
+#  bouncing props there, list 1's FB, are not yet.)
+# its colours' effects (as 'SHD2's after its boss's levels: the runtime's MOD_CHANNEL6_ numbers, in order): the
+# studio's lights going round all through the stage (29, its stage_7_begin's palette request: sprite colours of its
+# scenery, the extra palette's page 4's row 9) and its boss's flash when hit (28)
+CHANNEL6_EFFECTS = (0x29, 0x28)
+CHANNEL6_HURT_ROW = 4           # (its boss's colours as his life goes: boss_shade_by_vitality's row)
+
+
+def channel6_spawns(rom_dir):
+    import simpspawns
+    from mapping import FOODS
+    made = []
+
+    def add(due, x, map_y, z, kind, way, number=0, level=0, players=1, flags=0, wait=0, lst=0):
+        made.append((due, record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wait, lst)))
+
+    for record in simpspawns.decode_spawns(rom_dir, CHANNEL6_SCENE):
+        left = LEFT if record.get('side') == 'left' else 0
+        due, x, map_y = record['trigger_value'], record['x'], record.get('map_y') or 0
+        level, players, timing = record.get('min_level') or 0, record.get('min_players') or 1, record.get('timing') or {}
+        if record['list'] == 3 and record['type'] == 0x00:          # a lock
+            add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
+        elif record['list'] == 3 and record['type'] == 0x01 and record['param'] in CHANNEL6_WAVES:  # its waves
+            add(due, x, 0, 0, WAVES, 0, CHANNEL6_WAVES.index(record['param']), lst=3)
+        elif record['list'] == 3 and record['type'] == 0x04:        # its moon set's event: a lock while anyone is about
+            add(due, x, 0, 0, 0xFF, 0, 0, lst=3)
+        elif record['list'] == 1 and record['type'] in (0x01, 0x2D) and record.get('animation') in CHANNEL6_THROWABLES:
+            add(due, x, map_y, record.get('z') or 0, CHANNEL6_THROWABLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x27:
+            add(due, x, map_y, record.get('z') or 0, THING, C6_LAID_FOOD, FOODS.index(record['param']), level, players,
+                PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0xFC:
+            add(due, x, map_y, record.get('z') or 0, THING, C6_LAID_ITEM, 64 + (record['param'] or 0), 0, players, PLACED,
+                lst=1)
+        elif record['list'] == 1 and record['type'] in CHANNEL6_THINGS:
+            add(due, x, map_y, record.get('z') or 0, THING, CHANNEL6_THINGS[record['type']], record['param'] or 0, 0,
+                players, PLACED, lst=1)
+        elif record['list'] == 0 and record['type'] in CHANNEL6_NINJAS:
+            add(due, x, map_y, record.get('z') or 0, CHANNEL6_ENEMIES[record['type']][0], NINJA_WAYS[record['param'] or 0],
+                0, level, players, left)
+        elif record['list'] == 0 and record['type'] in CHANNEL6_ENEMIES:
+            kind, way = CHANNEL6_ENEMIES[record['type']]
+            add(due, x, map_y, record.get('z') or 0, kind, way, timing.get('run_in_frames', 0), level, players,
+                left | (WEAK if timing.get('weak') else 0) | (PLACED if record['type'] in MOES_PLACED else 0))
+    made.sort(key=lambda entry: entry[0])
+    return struct.pack('>H', len(made)) + b''.join(data for due, data in made)
+
+
+def write_stage8(rom_dir, out_dir):
+    """stage8.bin: Channel 6's backdrop, its enemies, its floor (from its layer B), its camera and its colours'
+    effects (its boss's levels, row 4 of hurt_effect_rows, and CHANNEL6_EFFECTS)"""
+    layers = simpstage.decode_stage(rom_dir, 8)
+    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 8))
+    out += channel6_spawns(rom_dir)
+    out += block(b'SHD2', shade_block(rom_dir, rows, 0xA3, CHANNEL6_HURT_ROW, CHANNEL6_EFFECTS)[4:])
+    out += floor_block(rom_dir, layers['b'])
+    out += camera_block(rom_dir, 8)
+    out += waves_block(rom_dir, CHANNEL6_WAVES, CHANNEL6_ENEMIES, CHANNEL6_NINJAS)
+    with open(os.path.join(out_dir, 'stage8.bin'), 'wb') as file:
+        file.write(out)
+    print(f"stage8.bin {len(out)} bytes: {layers['a']['width']} by {layers['a']['height']} cells, {len(used)} tiles, {len(rows)} palette rows")
 
 
 # ---- the bonus stages ----

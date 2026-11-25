@@ -30,7 +30,14 @@
 # (6 or more rising, 4 or more beaten), its letters falling in (the star and the seven of MAGGIE!), the flag on its
 # school, its locks, its boss dropping in, through its four forms, its chain out, beaten and gone, the stage over,
 # its closing scene (the dream growing white, the family waking) over, the second bonus stage (its results and the
-# car scene after it), and then the turtle game's first area (12000 frames more than the others: its boss's fight is long).
+# car scene after it), and then the seventh stage (12000 frames more than the others: its boss's fight is long).
+# Channel 6 (TMNT_STAGE=8), with the other game's characters (mod/tests/butte.txt): 60 or more enemies from its list
+# (its ninjas, 15 or more, one at least by its run and jump up onto the boss's platform; its robot, which brings its
+# tune), its locks, its things (3 or more doors opening, its lift coming down and rising away, Kent Brockman hit, its
+# two cherry trees), its moon set cleared (the stage's tune again, two goons), its tune's four parts after its first
+# (the robot's, the stage's again, its second half's, its boss's), its four waves begun and over, its camera at its
+# record's end (2256 across), its boss (his doors put in and opened, he out of them, his spear's swing, his charge,
+# a ninja out of a door that turns over, beaten and gone), the stage over, and then the turtle game's first area.
 # Ends with 1 when a run is not so.
 #
 #   mod/tests/check_stages.sh [frames, 40000 unless given]
@@ -44,7 +51,7 @@ cd "$tmnt" || exit 1
 run() {
 	TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
-		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage" > "$results/$1"
+		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage|Channel 6" > "$results/$1"
 }
 
 # krustyland RUN LABEL
@@ -89,6 +96,7 @@ run cemetery 4 4,5,6,7 &
 run moes 5 4,5,6,7 &
 run butte 6 4,5,6,7 butte.txt &
 run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
+run channel6 8 4,5,6,7 butte.txt &
 wait
 krustyland krusty_simpsons "Krustyland, the other game's characters" > "$results/1"
 krustyland krusty_turtles "Krustyland, the turtles" > "$results/2"
@@ -205,7 +213,7 @@ awk '
 			end_scene ? "its end scene over" : "NO END SCENE",
 			over ? "the stage over" : "THE STAGE NOT OVER", after ? "Dreamland after it" : "NO DREAMLAND AFTER IT"
 	}' "$results/butte" > "$results/8"
-# Dreamland (TMNT_STAGE=7): its enemies, its donuts' ways in, its locks, the stage over, then the turtle game's
+# Dreamland (TMNT_STAGE=7): its enemies, its donuts' ways in, its locks, the stage over, then the seventh stage
 awk '
 	/comes in on the other game/ && !/type (7[789]|8[0-4]),/ { came++ }
 	/comes in on the other game.s stage \(type (7[89]|8[0-4]),/ { letters++ }
@@ -230,7 +238,7 @@ awk '
 	/starts its way in 18 / { drop = 1 }
 	/a lock while/ { locks++ }
 	/the stage is over/ { over = 1 }
-	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	over && /the camera starts at 0, 0/ { after = 1 }      # (the seventh stage after it: Channel 6)
 	END {
 		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 6 || beaten < 4 \
 			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || !bonus_results || !car || !bonus || locks < 7 || !over || !after
@@ -241,10 +249,57 @@ awk '
 			chain ? "its chain out" : "NO CHAIN", gone ? "the boss beaten and gone" : "THE BOSS NOT BEATEN",
 			white && wakes && closing ? "its closing scene over (the dream white, the family waking)" : "NO CLOSING SCENE",
 			bonus_results && car && bonus ? "the second bonus stage after it (its results, the car scene)" : "NO BONUS STAGE", locks,
-			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "Channel 6 after it" : "NO CHANNEL 6 AFTER IT"
 	}' "$results/dreamland" > "$results/9"
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9"
-if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9"; then
+# Channel 6 (TMNT_STAGE=8): its enemies, its ninjas and their way in, its robot, its locks, its tune's parts, its
+# camera at its record's end, its boss, the stage over, then the turtle game's
+awk '
+	/comes in on the other game/ { came++ }
+	/comes in on the other game.s stage \(type 1[345],/ { ninjas++ }
+	/comes in on the other game.s stage \(type 36,/ { robots++ }
+	/starts its way in 7 / { jumps++ }
+	/a lock while/ { locks++ }
+	/Channel 6.s tune goes on to its part [1-4]/ { tune++; parts[$NF]++ }
+	/Channel 6.s boss.s doors are put in/ { boss_doors = 1 }
+	/Channel 6.s boss has his doors opened/ { opened = 1 }
+	/Channel 6.s boss comes out/ { out = 1 }
+	/Channel 6.s boss swings his spear/ { swings++ }
+	/Channel 6.s boss charges/ { charges++ }
+	/Channel 6.s boss.s door [0-3] turns over/ { turns++ }
+	/starts its way in 8 / { steps++ }
+	/Channel 6.s boss is beaten/ { beaten = 1 }
+	/Channel 6.s boss is gone/ { gone = 1 }
+	/Channel 6.s robot brings its tune/ { robot_tune = 1 }
+	/Channel 6.s moon set is cleared/ { cleared = 1 }
+	/Channel 6.s door opens/ { doors++ }
+	/Channel 6.s lift comes down/ { lift = 1 }
+	/Channel 6.s lift rises away/ { lift_gone = 1 }
+	/Channel 6.s Kent Brockman is hit/ { kent = 1 }
+	/Channel 6.s thing 1 .* comes/ { trees++ }
+	/its waves begin/ { waves++ }
+	/its waves are over/ { waves_over++ }
+	/goes on to its record.s entry 1/ { at_end = 1 }
+	/the stage is over/ { over = 1 }
+	over && /^stage: wanted 0/ && $10 + 0 == 256 { after = 1 }
+	END {
+		in_order = tune == 4 && parts[1] == 1 && parts[2] == 1 && parts[3] == 1 && parts[4] == 1
+		boss = boss_doors && opened && out && swings && charges && turns && steps && beaten && gone
+		bad = came < 60 || ninjas < 15 || robots < 1 || jumps < 1 || locks < 10 || !in_order || !at_end || !over || !after \
+			|| !robot_tune || !cleared || doors < 3 || !lift || !lift_gone || !kent || trees != 2 || waves != 4 || waves_over != 4 \
+			|| !boss
+		printf "Channel 6, the other game'"'"'s characters: %s %d enemies from its list (%d ninjas, %d by the run and jump up; %d robots), %d locks, %d doors open, %s, %s, %d cherry trees, %s, %d waves begun and %d over, %s, %s, %s, %s, %s\n",
+			bad ? "FAILED" : "passed", came, ninjas, jumps, robots, locks, doors,
+			lift && lift_gone ? "its lift down and away" : "NO LIFT", kent ? "Kent Brockman hit" : "KENT BROCKMAN NOT HIT", trees,
+			robot_tune && cleared ? "its moon set cleared" : "ITS MOON SET NOT CLEARED", waves, waves_over,
+			in_order ? "its tune'"'"'s four parts on" : sprintf("ITS TUNE'"'"'S PARTS %d (1: %d, 2: %d, 3: %d, 4: %d)", tune, parts[1], parts[2], parts[3], parts[4]),
+			at_end ? "its camera at its record'"'"'s end" : "ITS CAMERA NOT AT ITS END",
+			boss ? sprintf("its boss out of his doors (%d swings, %d charges, %d ninjas out of his doors) beaten and gone", swings, charges, steps) \
+				: sprintf("ITS BOSS NOT ALL THERE (doors %d, opened %d, out %d, swings %d, charges %d, doors turned %d, ninjas out %d, beaten %d, gone %d)",
+					boss_doors, opened, out, swings, charges, turns, steps, beaten, gone),
+			over ? "the stage over" : "THE STAGE NOT OVER", after ? "the turtle game after it" : "NOTHING AFTER IT"
+	}' "$results/channel6" > "$results/10"
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"
+if grep -q "FAILED" "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6" "$results/7" "$results/8" "$results/9" "$results/10"; then
 	rm -r "$results"
 	exit 1
 fi

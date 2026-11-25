@@ -60,8 +60,8 @@ a key are its, as ever.
 **OPTIONS > MOD**:
 
 - **GAME**: **TURTLES** (the turtle game's own stages) or **SIMPSONS**: where the games start. SIMPSONS plays the
-  other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern, Springfield Butte
-  and Dreamland, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
+  other game's stages from its first, Springfield, then Krustyland, the cemetery, Moe's Tavern, Springfield Butte,
+  Dreamland and Channel 6, and then the turtle game's stages from their first. SIMPSONS is written in that game's own font, here and on TMNT Arcade's screen where
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
@@ -73,8 +73,9 @@ a key are its, as ever.
   keeps the compact row there too.
 
 All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
-the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `7` (a later stage of the other game's to
-start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte, 7 Dreamland), `TMNT_GOONS=1` or `0`,
+the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `8` (a later stage of the other game's to
+start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte, 7 Dreamland,
+8 Channel 6), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
@@ -222,8 +223,8 @@ In TMNT, left and right on the menu's title (or OPTIONS > MOD > GAME) choose the
 right on any player's stick while its attract plays (and nobody has a credit), or up and down on the screen where
 the players choose their characters: **TURTLES**, the turtle game's own stages as they are, or **SIMPSONS**, the other game's. Nothing of
 the turtle game's is taken away: with SIMPSONS, Springfield, its downtown, is played first, then Krustyland, the
-cemetery, Moe's Tavern, Springfield Butte and Dreamland, and after it the turtle game's stages follow from their
-first. `TMNT_STAGE=1` to `7` starts on one of the other game's stages, for tests.
+cemetery, Moe's Tavern, Springfield Butte, Dreamland and Channel 6, and after it the turtle game's stages follow from
+their first. `TMNT_STAGE=1` to `8` starts on one of the other game's stages, for tests.
 
 Both are played on that game's own stage engine (below). What is that game's in Springfield: its backdrop, both
 layers, laid out as its program lays them and drawn with its own colours (`mod/tools/build_stage.py`, which the
@@ -488,8 +489,73 @@ Then its closing scene, as there (`stage_6_end`, `stage_6_wake`): the stage's tu
 everything but the players' panels grows whiter and whiter until the dream is gone; then the family lies waking on
 the lake's bank (Springfield Butte's end scene's picture, its water's colours going round, those of the family
 nobody plays left out), the bank waving under
-them as the dream's wave dies away; attack or jump skips it. (There the second bonus stage follows; here the turtle
-game's stages do.)
+them as the dream's wave dies away; attack or jump skips it. Then, as there, the second bonus stage, its car scene,
+and Channel 6.
+
+### Channel 6, the other game's seventh stage
+
+That game's seventh stage (`stage8.bin`; its step 13, map scene 8C, its camera's slot 7, its list 9): its backdrop,
+both layers, in its own colours, 3072 pixels across: the studio with its news desk, the corridor with its crates and
+its balcony, the moon set, and the Japanese set with its boss's platform, checked against that game's own picture
+of its start. Its floor from its map, with its raised parts (the desk's stage and the platform 32 up, the crates
+64, the balcony 96, the steps up to it), which the players and the enemies stand on and step up and down as on
+Springfield Butte. Its camera by its record (its end at 2256 across). Its title, STAGE 7, CHANNEL 6; its tune
+(that game's 93) by its parts, as there (its list of `stage_music_lists`): the robot brings its own (9B), the moon
+set cleared the stage's again, the screen at 1552 its second half's (DD), and its boss his (DC).
+
+Its enemies from its list on its own engine, each at its record's height (many come in on the balcony or the
+crates and hop down, or on the platform): the goons of the stages before (plain, with a hat, with an umbrella
+floating down, the strikers, those with a shovel, the fat ones and the one that punches, the man with a mallet,
+those that keep away, the brawler with a hat), **the robot** (two of them from the fourth level on), and **the
+ninjas**, each coming in the way its record says, as there: fighting at once from the screen's side, running in,
+dashing in (one along the crates' edge, 64 up, from which it drops), or running in along the screen's foot, in front
+of the platform, and somersaulting up onto it. Its locks; the turtle game's Foot soldiers beside them.
+
+Its **things** (`src/objects/mod_goon.c`, Channel 6's things, from that game's `objects/doors.c`, `goon_lift.c`,
+`kent_brockman.c`, `stage_props.c`, `shaking_scenery.c`):
+- the **big screen's pictures**, MISSING and Mr. Burns by turns, and the three **monitors'**; **Kent Brockman** at his
+  desk, reading: a blow makes him look up, the next four startle him, and the sixth knocks his papers over for good;
+- four **studio doors**, two on the floor and two on the balcony: each swings open once the screen brings it under
+  its place, knocking down a player it hits, and lets out its enemy (a goon with a hat, a goon or a fat goon; with
+  three players or more two), which stands in the doorway and steps out; then it closes;
+- the **goons' lift**: it comes down behind its wall with two fat goons on it, stops at the balcony, where its upper
+  gate opens and the first gets off, goes on down to the floor, where its lower gate opens and the other walks out,
+  waits, and rises away;
+- two **cherry trees** in the Japanese set: a blow shakes one and an apple jumps out, one a player (the second's: one
+  more); then, on every blow, a rabbit holds out its sign: "all gone, beat it!";
+- lying about: the telephone, a soda can and two throwing stars, things to throw; a plate and a burger; and a weapon
+  of each kind (the mop, the hammer, the slingshot), on the floor and on the balcony.
+
+At **the moon set** the robot brings the stage's second tune with it, as there; the screen holds until the robots are
+beaten and nobody is about, then the stage's own tune again, and two goons come in from the sides. Its four **waves**,
+at the Japanese set and the boss's platform, are ninjas all, each coming in the way its wave says: fighting at once,
+appearing in smoke, climbing up at the garden wall's foot and dropping forward, leaping in, dashing in, as two, or
+falling in from high up.
+
+Its **boss**, the kabuki actor with his spear (that game's `bosses/stage_7_boss.c`), and his four helpers
+(`stage_7_boss_helper.c`): the sliding doors along the Japanese set's back, behind the stage's front layer. Once the
+screen has stopped at the stage's end the two middle doors slide apart, then all four; he comes forward out of the
+dark room behind them, poses on their line as they slide shut, and fights:
+- he walks at his target (kept 64 frames, then the nearest player standing), to a point at his side of it; in reach
+  he **swings his spear**, a blow that knocks down, at once by a chance by the players or when he has lost enough
+  since his last, else after a pause;
+- once he has walked his wait by the players, facing a target far across from him, he **charges**, spinning his
+  spear, his heading turning toward the nearest player, for 160 frames;
+- hit, he flashes and flinches; the third hit, or a heavy blow, sends him **jumping away** to the screen's other
+  half or knocks him down, where he lies a while and gets up; with his target down he stands on guard;
+- every 512 frames **a door turns over and a ninja steps out** of it: from a door by chance and the next ones on, as
+  many as there may be about (one, two with three players or more, one more every two players past four) less the
+  enemies there are;
+- a knock that lands him with his life at the players' mark or under it (his life 224, 16 more a player past four)
+  is his last: his defeat's tune, every ninja about gone in its smoke, he lies, cries out, and blinks away; then the
+  stage is over. His colours go by his life as the other bosses'.
+
+His arena is that game's, across the stage and in depth, so in WIDE he keeps to it as there. `TMNT_NO_BOSS=1` leaves
+him out (his doors stay shut).
+
+Not yet: the props that fall in and bounce about at the moon set, the shadow that game leaves on the floor under him
+while he is in the air (his own is in his sprites and goes up with him), and the stage's closing scenes (the lift,
+the helicopter): once he is gone the turtle game's stages follow.
 
 ### The bonus stages
 
@@ -579,14 +645,22 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   it over); and after the turtle game has moved a player, undoes a move onto a floor higher than the player was and
   sets its floor to the one it is over (and, where it undoes a step into a raised floor's side, gives the player
   back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). In Springfield
-  Butte, for now its own: as there, a move that a wall stops is tried across alone, then up or down alone (that only
+  Butte and Channel 6, for now their own: as there, a move that a wall stops is tried across alone, then up or down alone (that only
   as the stick pushes), so that a player slides along a ledge or a bank it walks into at a slant; a player the
   turtle game's knock down has landed below the raised floor it was on is back on it; and one inside a wall (where
   the screen's side has pushed it) steps out onto the nearest floor. The goons stay on the
   floor below (the feet stay walls to them), but in Springfield Butte, where they fight on the plateau and the
-  strip: there each enemy stands on the floor it is over, stepping up and down the ledges as it goes (that game's
+  strip, and Channel 6, with its stages, its balcony and its boss's platform: there each enemy stands on the floor it
+  is over, stepping up and down the ledges as it goes (that game's
   enemies climb and hop down them), only its walls stopping them (the river, the cliffs), back on its floor after a
   knock down, and out of the river onto the nearest floor.
+- **Between stages** the engine is at rest: from when the next stage is chosen, at a stage's exit, until its own
+  first area's layers are put and its camera starts. (Before, the next stage's first frame still had the last
+  stage's camera and its list's place: a stage with a longer list than the one before had its enemies from there on
+  put in at once at its start, eight of Channel 6's after Dreamland, and its backdrop was not switched on until the
+  players had come in, some 30 frames of the turtle game's own first area behind them.) A stage's backdrop is shown
+  from the frame its camera starts, at its start; a title card before it is on black. After a bonus stage the screen
+  stays black until the next stage's title: the stage it followed is not shown again.
 - **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand: up at 7.5 a
   frame, however long the button is held, under a gravity of 0.25; 116 high and 59 frames in the air, where the
   turtle game's is 57 high), so the awnings are in reach. The jump kick and the attacks in the air keep their own.
@@ -750,7 +824,8 @@ A goon is run by that game's own
 behaviour record for it (which move and which attack it picks, at which distance and how often), read from your
 ROM set. As in that game a player has two sides: two goons at most close in on one, each on a side, the others
 keep their distance until a side is free, and all back off while the player is down; they share themselves out
-between the players. It walks at its target, lines up, keeps its distance, rushes, strikes, and grabs: a held
+between the players. One that waits while its player is down comes at it again as soon as it is up, as there (that
+game's `enemy_wait_for_target_to_stand`; the robot, which does nothing else then, used to wait for good). It walks at its target, lines up, keeps its distance, rushes, strikes, and grabs: a held
 player breaks free as from a Foot soldier (the buttons or the stick), which throws the goon off and costs it
 life; a blow from another player frees them as well. Hit, it flinches (from the front or from behind), is knocked
 down or sent flying, lies and gets up, as there; which of a turtle's blows knock it down is this mod's pairing
@@ -839,7 +914,7 @@ mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
 mod/tests/check_game_over.sh  runs five players (three of them players 5 to 8) until the game is over and back
 mod/tests/check_stages.sh     plays the other game's stages through on its engine (mod/tests/stages.txt, Krustyland
-                              with eight players: stages_eight.txt, Springfield Butte and Dreamland: butte.txt), and checks the
+                              with eight players: stages_eight.txt, Springfield Butte, Dreamland and Channel 6: butte.txt), and checks the
                               camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
                               to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
