@@ -1,7 +1,8 @@
 # MOD test: eight players (mod/tests/check_ranking.sh) come in, their scores set at frame 2000 (players 1 to 4's records at
 # 060100, players 5 to 8's in the second bank at 064100: the score at +4), then stand still until the game is over; on
 # the ranking of eight (src/system/mod_ranking.c) player 8 and player 5 type their initials with their own controls
-# (from 8044 on: the stage is the other game's, whose own GAME OVER, 384 frames, is 144 longer than the turtle game's)
+# (from 8500 on: the stage is the other game's, whose own GAME OVER, 384 frames, is 144 longer than the turtle game's;
+# when it comes goes by when the last player is out, so the enemies' blows, that game's there, set it)
 705 press coin1
 710 press coin2
 715 press coin3
@@ -34,15 +35,15 @@
 2000 poke 064115 50
 2000 poke 06411C 08
 2000 poke 06411D 50
-8044 press right8 2
-8064 press right8 2
-8084 press attack8 2
-8104 press right8 2
-8124 press attack8 2
-8144 press attack8 2
-8044 press right5 2
-8084 press attack5 2
-8104 press left5 2
-8124 press left5 2
-8144 press attack5 2
-8184 press attack5 2
+8500 press right8 2
+8520 press right8 2
+8540 press attack8 2
+8560 press right8 2
+8580 press attack8 2
+8600 press attack8 2
+8500 press right5 2
+8540 press attack5 2
+8560 press left5 2
+8580 press left5 2
+8600 press attack5 2
+8640 press attack5 2

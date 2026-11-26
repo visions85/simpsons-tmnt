@@ -1,0 +1,10 @@
+# tmnt_console_headless --actions (mod/tests/check_nes.sh): ARCADE by player 1; down: a CPU player on seat 2 (on the
+# next character, Raphael), START held 50 frames on it: its NES look; down: one on seat 3, START tapped: its own look;
+# then player 1 taps START on Leonardo: his own
+200 accept
+520 accept
+600 down
+620 start 1 50
+720 down
+740 start
+800 start

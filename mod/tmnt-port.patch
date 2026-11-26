@@ -489,7 +489,7 @@ index 0149c2b..fea5462 100644
 +	}
  }
 diff --git a/console/console.h b/console/console.h
-index 74eaa9c..f4a5866 100644
+index 74eaa9c..175eb78 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -523,7 +523,7 @@ index 74eaa9c..f4a5866 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +218,17 @@ typedef struct
+@@ -212,6 +218,18 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
@@ -537,11 +537,12 @@ index 74eaa9c..f4a5866 100644
 +	                          the compact row in 4:3 alone; in WIDE one row across the window, with their icons) */
 +	uint8_t cpu_level[8];  /* MOD: the CPU players set up on the last choice, by seat: each one's level (0: none) */
 +	uint8_t cpu_character[8];    /* and character; the next choice starts with them */
++	bool cpu_nes[8];       /* and whether its turtle has the NES look */
 +	int cpu_last_level;    /* MOD: the level a CPU player added on the choice starts at */
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +246,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +247,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -763,7 +764,7 @@ index 460c9cd..954e07f 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..af7578d 100644
+index 99fde07..7e7f1a7 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -873,7 +874,7 @@ index 99fde07..af7578d 100644
  /* The turtle choice opened by the player who picked the mode: Leonardo his first; the others come in with START */
  static void choose_turtle(int mode)
  {
-@@ -320,15 +350,40 @@ static void choose_turtle(int mode)
+@@ -320,15 +350,41 @@ static void choose_turtle(int mode)
  	console.turtle = 0;
  	console.chooser = console.last_presser;
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
@@ -900,6 +901,7 @@ index 99fde07..af7578d 100644
 +			console.choice_turtle[seat] = character;
 +			console.choice_picked[seat] = true;
 +			console.choice_cpu[seat] = console_settings.cpu_level[seat];
++			console.choice_nes[seat] = console_settings.cpu_nes[seat] && character < 4 && mod_nes_available();
 +		}
 +	if (console.choice_turtle[console.chooser] >= 0)
 +		console.choice_turtle[console.chooser] = free_turtle(console.chooser, console.choice_turtle[console.chooser], 1);
@@ -916,7 +918,7 @@ index 99fde07..af7578d 100644
  	if (!picked(pressed))
  		return;
  	switch (console.choice)
-@@ -579,6 +634,31 @@ static bool konami_code_entered(uint32_t pressed)
+@@ -579,6 +635,31 @@ static bool konami_code_entered(uint32_t pressed)
  	return true;
  }
  
@@ -948,7 +950,7 @@ index 99fde07..af7578d 100644
  /* The Konami code's level select: LEFT and RIGHT choose the area, the lives and the health, START or attack on START
     opens the turtle choice; Splinter Way's game (5 lives a coin, 3 continues), started in that area, its lives kept
     up when they are infinite, its turtles' health full when it is */
-@@ -657,6 +737,9 @@ static void options_page(uint32_t pressed)
+@@ -657,6 +738,9 @@ static void options_page(uint32_t pressed)
  			case OPTION_VIDEO:
  				open_page(PAGE_VIDEO, 0);
  				return;
@@ -958,7 +960,7 @@ index 99fde07..af7578d 100644
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +830,48 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +831,48 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -1007,7 +1009,7 @@ index 99fde07..af7578d 100644
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +1037,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +1038,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -1046,7 +1048,7 @@ index 99fde07..af7578d 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1080,25 @@ static void draw_pictures(void)
+@@ -923,13 +1081,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -1074,7 +1076,7 @@ index 99fde07..af7578d 100644
  	{
  		bool taken = false;
  
-@@ -941,25 +1110,54 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,25 +1111,57 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -1117,11 +1119,14 @@ index 99fde07..af7578d 100644
 +		{
 +			const uint8_t level = (uint8_t)(console.choice_picked[seat] ? console.choice_cpu[seat] : 0);
 +			const uint8_t character = (uint8_t)(level ? console.choice_turtle[seat] : console_settings.cpu_character[seat]);
++			const bool nes = level ? console.choice_nes[seat] : console_settings.cpu_nes[seat];
 +
-+			if (console_settings.cpu_level[seat] != level || console_settings.cpu_character[seat] != character)
++			if (console_settings.cpu_level[seat] != level || console_settings.cpu_character[seat] != character
++				|| console_settings.cpu_nes[seat] != nes)
 +			{
 +				console_settings.cpu_level[seat] = level;
 +				console_settings.cpu_character[seat] = character;
++				console_settings.cpu_nes[seat] = nes;
 +				console_settings.changed = true;
 +			}
  		}
@@ -1133,7 +1138,7 @@ index 99fde07..af7578d 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -967,10 +1165,110 @@ static void start_chosen_game(void)
+@@ -967,10 +1169,134 @@ static void start_chosen_game(void)
     attack, on a turtle none has picked; LEFT and RIGHT move among those, attack or START picks (a turtle one picks
     is none other's), jump takes back the pick, or leaves (the one who opened it: back to the menu). The game starts
     when every player in has picked; the pause's RESTART picks again at once what each picked */
@@ -1166,6 +1171,7 @@ index 99fde07..af7578d 100644
 +			console.choice_turtle[seat] = character;
 +			console.choice_picked[seat] = false;
 +			console.choice_cpu[seat] = level < 1 ? 1 : level > 8 ? 8 : level;
++			console.choice_nes[seat] = false;
 +			console.choice_editing[player] = seat;
 +			queue_sound_command(MOVE_SOUND);
 +			return true;
@@ -1196,6 +1202,7 @@ index 99fde07..af7578d 100644
 +	if (*turtle < 0 || !*level)
 +	{
 +		console.choice_editing[player] = -1;    /* (taken over meanwhile) */
++		console.choice_start_frames[player] = 0;
 +		return;
 +	}
 +	if (pressed & ACTION_BIT(ACTION_BACK))
@@ -1203,7 +1210,26 @@ index 99fde07..af7578d 100644
 +		*turtle = -1;
 +		*level = 0;
 +		console.choice_picked[seat] = false;
++		console.choice_nes[seat] = false;
 +		console.choice_editing[player] = -1;
++		console.choice_start_frames[player] = 0;
++		return;
++	}
++	bool pick = false, nes = false;
++
++	if (console.choice_start_frames[player] > 0)
++	{
++		/* (START held on a turtle, as a player's: the CPU player's NES look, once held NES_HOLD frames) */
++		if ((console.starts_held & (1u << player)) && ++console.choice_start_frames[player] < NES_HOLD)
++			return;
++		nes = (console.starts_held & (1u << player)) != 0;
++		pick = true;
++		console.choice_start_frames[player] = 0;
++	}
++	else if (shown && !console_coins_on() && (pressed & ACTION_BIT(ACTION_START)) && *turtle < 4 && mod_nes_available()
++		&& free_turtle(seat, *turtle, 1) == *turtle)
++	{
++		console.choice_start_frames[player] = 1;
 +		return;
 +	}
 +	if (change(pressed))
@@ -1222,9 +1248,12 @@ index 99fde07..af7578d 100644
 +		(*level)--;
 +		queue_sound_command(MOVE_SOUND);
 +	}
-+	if (shown && picked(pressed) && free_turtle(seat, *turtle, 1) == *turtle)
++	if (shown && (pick || picked(pressed)) && free_turtle(seat, *turtle, 1) == *turtle)
 +	{
 +		console.choice_picked[seat] = true;
++		console.choice_nes[seat] = nes && *turtle < 4;    /* (MOD: its NES look, START held) */
++		if (nes)
++			queue_sound_command(MOVE_SOUND);
 +		console.choice_editing[player] = -1;
 +		if (console_settings.cpu_last_level != *level)
 +		{
@@ -1245,7 +1274,7 @@ index 99fde07..af7578d 100644
  
  	if (console.restarting)
  	{
-@@ -984,16 +1282,33 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -984,16 +1310,33 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		int *turtle = &console.choice_turtle[player];
  		bool *chosen = &console.choice_picked[player];
  
@@ -1280,7 +1309,7 @@ index 99fde07..af7578d 100644
  			if (*chosen)
  				*chosen = false;
  			else if (player != console.chooser)
-@@ -1013,16 +1328,40 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1013,16 +1356,40 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		}
  		if (*chosen)
  			continue;
@@ -1323,7 +1352,7 @@ index 99fde07..af7578d 100644
  			for (int other = 0; other < CONSOLE_PLAYERS; other++)
  				if (other != player && console.choice_turtle[other] == *turtle && !console.choice_picked[other])
  					console.choice_turtle[other] = free_turtle(other, *turtle, 1);    /* (off the picked one) */
-@@ -1032,10 +1371,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1032,10 +1399,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  	{
  		in += console.choice_turtle[player] >= 0;
  		picked_count += console.choice_turtle[player] >= 0 && console.choice_picked[player];
@@ -1336,7 +1365,7 @@ index 99fde07..af7578d 100644
  		start_chosen_game();
  }
  
-@@ -1118,6 +1458,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1118,6 +1486,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
@@ -1344,7 +1373,7 @@ index 99fde07..af7578d 100644
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1473,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1501,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
@@ -1354,7 +1383,7 @@ index 99fde07..af7578d 100644
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1504,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1532,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
@@ -1364,7 +1393,7 @@ index 99fde07..af7578d 100644
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1541,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1569,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
@@ -1372,7 +1401,7 @@ index 99fde07..af7578d 100644
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1217,6 +1563,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1217,6 +1591,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  	console_wide_menus();
  	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
  		draw_pictures();
@@ -1393,7 +1422,7 @@ index 99fde07..af7578d 100644
  	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
  	   song again after it) */
  	if (console.page == PAGE_SOUND_TEST)
-@@ -1301,6 +1661,7 @@ static void options_overlay(void)
+@@ -1301,6 +1689,7 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -1401,7 +1430,7 @@ index 99fde07..af7578d 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1693,27 @@ static void video_overlay(void)
+@@ -1332,6 +1721,27 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -1429,7 +1458,7 @@ index 99fde07..af7578d 100644
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1823,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1851,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -1438,7 +1467,7 @@ index 99fde07..af7578d 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1841,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1869,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -1449,7 +1478,7 @@ index 99fde07..af7578d 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1874,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1902,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -1461,7 +1490,7 @@ index 99fde07..af7578d 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1908,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1936,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -1487,7 +1516,7 @@ index 99fde07..af7578d 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1937,37 @@ static void choice_overlay(void)
+@@ -1551,15 +1965,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -1528,7 +1557,7 @@ index 99fde07..af7578d 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,18 +1975,53 @@ static void choice_overlay(void)
+@@ -1567,18 +2003,68 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -1549,7 +1578,9 @@ index 99fde07..af7578d 100644
 +		{
 +			char cpu_tag[3] = { 'C', (char)('0' + console.choice_cpu[player]), 0 };    /* (MOD: a CPU player, its level) */
 +			char nes_tag[3] = { 'N', (char)('1' + player), 0 };    /* (MOD: a turtle with its NES look) */
-+			const char *tag = console.choice_cpu[player] ? cpu_tag
++			const char *tag = console.choice_cpu[player] && !(console.choice_nes[player] && console.choice_picked[player]
++				&& (console.page_frames & 32)) ? cpu_tag
++				: console.choice_cpu[player] ? "NE"    /* (MOD: a CPU player's NES look, by turns with its level) */
 +				: console.choice_nes[player] && console.choice_picked[player] ? nes_tag : tags[player];
 +
 +			if (!eight)
@@ -1567,6 +1598,19 @@ index 99fde07..af7578d 100644
 +		if (console.choice_editing[player] >= 0)
 +		{
 +			char line[48];
++			const int seat = console.choice_editing[player];
++
++			if (console.choice_start_frames[player] > 0)    /* (START held: the CPU player's NES look coming) */
++			{
++				draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], "KEEP HOLDING START: NES LOOK");
++				return;
++			}
++			if (console.choice_turtle[seat] >= 0 && console.choice_turtle[seat] < 4 && mod_nes_available()
++				&& (console.page_frames / 48) % 2 == 1)
++			{
++				draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], "HOLD START FOR THE NES LOOK");
++				return;
++			}
 +
 +			snprintf(line, sizeof(line), "CPU LEVEL %d - UP DOWN, JUMP REMOVES", console.choice_cpu[console.choice_editing[player]]);
 +			draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], line);
@@ -1587,7 +1631,7 @@ index 99fde07..af7578d 100644
  		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN,
  			console_coins_on() ? "INSERT COIN TO PLAY" : "PRESS START TO JOIN");    /* (COINS: a coin picks) */
  }
-@@ -1606,11 +2049,22 @@ void console_pause_overlay(console_picture *frame, int choice)
+@@ -1606,11 +2092,22 @@ void console_pause_overlay(console_picture *frame, int choice)
  			item == choice ? CHOSEN_COLOUR : GAME_LETTERS_OWN, items[item]);
  }
  
@@ -1610,7 +1654,7 @@ index 99fde07..af7578d 100644
  	switch (console.page)
  	{
  		case PAGE_MENU:
-@@ -1635,6 +2089,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +2132,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -2033,7 +2077,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..c41157d 100644
+index a549029..25e7132 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -2108,24 +2152,26 @@ index a549029..c41157d 100644
  }
  #endif
  
-@@ -1524,6 +1534,16 @@ static void save_settings(void)
+@@ -1524,6 +1534,18 @@ static void save_settings(void)
  		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
  		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
  		settings->dsw[1], settings->dsw[2], settings->name);
 +	fprintf(output, "mod_game=%d\ncross_game_enemies=%d\ncolors=%s\nmod_hud=%s\n", settings->mod_game, settings->cross_enemies,
 +		settings->show_colours ? "improved" : "original", settings->minimal_hud ? "minimal" : "full");    /* MOD */
-+	fprintf(output, "cpu=");    /* MOD: the last choice's CPU players, seat:level:character (seats 1-8) */
++	fprintf(output, "cpu=");    /* MOD: the last choice's CPU players, seat:level:character (seats 1-8), and :nes for
++	                               a turtle with its NES look */
 +	for (int seat = 0, first = 1; seat < 8; seat++)
 +		if (settings->cpu_level[seat])
 +		{
-+			fprintf(output, "%s%d:%d:%d", first ? "" : ",", seat + 1, settings->cpu_level[seat], settings->cpu_character[seat]);
++			fprintf(output, "%s%d:%d:%d%s", first ? "" : ",", seat + 1, settings->cpu_level[seat], settings->cpu_character[seat],
++				settings->cpu_nes[seat] ? ":nes" : "");
 +			first = 0;
 +		}
 +	fprintf(output, "\ncpu_level=%d\n", settings->cpu_last_level);
  	fclose(output);
  }
  
-@@ -1553,6 +1573,38 @@ static void load_settings(void)
+@@ -1553,6 +1575,42 @@ static void load_settings(void)
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
@@ -2146,14 +2192,18 @@ index a549029..c41157d 100644
 +			int seat, level, character, used;
 +
 +			memset(settings->cpu_level, 0, sizeof(settings->cpu_level));
++			memset(settings->cpu_nes, 0, sizeof(settings->cpu_nes));
 +			while (sscanf(at, "%d:%d:%d%n", &seat, &level, &character, &used) == 3)
 +			{
 +				if (seat >= 1 && seat <= 8 && level >= 1 && level <= 8 && character >= 0 && character < 8)
 +				{
 +					settings->cpu_level[seat - 1] = (uint8_t)level;
 +					settings->cpu_character[seat - 1] = (uint8_t)character;
++					settings->cpu_nes[seat - 1] = strncmp(at + used, ":nes", 4) == 0;
 +				}
 +				at += used;
++				if (strncmp(at, ":nes", 4) == 0)
++					at += 4;
 +				if (*at != ',')
 +					break;
 +				at++;
@@ -2165,7 +2215,7 @@ index a549029..c41157d 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..dc030fa 100644
+index a0895c2..8540ed9 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -2229,7 +2279,7 @@ index a0895c2..dc030fa 100644
 +uint32_t mod_profile_count(void);
 +uint32_t mod_profile(uint32_t number, uint32_t what);
 +uint32_t mod_profile_forced(uint32_t number);
-+#define MOD_GOON_TYPES 111u      /* (the types of the other game's enemies: mod_goon_block_of) */
++#define MOD_GOON_TYPES 112u      /* (the types of the other game's enemies: mod_goon_block_of) */
 +uint32_t mod_goon_block(void);
 +uint32_t mod_goon_block_of(unsigned type);      /* (0 the goon, 1 the goon with a hat, 2 an umbrella, 3 a shovel, 4 bombs, 5 to 8 the fat goons, 9 the zombie,
 +                                                   10 the lumberjack, 11 the gorilla, 12 the rabbit, 13 to 15 the ninjas, 16 the zombie that
@@ -6709,7 +6759,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index bc4a98e..cb9fc8c 100644
+index bc4a98e..c5f7d68 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -7045,6 +7095,40 @@ index bc4a98e..cb9fc8c 100644
  				do
  				{
  					if ((OBJECT(turtle_2)->flags & 2u) != 0u)
+@@ -448,13 +532,13 @@ void check_attacks(void)
+ 										OBJECT(object)->hit_object = turtle_2;
+ 										OBJECT(turtle_2)->hit = OBJECT(object)->attack;
+ 										health_bars = (((uint32_t)OBJECT(turtle_2)->health_bars << 8u) | OBJECT(turtle_2)->health);
+-										t12 = (uint8_t)OBJECT(object)->damage;
++										damage_2 = (uint16_t)mod_enemy_blow(object, OBJECT(object)->damage);        /* MOD: on the other game's stages its blow there */
++										t12 = (uint8_t)damage_2;
+ 										t13 = (uint8_t)health_bars;
+ 										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)(t13 - t12));
+ 										if (t13 <= t12)
+ 										{
+-											health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)OBJECT(object)->damage);
+-											damage_2 = OBJECT(object)->damage;
++											health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)damage_2);
+ 											t14 = health_bars;
+ 											health_bars = (uint16_t)(t14 - damage_2);
+ 											if (t14 < damage_2)
+@@ -476,13 +560,13 @@ void check_attacks(void)
+ 									OBJECT(object)->hit_object = turtle_2;
+ 									OBJECT(turtle_2)->hit = OBJECT(object)->attack;
+ 									health_bars = (((uint32_t)OBJECT(turtle_2)->health_bars << 8u) | OBJECT(turtle_2)->health);
+-									t12 = (uint8_t)OBJECT(object)->damage;
++									damage_2 = (uint16_t)mod_enemy_blow(object, OBJECT(object)->damage);        /* MOD: on the other game's stages its blow there */
++									t12 = (uint8_t)damage_2;
+ 									t13 = (uint8_t)health_bars;
+ 									health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)(t13 - t12));
+ 									if (t13 <= t12)
+ 									{
+-										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)OBJECT(object)->damage);
+-										damage_2 = OBJECT(object)->damage;
++										health_bars = (uint16_t)((health_bars & ~0xFFu) | (uint8_t)damage_2);
+ 										t14 = health_bars;
+ 										health_bars = (uint16_t)(t14 - damage_2);
+ 										if (t14 < damage_2)
 @@ -498,6 +582,8 @@ void check_attacks(void)
  					t15 = count_2 - 1u;
  					count_2 = t15;
@@ -7148,10 +7232,10 @@ index bc4a98e..cb9fc8c 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 76cab4e..c75ff3e 100644
+index 76cab4e..d38d7d1 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,140 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,142 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -7229,6 +7313,7 @@ index 76cab4e..c75ff3e 100644
 +uint32_t mod_object_zoom(uint32_t object);
 +uint32_t mod_object_zoom_y(uint32_t object);
 +uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage);
++uint32_t mod_enemy_blow(uint32_t enemy, uint32_t damage);       /* (what an enemy's blow takes of a player: objects/mod_goon.c) */
 +int mod_object_in_front(uint32_t object);
 +int mod_blow_depth(uint32_t object);
 +/* MOD: system/mod_nes.c, the turtles' NES look's sounds */
@@ -7267,6 +7352,7 @@ index 76cab4e..c75ff3e 100644
 +void mod_springfield_bases(unsigned height);
 +void mod_simpsons_spawns(void);
 +bool mod_simpsons_full(void);
++bool mod_simpsons_camera_idle(void);     /* (the HURRY UP's count goes on: src/system/mod_simpsons_stage.c) */
 +uint32_t mod_simpsons_held(void);
 +void mod_simpsons_stage_won(void);
 +void mod_simpsons_stage_closed(void);
@@ -7294,10 +7380,10 @@ index 76cab4e..c75ff3e 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..9d27473
+index 0000000..7d2a7b2
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23397 @@
+@@ -0,0 +1,23738 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -10290,6 +10376,96 @@ index 0000000..9d27473
 +	return takes ? (damage & 0xFF00u) | (takes / 2u ? takes / 2u : 1u) : damage;
 +}
 +
++/* What a blow of the other game's enemies takes of a player there, of a life of 40: its hit box record's damage
++   (objects/object_setup.c, set_hit_box, from the record each attack's code picks; checked against that game played,
++   every blow on a player of its eight stages). The goons' strike (goon_strike_hit_box and its quick, dash and
++   approach strikes) 4, their jump attack coming down and their strike on the run 8; the umbrella's push 8
++   (umbrella_goon_long_hit_box), its other blows and the shovel's 4; the bomb goon's slide 8; the fat goons' blows 8,
++   their heavy strike after a wind-up 12 (fat_goon_heavy_strike_hit_box); the mallet 12; the zombie's swipe 8, its leap
++   12; the lumberjack's log 8; the gorilla's punch 4, its leap 12; the rabbit's strike 8; the ninjas' slash and strike
++   hopping back 4, their low strike and their dive 8; the robot's punches 8; the donut's roll 8; the men in suits'
++   blow, the clown's and the ghost's drop 4. What they throw: the hat 2 on every fourth frame of its flight
++   (goon_hat's), the bomb 12, the ninja's star 4, the hose's puff 4, the devil's bolt 8, the saxophone's note 8, the
++   robot's spark 8 and the part it sends off 4, the donut's small one 4. 0: none of these (the bosses' and the
++   things' own blows are that game's already). */
++static unsigned enemy_blow_there(uint32_t enemy, const goon *g)
++{
++	const unsigned type = g->type, animation = g->animation;
++	const unsigned block = g->block ? g->block : g->type;
++	const bool last = block < MOD_GOON_TYPES && mod_goon_block_of(block) != 0u
++		&& animation == DATA32(mod_goon_block_of(block)) - 1u;        /* (its set's last: a leap's, a run's box) */
++
++	(void)enemy;
++	switch (g->hat)
++	{
++	case 0u:
++		break;
++	case 1u:
++		return 2u;              /* (its hat) */
++	case 2u:
++		return 12u;             /* (a bomb's burst) */
++	case 3u:
++		return 4u;              /* (a ninja's star) */
++	case 4u:                        /* (a thing of its own: by its thrower) */
++		return type == 19u || type == 36u ? 8u : type == 17u || type == 28u ? 4u : 0u;
++	case 5u:
++		return 8u;              /* (the saxophone's note) */
++	case 9u:
++		return 4u;              /* (the robot's part) */
++	default:
++		return 0u;
++	}
++	switch (type)
++	{
++	case 0u: case 1u: case 3u: case 4u: case 32u: case 33u: case 34u: case 35u:     /* (the goons) */
++		return animation == A_LEAP || animation == A_SLIDE || last ? 8u : 4u;
++	case 2u:                        /* (the one with an umbrella) */
++		return animation == A_LEAP || animation == A_ARMED_CLOSE || last ? 8u : 4u;
++	case 5u: case 6u: case 7u: case 8u:     /* (the fat goons) */
++		return animation == A_FAT_STRIKE ? 12u : 8u;
++	case 29u:
++		return 12u;             /* (the mallet) */
++	case 9u: case 18u:              /* (the zombies) */
++		return last ? 12u : 8u;
++	case 10u: case 12u: case 36u:   /* (the lumberjack, the rabbit, the robot) */
++		return 8u;
++	case 11u:                       /* (the gorilla) */
++		return last ? 12u : 4u;
++	case 13u: case 14u: case 15u:   /* (the ninjas) */
++		return animation == N_DIVE || animation == N_AIR || animation == N_LOW_STRIKE ? 8u : 4u;
++	case 17u:                       /* (the donut) */
++		return animation == D_ROLL ? 8u : 4u;
++	case 19u: case 20u:             /* (the devil, the saxophone) */
++		return 8u;
++	case 21u: case 22u: case 23u: case 24u: case 25u: case 26u: case 27u: case 28u: case 30u: case 31u:
++		return 4u;              /* (the men in suits, the clown, the hose, the ghost, the swarm) */
++	default:
++		return 0u;
++	}
++}
++
++/* The damage an enemy's blow does to a player as the engine takes it (src/engine/sprites.c): its own; but on the other
++   game's stages, where a player's 10 bars are that game's life of 40, a bar each 4 of it, the other game's enemies'
++   blows take what they take there, on every hit (low byte 3: the engine takes the bars at once). Its hat's 2, half a
++   bar, is a bar every other hit (low byte 2). Before, they took a Foot soldier's blow (0201: two bars every third
++   hit, two thirds of an ordinary blow there and a third or less of the others) */
++uint32_t mod_enemy_blow(uint32_t enemy, uint32_t damage)
++{
++	unsigned there;
++
++	if (!mod_springfield() || enemy < OBJECT_ADDRESS(0) || (OBJECT(enemy)->kind & 0x7Fu) != GOON_KIND)
++		return damage;
++	if ((goon_of(enemy)->hat == 14u || goon_of(enemy)->hat == 11u) && (damage & 0xFFu) == 2u && (damage & 0xFF00u) != 0u)
++		return (damage & ~0xFFu) | 3u;  /* (the stages' things, KT_HAT, and Springfield's doors, door_strikes: their
++		                                   blows that game's in bars already, now on every hit) */
++	there = enemy_blow_there(enemy, goon_of(enemy));
++	if (there == 0u)
++		return damage;
++	if (there < 4u)
++		return (damage & ~0xFFFFu) | 0x102u;
++	return (damage & ~0xFFFFu) | (there / 4u) << 8 | 3u;
++}
++
 +static void hit(uint32_t object, goon *g)
 +{
 +	static unsigned knock_turn;
@@ -12140,8 +12316,8 @@ index 0000000..9d27473
 +	if ((players() <= 1u || about >= 2u) && roll(object) < DATA8(wrestler_table(WR_GUARD + seat)))
 +	{
 +		OBJECT(object)->flags &= (uint8_t)~2u;
-+		OBJECT(object)->damage = wrestler_damage(2u);
 +		strike(object, g, wrestler_animation(WR_GUARDING));
++		OBJECT(object)->damage = wrestler_damage(2u);        /* (after the strike, which sets a goon's) */
 +		g->timer = 0x40u;
 +		g->step = WS_GUARD;
 +		return;
@@ -12362,8 +12538,8 @@ index 0000000..9d27473
 +		if (--g->timer == 0u)
 +		{
 +			OBJECT(object)->flags &= (uint8_t)~2u;
-+			OBJECT(object)->damage = wrestler_damage(1u);
 +			strike(object, g, wrestler_animation(WR_WIND_UP));
++			OBJECT(object)->damage = wrestler_damage(1u);        /* (after the strike, which sets a goon's) */
 +			g->step = WS_PUNCH;
 +		}
 +		break;
@@ -12407,8 +12583,8 @@ index 0000000..9d27473
 +			stand_still(object);
 +			effect(0x6400u, 0u);
 +			mod_stage_shake(16u);
-+			OBJECT(object)->damage = wrestler_damage(3u);
 +			strike(object, g, DATA32(mod_goon_block_of(g_block)) - 1u);     /* (the landing: a blow all round him) */
++			OBJECT(object)->damage = wrestler_damage(3u);        /* (after the strike, which sets a goon's) */
 +			g->timer = 0x30u;
 +			g->step = WS_JUMP_LANDED;
 +		}
@@ -17226,8 +17402,258 @@ index 0000000..9d27473
 +	return false;
 +}
 +
++/* ---- the HURRY UP (that game's objects/hurry_up.c, and stages/rank.c's hurry_up_timer) ----
++
++   As there: while the stage still scrolls on (its camera record's entry says so; never at a boss's part), with no
++   enemy in play and the camera neither held nor moving, a frame counts (mod_simpsons_camera_idle); after 256 of them
++   it comes, the white glove with its balloon, HURRY UP, at the screen's right: its look 0 for 512 frames, 1 and 2 for
++   320 each, its sound (1F00) each time round. Then (look 3) it flies to each player in play in turn, from one at
++   random, at 8 a frame, its point to the player's feet, and in reach (24 across, 16 in depth) slaps (look 4): 20 of a
++   player's life of 40, a blow that knocks down; 200 frames to reach one, else on to the next. Once it has been to them
++   all, or as soon as the camera moves, it goes in a puff (the set 04's first animation), and the count starts again.
++   Its pictures: the mod's type 111 (mod/tools/mapping.py, MORE_GOONS: the set AE's five, then the puff). */
++#define HU_TYPE 111u
++#define HU_SPEED 0x800                  /* (8 a frame: that game's speed 80 on its table of sines) */
++enum { HU_LOOK_FLY = 3, HU_LOOK_SLAP = 4, HU_LOOK_PUFF = 5 };
++enum { HU_IN, HU_TO_PLAYER, HU_SLAP, HU_PUFF };
++static struct
++{
++	unsigned frames;                /* the frames counted toward it */
++	uint32_t object;                /* it, while it is out */
++	unsigned step, look, time, sound, seat, visits;
++	int32_t x, line;                /* its place on the screen, across and its point's line (256ths) */
++	int camera_x;                   /* the camera where it came: it goes once that moves */
++} g_hu;
++
++/* its look's frames once round (kt_time's, of its own block) */
++static unsigned hu_time(unsigned look)
++{
++	const unsigned own = g_block;
++	unsigned time;
++
++	g_block = HU_TYPE;
++	time = time_of(look + 1u);
++	g_block = own;
++	return time != 0u ? time : 1u;
++}
++
++static uint32_t hu_root(uint64_t value)
++{
++	uint64_t root = 0, bit = (uint64_t)1 << 62;
++
++	while (bit > value)
++		bit >>= 2;
++	for (; bit != 0u; bit >>= 2)
++		if (value >= root + bit)
++		{
++			value -= root + bit;
++			root = (root >> 1) + bit;
++		}
++		else
++			root >>= 1;
++	return (uint32_t)root;
++}
++
++/* the line its feet are seen on: its depth and its height (here a depth goes up the screen, as that game's y) */
++static int hu_line(uint32_t object)
++{
++	return (int)(int16_t)OBJECT(object)->screen_y + (int)OBJECT(object)->height_whole;
++}
++
++/* it at its place: 'depth' and 'height' as given, or (depth -1) on its line at its own height, 128 */
++static void hu_place(uint32_t object, int depth, int height)
++{
++	const int x = g_hu.x >> 8;
++
++	if (depth < 0)
++	{
++		height = 0x80;
++		depth = (g_hu.line >> 8) - height;
++	}
++	OBJECT(object)->x = (uint32_t)((spawn_x & ~0xFFu) + (uint32_t)((x - 0x1A0) * 256));
++	OBJECT(object)->y = (uint32_t)((spawn_y & ~0xFFu) + (uint32_t)((depth - 0x100) * 256));
++	OBJECT(object)->height = (uint16_t)((height < 0 ? 0 : height > 255 ? 255 : height) << 8);
++	OBJECT(object)->screen_x = (uint16_t)x;
++	OBJECT(object)->screen_y = (uint16_t)depth;
++}
++
++static void hu_look(uint32_t object, unsigned look)
++{
++	g_hu.look = look;
++	g_hu.sound = 0u;
++	kt_look(object, look);
++}
++
++static void hu_puff(uint32_t object)
++{
++	OBJECT(object)->flags &= (uint8_t)~0x0Cu;
++	g_hu.step = HU_PUFF;
++	g_hu.time = hu_time(HU_LOOK_PUFF);
++	hu_look(object, HU_LOOK_PUFF);
++}
++
++/* the next player in play to go to, after the one it went to last: false once it has been to them all */
++static bool hu_next_player(void)
++{
++	for (unsigned tries = 0; tries < SEATS; tries++)
++	{
++		g_hu.seat = (g_hu.seat + 1u) % SEATS;
++		if (in_play(g_hu.seat))
++			break;
++	}
++	if (!in_play(g_hu.seat) || g_hu.visits++ >= players_all())
++		return false;
++	g_hu.time = 200u;
++	g_hu.step = HU_TO_PLAYER;
++	return true;
++}
++
++static void hu_run(uint32_t object, goon *t)
++{
++	(void)t;
++	if (object != g_hu.object)              /* (one left from before: the stage's start) */
++	{
++		kt_gone(object, t);
++		return;
++	}
++	if (g_hu.step != HU_PUFF && mod_simpsons_camera_x() != g_hu.camera_x)
++		hu_puff(object);
++	switch (g_hu.step)
++	{
++	case HU_IN:                     /* (its looks 0 to 2, its sound each time round) */
++		if (g_hu.sound == 0u)
++		{
++			effect(0x1F00u, 0u);
++			g_hu.sound = hu_time(g_hu.look);
++		}
++		g_hu.sound--;
++		if (--g_hu.time == 0u)
++		{
++			if (g_hu.look < 2u)
++			{
++				hu_look(object, g_hu.look + 1u);
++				g_hu.time = 320u;
++			}
++			else
++			{
++				hu_look(object, HU_LOOK_FLY);
++				g_hu.seat = (g_hu.seat + SEATS - 1u) % SEATS;   /* (the one chosen at random first) */
++				if (!hu_next_player())
++					hu_puff(object);
++			}
++		}
++		hu_place(object, -1, 0);
++		break;
++	case HU_TO_PLAYER:
++	{
++		const uint32_t player = SEAT_OBJECT(g_hu.seat);
++		int dx, dy;
++
++		if (!in_play(g_hu.seat) || --g_hu.time == 0u)
++		{
++			if (!hu_next_player())
++				hu_puff(object);
++			hu_place(object, -1, 0);
++			break;
++		}
++		dx = ((int)(int16_t)OBJECT(player)->screen_x << 8) - g_hu.x;
++		dy = (hu_line(player) << 8) - g_hu.line;
++		if (abs(dx) < 0x18 << 8 && abs(dy) < 0x10 << 8)
++		{
++			/* (in reach: it slaps, at the player's depth and height) */
++			g_hu.step = HU_SLAP;
++			g_hu.time = hu_time(HU_LOOK_SLAP);
++			hu_look(object, HU_LOOK_SLAP);
++			OBJECT(object)->flags = (uint8_t)((OBJECT(object)->flags & ~0x08u) | 0x04u);
++			OBJECT(object)->attack = 4u;            /* (knocks down: that game's blow 6) */
++			OBJECT(object)->damage = 0x503u;        /* (20 of a life of 40, on every hit) */
++			hu_place(object, (int)(int16_t)OBJECT(player)->screen_y, (int)OBJECT(player)->height_whole);
++			break;
++		}
++		{
++			const int64_t length = hu_root((uint64_t)((int64_t)dx * dx + (int64_t)dy * dy));
++			const int64_t step = length > HU_SPEED ? HU_SPEED : length;
++
++			if (length > 0)
++			{
++				g_hu.x += (int32_t)((int64_t)dx * step / length);
++				g_hu.line += (int32_t)((int64_t)dy * step / length);
++			}
++		}
++		hu_place(object, -1, 0);
++		break;
++	}
++	case HU_SLAP:
++		if (--g_hu.time == 0u)
++		{
++			OBJECT(object)->flags &= (uint8_t)~0x0Cu;
++			hu_look(object, HU_LOOK_FLY);
++			if (!hu_next_player())
++				hu_puff(object);
++			hu_place(object, -1, 0);
++		}
++		break;
++	default:                        /* (its puff, then gone, and the count starts again) */
++		if (--g_hu.time == 0u)
++		{
++			kt_gone(object, t);
++			g_hu.object = 0u;
++			g_hu.frames = 0u;
++		}
++		break;
++	}
++}
++
++/* each frame of the other game's stages, after its list's walk */
++static void hurry_up_frame(void)
++{
++	unsigned foot = 0;
++
++	if (g_hu.object != 0u && (OBJECT(g_hu.object)->flags == 0u || goon_of(g_hu.object)->hat != KT_HAT
++		|| goon_of(g_hu.object)->type != HU_TYPE))
++		g_hu.object = 0u;       /* (cleared with the stage's objects) */
++	if (g_hu.object != 0u || getenv("TMNT_NO_HURRY_UP"))
++	{
++		g_hu.frames = 0u;
++		return;
++	}
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(60); object += 0x50u)
++		foot += OBJECT(object)->flags != 0u && foot_kind(object, false);
++	if (!mod_simpsons_camera_idle() || springfield_enemies() != 0u || foot != 0u)
++	{
++		g_hu.frames = 0u;
++		return;
++	}
++	if (++g_hu.frames < 0x100u)
++		return;
++	g_hu.frames = 0u;
++	/* (that game's 148 across, 80 up and 80 high on its screen: here 169 across and its line 59 above the camera's
++	   height, the place it shows at there, measured on both games' pictures) */
++	g_hu.x = 0x169 << 8;
++	g_hu.line = (0x59 + mod_simpsons_camera_y()) << 8;                   /* (its depth and its height) */
++	g_hu.object = kt_make_of(HU_TYPE, 0u, 0u, 0x169, (g_hu.line >> 8) - 0x80, 0x80u, 0u);
++	if (g_hu.object == 0u)
++		return;
++	g_hu.step = HU_IN;
++	g_hu.look = 0u;
++	g_hu.time = 512u;
++	g_hu.sound = 0u;
++	g_hu.visits = 0u;
++	g_hu.seat = random_below(SEATS, g_hu.object) % SEATS;
++	g_hu.camera_x = mod_simpsons_camera_x();
++	OBJECT(g_hu.object)->flags = 0x81u;
++	hu_place(g_hu.object, -1, 0);
++	if (getenv("TMNT_GOONS_LOG"))
++		fprintf(stderr, "frame %llu: the HURRY UP comes\n", (unsigned long long)tmnt_board.frame);
++}
++
 +static void run_krusty_thing(uint32_t object, goon *t)
 +{
++	if (t->type == HU_TYPE)         /* (the HURRY UP: its section) */
++	{
++		hu_run(object, t);
++		return;
++	}
 +	g_type = t->type;
 +	g_block = t->type;
 +	if (t->type == 76u)             /* (Springfield Butte's closing scene's: what has its frames counts them, then gone) */
@@ -30327,6 +30753,7 @@ index 0000000..9d27473
 +	power_plant_frame();
 +	mod_bonus_frame();
 +	mod_simpsons_spawns();
++	hurry_up_frame();
 +	foot_arrivals();
 +	if (mod_krustyland())
 +		teacup_ride_frame();
@@ -36378,10 +36805,10 @@ index 0000000..57b0f54
 +}
 diff --git a/src/system/mod_simpsons_stage.c b/src/system/mod_simpsons_stage.c
 new file mode 100644
-index 0000000..46244b5
+index 0000000..09834bf
 --- /dev/null
 +++ b/src/system/mod_simpsons_stage.c
-@@ -0,0 +1,1292 @@
+@@ -0,0 +1,1303 @@
 +/**
 + *    Name:        mod_simpsons_stage.c
 + *    Description: MOD: the other game's stage engine, for its stages played here (Springfield, Krustyland)
@@ -37275,6 +37702,17 @@ index 0000000..46244b5
 +static void end_reset(void)
 +{
 +	memset(&g_end, 0, sizeof(g_end));
++}
++
++/* For the HURRY UP's count (objects/mod_goon.c, as that game's stages/rank.c, hurry_up_timer): the stage in play, its
++   camera record's entry one where the stage still scrolls on (the entry's last byte, that game's stage_scrolls_on: 0
++   at a boss's part), and the camera neither held nor moved this frame (after the list's walk, which holds it) */
++bool mod_simpsons_camera_idle(void)
++{
++	const uint8_t *data = entry_of(g_cam.entry);
++
++	return g_cam.on && g_end.state == STAGE_PLAY && data != NULL && data[MOD_CAMERA_ENTRY - 1u] != 0u && !g_cam.held_x
++		&& !g_cam.held_y && g_cam.moved_x == 0 && g_cam.moved_y == 0;
 +}
 +
 +static bool all_idle(void)

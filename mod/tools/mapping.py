@@ -932,6 +932,12 @@ MORE_GOONS = (
     # stage, 10 to 13 the pair's line, Marge's, Homer's, Bart's, Lisa's), in the family's row, the mod's type 110
     dict(kind=0x10, table_size=1, strikes={}, flying={}, gaps=True, set_rows={0xB1: {0: (0, 0)}},
          extras=tuple((0xB1, number, None) for number in (0x00, 0x10, 0x11, 0x12, 0x13))),
+    # ... and the HURRY UP that comes for idle players (that game's objects/hurry_up.c: src/objects/mod_goon.c, the
+    # HURRY UP), the mod's type 111: the set AE's five animations (80 to 84: the glove and its balloon, its two looks
+    # after, flying, its slap, whose box strikes: 24 a side, 16 deep, to 64 up) and the puff it goes in (04's 80)
+    dict(kind=0xAE, table_size=1, strikes={}, flying={}, gaps=True,
+         extras=((0xAE, 0, None), (0xAE, 1, None), (0xAE, 2, None), (0xAE, 3, None), (0xAE, 4, (0, 0x18, 0, 0x40, 0x10)),
+                 (0x04, 0, None))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

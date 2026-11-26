@@ -80,10 +80,12 @@ the sprite bank's gaps, and their colours in rows 4 to 7 of the pictures' palett
 **CPU players** (`src/system/mod_cpu.c`) are seats the game plays itself, each at a level from 1 (it does not help
 much) to 8 (it does all the work). On the choice, a player who has not picked yet presses **down**: a CPU player comes
 in on the first free seat, on a character no one has, at the level the last one was given. That player sets it up:
-left and right its character, up and down its level, attack or START picks it, jump takes it away; its tag under the
-character is C and its level (C8), in its seat's colour. Up sets up again the last CPU player picked. The seat's own
+left and right its character, up and down its level, attack or START picks it, jump takes it away; START held on a
+turtle picks it with the NES look (HOLD START FOR THE NES LOOK shows by turns as it is set up). Its tag under the
+character is C and its level (C8), in its seat's colour, and NE by turns with it for the NES look. Up sets up again the last CPU player picked. The seat's own
 controller takes it over with START or attack. The game starts once everyone in has picked, a player among them, and
-the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:character,...`, `cpu_level=`). Not in
+the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:character,...`, with `:nes`
+after one with the NES look, and `cpu_level=`). Not in
 RONIN or a LAN game.
 
 In a game a CPU player makes its own controls each frame, from the game's memory, as a player's would come: it goes for
@@ -296,6 +298,19 @@ and 6 of health, three ordinary blows; a jump kick beats it, a blow from behind 
 half as much again of their life in that game as now (a fat goon five ordinary blows, a man in a suit's helmet
 18 of a turtle's 4s, the robot half as much again).
 
+**Their blows on the players go by the stage too.** On the other game's stages a player's 10 bars are that game's
+life of 40, a bar each 4 of it, and that game's enemies take of it what they take there, on every hit (their hit
+boxes' damage, `src/objects/mod_goon.c`, `mod_enemy_blow`): a goon's strike 4, its jump attack and its strike on the
+run 8; the umbrella's push 8 and its other blows 4; the shovel 4; the fat goons 8, their heavy strike after a
+wind-up 12; the mallet 12; the zombie's swipe 8 and its leap 12; the lumberjack 8; the gorilla's punch 4 and its
+leap 12; the rabbit 8; the ninjas' slash and hop 4, their low strike and dive 8; the robot 8; the donut's roll 8;
+the men in suits, the clown, the hose's puff and the ghost 4; the bomb 12, the ninja's star 4, the devil's bolt
+and the saxophone's note 8, and the hat a goon throws 2 (a bar every other hit). The stages' things that strike
+(doors, the ice-cream cart, boulders...) take what they take there on every hit as well, and the bosses their own
+tables' blows, the wrestler's among them. Played side by side with that game on its own scripts, a player loses about
+as much life a hit as there, and is knocked out about as often. (Before, those enemies took a Foot soldier's blow,
+two bars every third hit: half or less of that game's.) The turtle game's own Foot soldiers there keep theirs.
+
 At an area's end, players 5 to 8 go out with the four, as the game takes its four out (`src/scenes/area_exits.c`,
 each of its loops over the four's turtles going on to theirs, `next_seat_object`): they walk to the spot and
 vanish, jump into the manhole, leap out of the sewer, board the van, gather and ride off, and so on, each where the
@@ -342,7 +357,8 @@ layers, laid out as its program lays them and drawn with its own colours (`mod/t
 converter runs with the rest, writes it into `stage.bin`); its enemies of that stage, from its program's own list,
 each coming in on its side of the screen, at its depth, its own way (walking in, running in for its frames, or out
 of a doorway: the arcade's, the pet shop's, the fire station's, behind the shop's front until it is on the
-pavement); none of the turtle game's Foot soldiers or of its burning building's things; its tune, on its sound
+pavement); none of the turtle game's burning building's things (its Foot soldiers come beside them, as on the
+other game's stages that follow); its tune, on its sound
 board; its floor, from that game's floor map, with two raised strips at its back.
 
 Its things that are only seen are there too, where its list has them: the shops' doors and the fence's gates
@@ -376,7 +392,7 @@ off when hit or once the tree has scrolled by. The girl with the burger walks in
 it is hit, one for each player (up to eight) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
 street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
 solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's
-HURRY arrow does not show there. The doors that swing out strike as there, with their boxes' reach: the shop's
+HURRY arrow does not show there; that game's own HURRY UP comes (the stage engine, below). The doors that swing out strike as there, with their boxes' reach: the shop's
 knocks down whoever is in front of it as it opens, and the restaurant's hits on every swing and knocks down on
 every other (it can be hit, and strikes, from right in front of it, between the raised strips). A leaf drifts off
 the tree as a bird lands on it or leaves it. The boy walks off the pavement until he is off its raised strip, as
@@ -914,6 +930,14 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   players had come in, some 30 frames of the turtle game's own first area behind them.) A stage's backdrop is shown
   from the frame its camera starts, at its start; a title card before it is on black. After a bonus stage the screen
   stays black until the next stage's title: the stage it followed is not shown again.
+- **Its HURRY UP:** as there (that game's `objects/hurry_up.c`; `src/objects/mod_goon.c`, the HURRY UP), while the
+  stage still scrolls on (its camera record's entry says so: never at a boss's part), with no enemy in play and the
+  camera neither held nor moving, frames count, and after 256 the white glove comes in at the screen's right with
+  its balloon, HURRY UP, and its sound, for some 19 seconds; then it flies to each player in play in turn, from one
+  at random, 8 a frame, and slaps the player it reaches: 20 of that game's 40 (5 bars), a blow that knocks down. It
+  goes in a puff once it has been to them all, or as soon as the camera moves. A player stuck where the screen
+  waits for him (walking into a wall at a stage's foot) is moved on so, as there; without it such a stage stood
+  still for good. Its pictures are that game's (the set AE, the mod's type 111). `TMNT_NO_HURRY_UP=1` leaves it out.
 - **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand: up at 7.5 a
   frame, however long the button is held, under a gravity of 0.25; 116 high and 59 frames in the air, where the
   turtle game's is 57 high), so the awnings are in reach. The jump kick and the attacks in the air keep their own.
@@ -1209,7 +1233,8 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
                               two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
                               attract switched between the two games' (title_arcade.txt)
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
-                              (console_nes.txt); the first stage played with and without it, its pictures other, its
+                              (console_nes.txt), and to a CPU player set up so (console_cpu_nes.txt), its sounds
+                              playing; the first stage played with and without it, its pictures other, its
                               game the same, and its NES sounds played (skipped without mod/build/nes_turtles)
 mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8, four games each (cpu_alone.txt; 8 scores
                               more than twice as much and lasts longer), one
@@ -1247,7 +1272,7 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   to carry and throw have not come over.
 - The NES look has no pictures of the NES turtle getting up, holding an enemy overhead, held, burnt or dazed: it
   shows what is nearest (flinching, sitting, a swing). The NES combo has two swings, so a turtle's three ground
-  attacks show those two. No CPU player has the look. Its sounds are five; the NES game's others (its jump has none)
+  attacks show those two. Its sounds are five; the NES game's others (its jump has none)
   and its music are not taken, and an enemy hit by an NES turtle sounds the turtle game's way too.
 - CPU players do not go for a thing or an animal to carry: they take one only when it is at hand as they strike
   (and then throw it at an enemy from afar). They team up only with a player's character standing still beside them,

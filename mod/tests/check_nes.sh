@@ -4,6 +4,8 @@
 # Skipped when the look was not made (no NES ROM: mod/build/nes_turtles).
 #   choice    TMNT's choice (console_nes.txt): player 2 holds START on Donatello, player 1 taps it on Leonardo; in
 #             the game seat 2 has the NES look and seat 1 not (the console's state: "NES looks 02")
+#   cpu       the same with CPU players (console_cpu_nes.txt): one on seat 2 set up with START held on its turtle,
+#             one on seat 3 with START tapped; in the game seat 2 has the NES look, its sounds playing, and seat 3 not
 #   look      the turtles' first stage played the same (mod/tests/scroll.txt) with and without TMNT_NES=1: its
 #             pictures differ, and the game the same (the turtle's place and the score every second, from the CPU
 #             players' log of the seats in play)
@@ -21,6 +23,8 @@ cd "$tmnt" || exit 1
 
 build/bin/tmnt_console_headless --assets assets --actions "$here/console_nes.txt" --frames 2000 --video-dump 1990 \
 	--video-dir "$results" > "$results/choice" 2>&1 &
+TMNT_SOUND_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_nes.txt" --frames 2400 --video-dump 2390 \
+	--video-dir "$results" > "$results/cpu" 2>&1 &
 TMNT_SOUND_LOG=1 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/scroll.txt" --frames 4000 --video-hashes "$results/own.v" \
 	2> "$results/own" >/dev/null &
 TMNT_NES=1 TMNT_SOUND_LOG=1 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/scroll.txt" --frames 4000 --video-hashes "$results/nes.v" \
@@ -31,6 +35,12 @@ bad=0
 looks=$(grep -o "NES looks [0-9A-F]*" "$results/choice" | tail -1)
 if [ "$looks" = "NES looks 02" ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "choice: $verdict ${looks:-NO STATE} (seat 2 held START, seat 1 tapped it)"
+
+looks=$(grep -o "NES looks [0-9A-F]*" "$results/cpu" | tail -1)
+slots=$(grep -o "turtle [0-9]*, slots [-0-9]* [-0-9]* [-0-9]*" "$results/cpu" | tail -1 | sed "s/.*, //")
+sounds=$(grep -cE '^voice (25|26|27|28|29)$' "$results/cpu")
+if [ "$looks" = "NES looks 02" ] && [ "$slots" = "slots 0 1 2" ] && [ "$sounds" -gt 0 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "cpu: $verdict ${looks:-NO STATE}, ${slots:-NO SLOTS}, its sounds $sounds times (CPU seat 2 set up with START held, seat 3 tapped)"
 
 differ=$(cmp -l "$results/own.v" "$results/nes.v" 2>/dev/null | wc -l)
 same=$(grep '^cpu 1 frame' "$results/own" | sed 's/, inputs.*//' > "$results/own.play"; grep '^cpu 1 frame' "$results/nes" \
