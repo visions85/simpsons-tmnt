@@ -36,7 +36,7 @@ from mapping import WEAPON_USE, WEAPON_HALF, WEAPON_THROWN, WEAPONS, WEAPON_USES
 from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVES, PELLET_ANIMATION, THROW_HEIGHTS
 from mapping import TEAM_ANIMATIONS, TEAM_BOXES
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
-from mapping import MORE_PAGES, MORE_SET_ROWS, MORE_ROW_COLOURS
+from mapping import MORE_PAGES, MORE_SET_ROWS, MORE_ROW_COLOURS, SMITHERS_FLASH_THEIRS, SMITHERS_BOSS_ROW, MORE_ROW_PENS
 from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, OWN_TEAM_UPS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
 DATA_BASE = 0x200000
@@ -110,11 +110,11 @@ class Bank:
             fits[size] = sum(1 for c in range(0, self.next - align + 1, align) if not any(self.taken[c + o] for o in offsets))
         return free, fits
 
-    def place(self, im, page=0):
+    def place(self, im, page=0, tag=None):
         """The code (from 0) of a sprite of im's cells, laid out as the K051960 reads it, drawn with a page of the
-        extra palette"""
+        extra palette ('tag': a sprite that is not to be one with another of the same pixels: place_twinned)"""
         h, w = im.shape[0] // 16, im.shape[1] // 16
-        key = (w, h, im.tobytes(), page)
+        key = (w, h, im.tobytes(), page, tag)
         if key in self.known:
             return self.known[key]
         align = ALIGN[(w, h)]
@@ -146,6 +146,27 @@ class Bank:
                 self.pages[c] = page
         self.known[key] = code
         return code
+
+
+# The characters in the show's colours (OWN_ROWS, the pens' splits, ROW_COLOURS, Smithers' rows) can be drawn in that
+# game's own colours instead (OPTIONS > MOD > COLORS ORIGINAL): for each cell whose pixels a split of pens changed,
+# the cell as it was, 'twins.bin' (the runtime draws it instead with the option off), and for each row whose colours
+# were changed, its colours as they were (OFF_ROWS, made with the palette)
+TWINS = {}
+
+
+def place_twinned(bank, im, plain, page=0):
+    """bank.place, for a sprite whose pixels a split of pens may have changed from 'plain', its pixels as that game
+    has them: when it did, the sprite is one of its own (no other sprite of the same pixels shares its cells) and its
+    cells' twins, plain's, are kept (TWINS)"""
+    if plain is None or np.array_equal(im, plain):
+        return bank.place(im, page)
+    code = bank.place(im, page, tag=('show', plain.tobytes()))
+    h, w = im.shape[0] // 16, im.shape[1] // 16
+    for y in range(h):
+        for x in range(w):
+            TWINS[code + XO[x] + YO[y]] = cell_bytes(plain[y * 16:y * 16 + 16, x * 16:x * 16 + 16])
+    return code
 
 
 def split(w, h):
@@ -332,7 +353,18 @@ def milhouse_pens(im):
 
 
 OWN_PENS = {2: bart_pens}
-FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4))}     # (how, and the eyes it wants)
+def bart_behind_pens(im, ys, xs, marks):
+    """Bart's shirt in the ending's family seen from behind (its set 14, the set 90's row 6, POWER_PLANT_END): that
+    game's light blue there (7) is Maggie's suit too; his, left of her (left of 20 across from the frame's point), to
+    a pen the row has no use for (9: MORE_ROW_PENS, his red)"""
+    out = im.copy()
+    for r in range(im.shape[0]):
+        out[r][(xs < 20) & (im[r] == 7)] = 9
+    return out
+
+
+FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4)),      # (how, and the eyes it wants)
+                'bart_behind': (bart_behind_pens, None)}
 PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9, wheels=False),
               'bart': lambda im: bart_pens(im), 'milhouse': milhouse_pens}
 # The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
@@ -411,6 +443,7 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
     for s in sprs:
         size = s['attr'] & 15
         im = cells.sprite(s['code'], size)
+        plain = im
         own = g_own if g_own and not page and s['col'] == 0 and (s['code'] & 0x7FFF) in g_own['codes'] else None
         row = own['row'] if own else (rows or {}).get(s['col'], s['col'] if page else min(s['col'], 8))
         cell_page = page
@@ -452,7 +485,7 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
                 if flip_y if down else flip_x:
                     index = len(pieces) - 1 - index
                 part = (8 if down else 0) | (1 + (2 + index if len(pieces) == 4 else index))
-            code = CELL_BASE + bank.place(sub, cell_page)
+            code = CELL_BASE + place_twinned(bank, sub, plain[py * 16:(py + ph) * 16, px * 16:(px + pw) * 16], cell_page)
             sx = left + ((w - px - pw) if flip_x else px) * 16
             sy = top + ((h - py - ph) if flip_y else py) * 16
             colour = (row & 15) | ((code >> 13) & 7) << 4
@@ -546,12 +579,13 @@ def convert_sunk(cells, bank, sprs, part):
     rows = 0
     if part > 0:
         pens, palettes, ox, oy = G.compose(cells, sprs)
+        plain = pens
         if g_own:           # (a character with a row of its own: its pens split, its row 0 its row)
             pens = np.where(palettes == 0, g_own['pens'](pens), pens)
         filled = np.flatnonzero(pens.any(axis=1))
-        pens, palettes = pens[filled[0]:], palettes[filled[0]:]         # (from its first row with a pixel)
+        pens, palettes, plain = pens[filled[0]:], palettes[filled[0]:], plain[filled[0]:]       # (from its first row with a pixel)
         rows = max(1, int(round(part * pens.shape[0])))
-        pens, palettes = pens[:rows], palettes[:rows]
+        pens, palettes, plain = pens[:rows], palettes[:rows], plain[:rows]
         for top in range(0, pens.shape[0], 16):
             for left in range(0, pens.shape[1], 16):
                 cell = np.zeros((16, 16), dtype=np.uint8)
@@ -559,8 +593,10 @@ def convert_sunk(cells, bank, sprs, part):
                 cell[:part.shape[0], :part.shape[1]] = part
                 if not cell.any():
                     continue
+                as_was = np.zeros((16, 16), dtype=np.uint8)
+                as_was[:part.shape[0], :part.shape[1]] = plain[top:top + 16, left:left + 16]
                 used = palettes[top:top + 16, left:left + 16][part != 0]
-                code = CELL_BASE + bank.place(cell)
+                code = CELL_BASE + place_twinned(bank, cell, as_was)
                 row = min(int(np.bincount(used).argmax()), 8)
                 colour = (g_own['row'] if g_own and row == 0 else row) | ((code >> 13) & 7) << 4
                 out.append(struct.pack('>BBBBhh', (code >> 8) & 0x1F, code & 0xFF, colour, 0, left - ox, rows - top))
@@ -1396,6 +1432,7 @@ def main():
         # the icon for the player's box: 32 by 16 pixels across the eyes of the portrait set's small head
         small = [f for f in Sp.frames(sp, bank_p, Sp.anim_table(sp, bank_p, table_p)[ICON_ANIMATION]) if not f['end']][0]
         pens, rows_used, _, _ = G.compose(cells, Sp.sprites(sp, bank_p, small['sl'], small['n']))
+        plain = pens
         if g_own:
             pens = np.where(rows_used == 0, g_own['pens'](pens), pens)
         eyes = np.flatnonzero((pens == ICON_EYE_PEN).any(axis=1))
@@ -1404,13 +1441,15 @@ def main():
         icon = np.zeros((16, 32), dtype=np.uint8)
         strip = pens[top:top + 16, :32]
         icon[:strip.shape[0], :strip.shape[1]] = strip
+        icon_was = np.zeros((16, 32), dtype=np.uint8)
+        icon_was[:strip.shape[0], :strip.shape[1]] = plain[top:top + 16, :32]
         row = int(np.bincount(rows_used[pens != 0]).argmax()) if (pens != 0).any() else 0
         # and the small head whole, for the title: a sprite list from the middle of its foot
         head = convert_list(cells, bank, Sp.sprites(sp, bank_p, small['sl'], small['n']))
         struct.pack_into('>II', blob, RECORD * index + 32, DATA_BASE + len(blob), len(head))
         blob += b''.join(head)
         row = g_own['row'] if g_own and row == 0 else min(row, 8)
-        struct.pack_into('>I', blob, RECORD * index + 20, row << 16 | (CELL_BASE + bank.place(icon)))
+        struct.pack_into('>I', blob, RECORD * index + 20, row << 16 | (CELL_BASE + place_twinned(bank, icon, icon_was)))
         if len(blob) & 1:
             blob += b'\0'
         g_own = None
@@ -1521,8 +1560,10 @@ def main():
             palette += struct.pack('>H', int(tint[0] * shade) >> 3 | (int(tint[1] * shade) >> 3) << 5 | (int(tint[2] * shade) >> 3) << 10)
     palette += bytes(16 * 16 * 2 - len(palette))          # the rows left are black: a picture's silhouette
     # ... but for the rows of their own of characters in the show's colours (OWN_ROWS): row 0 with their colours
+    off_rows = {}           # ((page, row): its 32 bytes as that game has them, for COLORS ORIGINAL: TWINS)
     for row, colours in OWN_ROWS.values():
         palette[32 * row:32 * row + 32] = palette[0:32]
+        off_rows[(0, row)] = bytes(palette[0:32])
         for pen, c in colours.items():
             struct.pack_into('>H', palette, 32 * row + 2 * pen,
                              int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
@@ -1550,7 +1591,11 @@ def main():
     for (page, row), (from_page, from_row) in ROW_COPIES.items():
         at, source = (16 * page + row) * 32, (16 * from_page + from_row) * 32
         palette[at:at + 32] = palette[source:source + 32]
+    for (page, row), (from_page, from_row) in ROW_COPIES.items():
+        if (from_page, from_row) in off_rows:           # (a copy of a character's own row: that game's is the page's 0)
+            off_rows[(page, row)] = bytes(palette[16 * page * 32:16 * page * 32 + 32])
     for (page, row), colours in ROW_COLOURS.items():
+        off_rows[(page, row)] = bytes(palette[(16 * page + row) * 32:(16 * page + row + 1) * 32])
         for pen, c in colours.items():
             struct.pack_into('>H', palette, (16 * page + row) * 32 + 2 * pen,
                              int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
@@ -1561,6 +1606,22 @@ def main():
         palette += bytes(page * 16 * 32 - len(palette)) + rows_of_set(request)
     for (page, row), (request, from_row) in MORE_SET_ROWS.items():
         palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = rows_of_set(request)[32 * from_row:32 * from_row + 32]
+    # (Smithers' rows there, for COLORS ORIGINAL: his row as that game's set has it, his flash its palette effect
+    #  40's lighter colours on it, his angrier colours its row 10)
+    def word(c):
+        return struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
+    for (page, row), pens in MORE_ROW_PENS.items():       # (pens of the scenes' pages' rows to the show's colours)
+        off_rows[(page, row)] = bytes(palette[(16 * page + row) * 32:(16 * page + row + 1) * 32])
+        for pen, c in pens.items():
+            palette[(16 * page + row) * 32 + 2 * pen:(16 * page + row) * 32 + 2 * pen + 2] = word(c)
+    his = bytes(palette[(16 * SMITHERS_BOSS_ROW[0] + 9) * 32:(16 * SMITHERS_BOSS_ROW[0] + 10) * 32])
+    lighter = bytearray(his)
+    for pen, c in SMITHERS_FLASH_THEIRS.items():
+        lighter[2 * pen:2 * pen + 2] = word(c)
+    off_rows[SMITHERS_BOSS_ROW] = his
+    off_rows[(SMITHERS_BOSS_ROW[0], SMITHERS_BOSS_ROW[1] + 1)] = bytes(lighter)
+    off_rows[(SMITHERS_BOSS_ROW[0], SMITHERS_BOSS_ROW[1] + 2)] = bytes(palette[(16 * SMITHERS_BOSS_ROW[0] + 10) * 32:(16 * SMITHERS_BOSS_ROW[0] + 11) * 32])
+    off_rows[SMITHERS_ROW] = his
     for (page, row), colours in MORE_ROW_COLOURS.items():
         palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = b''.join(
             struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10) for c in colours)
@@ -1569,6 +1630,16 @@ def main():
     palette[at:at + 32] = b''.join(struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
                                    for c in SMITHERS_COLOURS)
     os.makedirs(out, exist_ok=True)
+    # twins.bin: 'TWN1', how many cells (32 bits), then each: its number in sprites.bin (16 bits) and its 128 bytes as
+    # that game has them; 'OFF1', how many rows (16 bits), then each: its page and its row, and its 32 bytes
+    twins = bytearray(b'TWN1' + struct.pack('>I', len(TWINS)))
+    for cell in sorted(TWINS):
+        twins += struct.pack('>H', cell) + TWINS[cell]
+    twins += b'OFF1' + struct.pack('>H', len(off_rows))
+    for (page, row), data in sorted(off_rows.items()):
+        twins += bytes((page, row)) + data
+    open(os.path.join(out, 'twins.bin'), 'wb').write(twins)
+    report.append(f"twins.bin: {len(TWINS)} cells in that game's colours, {len(off_rows)} rows")
     # the voices, from the samples the Simpsons extractor wrote: a count, a record a sample (offset, length, rate),
     # then the samples, 8 bits unsigned
     import wave

@@ -65,6 +65,13 @@ a key are its, as ever.
   the players choose, as each of its stages' titles is when it begins.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
+- **COLORS**: IMPROVED (the default) or ORIGINAL. The characters the mod draws in the show's colours where that game's
+  differ (Bart's red shirt, Smithers' brown hair and olive jacket, Moe, Barney, Skinner, Milhouse, Nelson, Sherri and
+  Terri) are so everywhere they appear: as players, in the scenes and their pictures, the ending; ORIGINAL draws them in
+  that game's own colours, exactly as its sprites have them (the converter keeps each recoloured cell as it was,
+  `twins.bin`, and each recoloured row's colours; the scenes' pictures their colours, their files' `COR1`).
+  `TMNT_COLORS=original` or `improved` forces it, for tests. (That game's own attract, which the mod runs as it is, keeps its
+  colours.)
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
   compact row of eight (below, *Eight players*). In WIDE, FULL spreads the eight boxes in one row across the whole
   window, each with its character's icon beside its label (the turtle's head in its colours, as the game's box shows
@@ -72,7 +79,7 @@ a key are its, as ever.
   20:9, and in 16:10, where eight of those do not fit, 40 with the label's number alone before the icon. MINIMAL
   keeps the compact row there too.
 
-All three are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
+All four are kept in `tmnt.ini` (`mod_game=`, `cross_game_enemies=`, `colors=improved` or `original`, `mod_hud=full` or `minimal`). A LAN game (MULTIPLAYER) plays the host's, with
 the four turtles. The environment still forces them, for tests: `TMNT_STAGE=1` to `9` (a later stage of the other game's to
 start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Tavern, 6 Springfield Butte, 7 Dreamland,
 8 Channel 6, 9 the Nuclear Power Plant), `TMNT_GOONS=1` or `0`,

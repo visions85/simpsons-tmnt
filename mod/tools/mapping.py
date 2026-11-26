@@ -919,7 +919,8 @@ MORE_GOONS = (
     # pictures' pieces (13's 00 to 04, in its set 8F's rows, put in the stage's page's 6 and 8: MORE_SET_ROWS), Patty
     # and Selma (C9) and Grampa (CA), in the family's row
     dict(kind=0x10, table_size=1, page=12, strikes={}, flying={}, gaps=True,
-         set_rows={0x11: {0: (0, 0)}, 0xC9: {0: (0, 0)}, 0xCA: {0: (0, 0)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)}},
+         set_rows={0x11: {0: (0, 0)}, 0xC9: {0: (0, 0)}, 0xCA: {0: (0, 0)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)},
+                   **{(0x14, number): {6: (12, 5, 'bart_behind')} for number in (0x00, 0x01, 0x02, 0x04)}},
          extras=tuple((kind, number, None) for kind, number in POWER_PLANT_END)),
     # ... and the bomb Smithers leaves lying for the players to throw back at him, a thing to throw as Krustyland's
     # ball (the set 04's 26 lying, 27 flying), the mod's type 108
@@ -965,4 +966,10 @@ SMITHERS_FLASH = ('78f088', '909868', '807070', 'c8c0c8', '90d0f8', 'e08050', '9
 # skin orange-red, his reds brighter, his whites peach, his cape purple; the show's colours turned the same way
 SMITHERS_ANGRY = ('78f088', '8a5a35', '404040', 'd06850', '50b8f8', 'ff0000', '8c3090', 'ffd6b5',
                   '6b4a21', 'a06858', 'f78494', '94189c', '94583a', 'ff6b18', 'ff3131', '202020')
+# (... and that game's own flash for him, for COLORS ORIGINAL: its palette effect 40's lighter colours, by the pen)
+# ... and the ending's family's row (the set 90's 6, page 12's 5): its 9, which nothing of it uses, Bart's shirt
+# (build_simpsons.py's bart_behind_pens)
+MORE_ROW_PENS = {(12, 5): {9: 'f34f29'}}
+SMITHERS_FLASH_THEIRS = {2: '807070', 5: 'e08050', 6: 'f0b888', 7: 'f0b0b8', 8: 'c0c850', 9: 'c8c0c8', 11: '4878b8',
+                         12: '98c0f8', 13: 'f0f878', 14: 'e05830'}
 MORE_ROW_COLOURS = {SMITHERS_BOSS_ROW: SMITHERS_COLOURS, (12, 10): SMITHERS_FLASH, (12, 11): SMITHERS_ANGRY}

@@ -62,7 +62,7 @@ index e8698cf..df3d149 100644
  # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
 diff --git a/console/console.c b/console/console.c
-index 0149c2b..2734b57 100644
+index 0149c2b..1d30c58 100644
 --- a/console/console.c
 +++ b/console/console.c
 @@ -26,6 +26,7 @@
@@ -84,11 +84,11 @@ index 0149c2b..2734b57 100644
  
  console_settings_t console_settings = { .window_scale = 3, .pixels = PIXELS_SHARP, .volume = 5, .vsync = true,
 -	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT } };
-+	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT }, .cross_enemies = true };
++	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT }, .cross_enemies = true, .show_colours = true };
  
  const char *const console_pixel_names[PIXELS_KINDS] = { "sharp", "smooth", "bilinear", "crt" };
  const char *const console_wide_names[WIDE_KINDS] = { "off", "16:9", "20:9", "16:10" };
-@@ -59,15 +60,24 @@ static struct
+@@ -59,15 +60,25 @@ static struct
  {
  	int frames;
  	bool coin;
@@ -103,6 +103,7 @@ index 0149c2b..2734b57 100644
 +void console_mod_settings(void)
 +{
 +	mod_set_cross_enemies(console_settings.cross_enemies);
++	mod_set_show_colours(console_settings.show_colours);
 +	if (!getenv("TMNT_STAGE"))
 +		mod_stage_choose(mod_stage_of_choice((unsigned)console_settings.mod_game));
 +}
@@ -114,7 +115,7 @@ index 0149c2b..2734b57 100644
  	console.powered_on = true;
  }
  
-@@ -96,6 +106,8 @@ void console_power_on(bool lan_game)
+@@ -96,6 +107,8 @@ void console_power_on(bool lan_game)
  	wide_turtles_power_on();
  	modes_power_on();
  	draw_power_on();
@@ -123,7 +124,7 @@ index 0149c2b..2734b57 100644
  }
  
  /* ---- the DIP switches and the lives ---- */
-@@ -138,7 +150,7 @@ static bool start_open(int slot)
+@@ -138,7 +151,7 @@ static bool start_open(int slot)
  {
  	if (console.ronin && console.page == PAGE_GAME && console_slot_of[console.chooser] != slot)
  		return false;    /* (RONIN: its one player alone, the other boxes' lines cleared) */
@@ -132,7 +133,7 @@ index 0149c2b..2734b57 100644
  		return true;
  	return console.mode != MODE_SPLINTER_WAY
  		|| console_coins_put[slot] <= (console.boss_rush ? BOSS_RUSH_CONTINUES : SPLINTER_WAY_CONTINUES);
-@@ -147,7 +159,7 @@ static bool start_open(int slot)
+@@ -147,7 +160,7 @@ static bool start_open(int slot)
  /* ---- COINS (players' issue 17) ---- */
  
  static bool coin_starts[CONSOLE_PLAYERS];    /* this frame's coins (console_coin): their players' START, with a credit */
@@ -141,7 +142,7 @@ index 0149c2b..2734b57 100644
  
  bool console_coins_on(void)
  {
-@@ -162,7 +174,7 @@ void console_coin(int player)
+@@ -162,7 +175,7 @@ void console_coin(int player)
  		return;
  	slot = console_slot_of[player];
  	if (console.page == PAGE_GAME && slot >= 0 && (players_in_play & (1u << slot)) != 0u
@@ -150,7 +151,7 @@ index 0149c2b..2734b57 100644
  	{
  		if (coin_frames[slot] < 0)
  			coin_frames[slot] = 0;    /* (his turtle playing: the coin's lives, as at the cabinet) */
-@@ -184,7 +196,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+@@ -184,7 +197,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
  		if (coin_starts[player])
  			starts |= (uint8_t)(1u << player);
  		else if (console_coins_on() && console.page == PAGE_GAME && (starts & (1u << player))
@@ -159,7 +160,7 @@ index 0149c2b..2734b57 100644
  			starts &= (uint8_t)~(1u << player);
  	}
  	return starts;
-@@ -192,7 +204,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+@@ -192,7 +205,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
  
  void console_join(int slot)
  {
@@ -168,7 +169,7 @@ index 0149c2b..2734b57 100644
  
  	if (slot < 0 || slot >= CONSOLE_PLAYERS || joins[slot].frames >= 0 || !start_open(slot))
  		return;
-@@ -218,30 +230,35 @@ static bool turtle_change_allowed(void)
+@@ -218,30 +231,35 @@ static bool turtle_change_allowed(void)
  	return !console.ronin && !console.boss_rush && console_same_turtle < 0;
  }
  
@@ -216,7 +217,7 @@ index 0149c2b..2734b57 100644
  
  	if (fresh & TMNT_JUMP)
  	{
-@@ -252,65 +269,54 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
+@@ -252,65 +270,54 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
  	{
  		const int by = (fresh & TMNT_LEFT) ? -1 : 1;
  
@@ -300,7 +301,7 @@ index 0149c2b..2734b57 100644
  	}
  	if ((players_in_play & (1u << slot)) != 0u || (players_joining & (1u << slot)) != 0u)
  		return;
-@@ -319,8 +325,8 @@ static void start_pressed(int player)
+@@ -319,8 +326,8 @@ static void start_pressed(int player)
  
  void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  {
@@ -311,7 +312,7 @@ index 0149c2b..2734b57 100644
  
  	console_keep_sprites();
  	level_select_frame();
-@@ -387,7 +393,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -387,7 +394,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (frame < 0)
  			continue;
  		if (joins[slot].coin && frame < JOIN_COIN_FRAMES)
@@ -320,7 +321,7 @@ index 0149c2b..2734b57 100644
  		if (frame < JOIN_ATTACK_FROM)
  			slots[slot] &= (uint8_t)~(TMNT_ATTACK | TMNT_JUMP);    /* (let go, for the attack's press to be new) */
  		else if (frame < JOIN_ATTACK_FROM + JOIN_ATTACK_FRAMES)
-@@ -400,7 +406,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -400,7 +407,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (coin_frames[slot] < 0)
  			continue;
  		if (coin_frames[slot] < JOIN_COIN_FRAMES)
@@ -329,7 +330,7 @@ index 0149c2b..2734b57 100644
  		if (++coin_frames[slot] >= JOIN_FRAMES)
  			coin_frames[slot] = -1;
  	}
-@@ -408,6 +414,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -408,6 +415,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
  		tmnt_board.players[slot] = (uint8_t)~slots[slot];
  	tmnt_board.coins = (uint8_t)~coins;
@@ -337,7 +338,7 @@ index 0149c2b..2734b57 100644
  	boss_rush_frame();    /* (BOSS RUSH's crossing: its turtles' controls over the players') */
  }
  
-@@ -435,6 +442,7 @@ void console_back_to_lan_page(void)
+@@ -435,6 +443,7 @@ void console_back_to_lan_page(void)
  		console.player_pressed[slot] = 0;
  	}
  	tmnt_board.coins = 0xFFu;
@@ -345,7 +346,7 @@ index 0149c2b..2734b57 100644
  	console.pressed = 0;
  	if (console.page == PAGE_GAME)
  	{
-@@ -536,9 +544,9 @@ static void level_select_frame(void)
+@@ -536,9 +545,9 @@ static void level_select_frame(void)
  		console.level_pending = false;
  	}
  	for (int slot = 0; slot < CONSOLE_PLAYERS && console.infinite_lives && console.level_select; slot++)
@@ -357,7 +358,7 @@ index 0149c2b..2734b57 100644
  			players_credited |= (uint8_t)(1u << slot);
  		}
  	/* HEALTH INFINITE: each turtle in play with its health full before every frame, as turtle_refill_health leaves it.
-@@ -594,6 +602,17 @@ void run_attract(void)
+@@ -594,6 +603,17 @@ void run_attract(void)
  		pressed = 0;
  		memset(player_pressed, 0, sizeof(player_pressed));
  	}
@@ -375,7 +376,7 @@ index 0149c2b..2734b57 100644
  	if (!console.powered_on)
  	{
  		if (presentation_frame(pressed))
-@@ -610,6 +629,9 @@ void run_attract(void)
+@@ -610,6 +630,9 @@ void run_attract(void)
  		if (!presentation_skipped())
  			console_attract_open(true);
  	}
@@ -385,7 +386,7 @@ index 0149c2b..2734b57 100644
  	if (console.page == PAGE_ATTRACT)
  	{
  		console_attract_frame(pressed, player_pressed);
-@@ -712,7 +734,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
+@@ -712,7 +735,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
     game's play as OPTIONS > VIDEO > PRESS START says (a LAN game's, the game's own: the devices' boards the same) */
  void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_colour, uint32_t *p_text_number)
  {
@@ -395,7 +396,7 @@ index 0149c2b..2734b57 100644
  	const int kind = console.page != PAGE_GAME || scene == SCENE_CONTINUE || console_lan_playing()
  		? PRESS_START_BLINK : console_settings.press_start;
  
-@@ -825,6 +848,7 @@ void console_quit_game(void)
+@@ -825,6 +849,7 @@ void console_quit_game(void)
  	players_joining = 0u;
  	queue_sound_command(TITLE_MUSIC_STOP);
  	queue_sound_command(SOUND_SILENCE);
@@ -403,7 +404,7 @@ index 0149c2b..2734b57 100644
  	back_to_attract();
  }
  
-@@ -833,7 +857,8 @@ void console_restart_game(void)
+@@ -833,7 +858,8 @@ void console_restart_game(void)
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
@@ -413,7 +414,7 @@ index 0149c2b..2734b57 100644
  		console.choice_picked[player] = console_slot_of[player] >= 0;
  	}
  	console_quit_game();
-@@ -849,7 +874,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+@@ -849,7 +875,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  void console_describe(char *text, size_t size)
  {
  	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
@@ -424,7 +425,7 @@ index 0149c2b..2734b57 100644
  
  	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
  		pages[console.page],
-@@ -859,4 +886,9 @@ void console_describe(char *text, size_t size)
+@@ -859,4 +887,9 @@ void console_describe(char *text, size_t size)
  		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
  		console.level_select && console.infinite_health ? ", infinite health" : "",
  		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
@@ -435,7 +436,7 @@ index 0149c2b..2734b57 100644
 +			: mod_foot_wanted() ? "foot only" : "off");
  }
 diff --git a/console/console.h b/console/console.h
-index 74eaa9c..bec204b 100644
+index 74eaa9c..235b828 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -459,7 +460,7 @@ index 74eaa9c..bec204b 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +215,12 @@ typedef struct
+@@ -212,6 +215,14 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
@@ -467,12 +468,14 @@ index 74eaa9c..bec204b 100644
 +	                          Springfield, all of them, then the turtles') */
 +	bool cross_enemies;    /* MOD: OPTIONS > MOD > CROSS-GAME ENEMIES: the other game's enemies on the turtles'
 +	                          stages, the Foot soldiers on the other game's */
++	bool show_colours;     /* MOD: OPTIONS > MOD > COLORS IMPROVED: the characters the mod puts in the show's colours in
++	                          them (ORIGINAL: in the other game's own) */
 +	bool minimal_hud;      /* MOD: OPTIONS > MOD > HUD MINIMAL: eight players' boxes the compact row in WIDE too (FULL:
 +	                          the compact row in 4:3 alone; in WIDE one row across the window, with their icons) */
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +238,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +240,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -672,7 +675,7 @@ index 460c9cd..954e07f 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..19790fe 100644
+index 99fde07..77a8886 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -720,7 +723,7 @@ index 99fde07..19790fe 100644
  	VIDEO_PRESS_START, VIDEO_BACK, VIDEO_ITEMS };
  #endif
  enum { SOUND_MUSIC, SOUND_EFFECT, SOUND_VOICE, SOUND_STOP, SOUND_BACK, SOUND_ITEMS };
-+enum { MOD_GAME, MOD_CROSS_ENEMIES, MOD_HUD, MOD_BACK, MOD_ITEMS };    /* (MOD: OPTIONS > MOD) */
++enum { MOD_GAME, MOD_CROSS_ENEMIES, MOD_COLOURS, MOD_HUD, MOD_BACK, MOD_ITEMS };    /* (MOD: OPTIONS > MOD) */
  
  #ifdef TMNT_SYSTEM_EXIT
  static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "SPLINTER WAY", "MULTIPLAYER", "OPTIONS" };
@@ -835,7 +838,7 @@ index 99fde07..19790fe 100644
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +802,45 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +802,48 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -843,7 +846,7 @@ index 99fde07..19790fe 100644
 +   data is there: all of them, then the turtles'), the cross-game enemies, and eight players' boxes in WIDE (FULL: one
 +   row across the window, each box with its character's icon; MINIMAL: the compact row of eight, as in 4:3 always);
 +   onto the game at once (console_mod_settings, console_wide_frame), kept by the port */
-+static const char *const mod_items[MOD_ITEMS] = { "GAME", "CROSS-GAME ENEMIES", "HUD", "BACK" };
++static const char *const mod_items[MOD_ITEMS] = { "GAME", "CROSS-GAME ENEMIES", "COLORS", "HUD", "BACK" };
 +static const char *const mod_games[2] = { "TURTLES", "SIMPSONS" };
 +/* (the other game's name in its own font: mod_overlay) */
 +static const char *const mod_game_titles[2] = { NULL, "SIMPSONS" };
@@ -868,6 +871,9 @@ index 99fde07..19790fe 100644
 +		case MOD_CROSS_ENEMIES:
 +			settings->cross_enemies = !settings->cross_enemies;
 +			break;
++		case MOD_COLOURS:
++			settings->show_colours = !settings->show_colours;
++			break;
 +		case MOD_HUD:
 +			settings->minimal_hud = !settings->minimal_hud;
 +			break;
@@ -881,7 +887,7 @@ index 99fde07..19790fe 100644
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +1006,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +1009,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -920,7 +926,7 @@ index 99fde07..19790fe 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1049,25 @@ static void draw_pictures(void)
+@@ -923,13 +1052,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -948,7 +954,7 @@ index 99fde07..19790fe 100644
  	{
  		bool taken = false;
  
-@@ -941,11 +1079,13 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,11 +1082,13 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -963,7 +969,7 @@ index 99fde07..19790fe 100644
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
  		console_slot_of[player] = -1;
-@@ -954,12 +1094,16 @@ static void start_chosen_game(void)
+@@ -954,12 +1097,16 @@ static void start_chosen_game(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  		{
@@ -983,7 +989,7 @@ index 99fde07..19790fe 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -988,7 +1132,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -988,7 +1135,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		{
  			if (console.ronin)
  				continue;    /* (RONIN: its one player alone) */
@@ -992,7 +998,7 @@ index 99fde07..19790fe 100644
  				queue_sound_command(MOVE_SOUND);
  			continue;
  		}
-@@ -1015,7 +1159,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1015,7 +1162,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  			continue;
  		if (change(pressed))
  		{
@@ -1001,7 +1007,7 @@ index 99fde07..19790fe 100644
  
  			*turtle = other >= 0 ? other : *turtle;
  		}
-@@ -1118,6 +1262,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1118,6 +1265,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
@@ -1009,7 +1015,7 @@ index 99fde07..19790fe 100644
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1277,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1280,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
@@ -1019,7 +1025,7 @@ index 99fde07..19790fe 100644
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1308,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1311,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
@@ -1029,7 +1035,7 @@ index 99fde07..19790fe 100644
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1345,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1348,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
@@ -1037,7 +1043,7 @@ index 99fde07..19790fe 100644
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1217,6 +1367,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1217,6 +1370,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  	console_wide_menus();
  	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
  		draw_pictures();
@@ -1058,7 +1064,7 @@ index 99fde07..19790fe 100644
  	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
  	   song again after it) */
  	if (console.page == PAGE_SOUND_TEST)
-@@ -1301,6 +1465,7 @@ static void options_overlay(void)
+@@ -1301,6 +1468,7 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -1066,7 +1072,7 @@ index 99fde07..19790fe 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1497,26 @@ static void video_overlay(void)
+@@ -1332,6 +1500,27 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -1086,6 +1092,7 @@ index 99fde07..19790fe 100644
 +	else
 +		option_line(mod_items, MOD_GAME, mod_games[chosen]);
 +	option_line(mod_items, MOD_CROSS_ENEMIES, console_settings.cross_enemies ? "ON" : "OFF");
++	option_line(mod_items, MOD_COLOURS, console_settings.show_colours ? "IMPROVED" : "ORIGINAL");
 +	option_line(mod_items, MOD_HUD, console_settings.minimal_hud ? "MINIMAL" : "FULL");
 +	option_line(mod_items, MOD_BACK, NULL);
 +}
@@ -1093,7 +1100,7 @@ index 99fde07..19790fe 100644
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1626,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1630,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -1102,7 +1109,7 @@ index 99fde07..19790fe 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1644,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1648,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -1113,7 +1120,7 @@ index 99fde07..19790fe 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1677,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1681,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -1125,7 +1132,7 @@ index 99fde07..19790fe 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1711,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1715,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -1151,7 +1158,7 @@ index 99fde07..19790fe 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1740,37 @@ static void choice_overlay(void)
+@@ -1551,15 +1744,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -1192,7 +1199,7 @@ index 99fde07..19790fe 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,15 +1778,24 @@ static void choice_overlay(void)
+@@ -1567,15 +1782,24 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -1221,7 +1228,7 @@ index 99fde07..19790fe 100644
  		drawn[turtle]++;
  	}
  	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
-@@ -1606,11 +1826,22 @@ void console_pause_overlay(console_picture *frame, int choice)
+@@ -1606,11 +1830,22 @@ void console_pause_overlay(console_picture *frame, int choice)
  			item == choice ? CHOSEN_COLOUR : GAME_LETTERS_OWN, items[item]);
  }
  
@@ -1244,7 +1251,7 @@ index 99fde07..19790fe 100644
  	switch (console.page)
  	{
  		case PAGE_MENU:
-@@ -1635,6 +1866,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +1870,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -1613,7 +1620,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..65265d6 100644
+index a549029..99af129 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -1678,12 +1685,12 @@ index a549029..65265d6 100644
  		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
  		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
  		settings->dsw[1], settings->dsw[2], settings->name);
-+	fprintf(output, "mod_game=%d\ncross_game_enemies=%d\nmod_hud=%s\n", settings->mod_game, settings->cross_enemies,
-+		settings->minimal_hud ? "minimal" : "full");    /* MOD */
++	fprintf(output, "mod_game=%d\ncross_game_enemies=%d\ncolors=%s\nmod_hud=%s\n", settings->mod_game, settings->cross_enemies,
++		settings->show_colours ? "improved" : "original", settings->minimal_hud ? "minimal" : "full");    /* MOD */
  	fclose(output);
  }
  
-@@ -1553,6 +1558,15 @@ static void load_settings(void)
+@@ -1553,6 +1558,17 @@ static void load_settings(void)
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
@@ -1694,13 +1701,15 @@ index a549029..65265d6 100644
 +			settings->mod_game = number > 0;
 +		else if (sscanf(line, "cross_game_enemies=%d", &number) == 1)
 +			settings->cross_enemies = number != 0;
++		else if (sscanf(line, "colors=%31s", text) == 1)
++			settings->show_colours = strcmp(text, "original") != 0;
 +		else if (sscanf(line, "mod_hud=%31s", text) == 1)
 +			settings->minimal_hud = strcmp(text, "minimal") == 0;
  		else if (sscanf(line, "vsync=%d", &number) == 1)
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..bc84023 100644
+index a0895c2..3a4cef0 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1711,7 +1720,7 @@ index a0895c2..bc84023 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,362 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,370 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -1778,6 +1787,14 @@ index a0895c2..bc84023 100644
 +int mod_goons_wanted(void);
 +int mod_foot_wanted(void);
 +void mod_set_cross_enemies(int on);
++/* The characters the mod draws in the show's colours (Bart, Smithers, Moe, Barney, Skinner, Milhouse, Nelson,
++   Sherri and Terri): the console's OPTIONS > MOD > COLORS, IMPROVED (1, as TMNT Arcade) or ORIGINAL (0: that game's
++   own colours, its cells and its rows as they were: twins.bin); TMNT_COLORS=original or improved forces it */
++void mod_twins_load(const char *path);
++void mod_set_show_colours(int on);
++void mod_stage_show_colours(void);    /* (runtime/src/mod_stage.c: the scenes' pictures' by it) */
++int mod_show_colours(void);
++const uint8_t *mod_cell_pixels(int cell);       /* (a cell of the extra bank's, from 0: its 128 bytes as drawn) */
 +void mod_set_held_by_goon(uint32_t player, int held);
 +/* the things to pick up: their block of data.bin (mod/tools/build_simpsons.py, pickups_block), where in it the
 +   weapons, the characters' sets with them and the foods are, and the weapon a player has in hand */
@@ -2142,10 +2159,10 @@ index db3c4fe..1c339f3 100644
  #ifdef __cplusplus
  }
 diff --git a/runtime/src/assets.c b/runtime/src/assets.c
-index c5dccdd..06894cf 100644
+index c5dccdd..f5f8c9a 100644
 --- a/runtime/src/assets.c
 +++ b/runtime/src/assets.c
-@@ -476,6 +476,56 @@ static int read_program_data(const char *folder)
+@@ -476,6 +476,58 @@ static int read_program_data(const char *folder)
  		ok = read_sections(&g_program, text, path);
  		free(text);
  	}
@@ -2197,6 +2214,8 @@ index c5dccdd..06894cf 100644
 +				mod_palette_rows = (int)(size / 32u);
 +				free(data);
 +			}
++			snprintf(full, sizeof(full), "%s/simpsons/twins.bin", folder);
++			mod_twins_load(full);           /* (the characters in that game's own colours: COLORS ORIGINAL) */
 +		}
 +	}
  	qsort(g_program.pieces, g_program.count, sizeof(*g_program.pieces), by_address);
@@ -2463,10 +2482,10 @@ index 0000000..1939437
 +}
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..6664d91
+index 0000000..a95fd3c
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,487 @@
+@@ -0,0 +1,590 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -2913,6 +2932,109 @@ index 0000000..6664d91
 +	if (type == 0u)
 +		return mod_goon_block();
 +	return mod_characters_available() && type < MOD_GOON_TYPES ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * (type - 1u)) : 0u;
++}
++
++/* ---- the show's colours, or that game's (data.h, mod_set_show_colours) ---- */
++static uint8_t *g_twins_file;
++static uint16_t *g_twin_of;             /* (a cell's twin's number among the file's, and 1; 0 none) */
++static const uint8_t *g_twin_cells;
++static const uint8_t *g_off_rows;       /* (page, row, 32 bytes, each) */
++static unsigned g_off_count;
++static uint8_t *g_on_rows;              /* (... and those rows as palette.bin has them) */
++static int g_show_colours = 1;
++
++static void apply_rows(void)
++{
++	const bool on = mod_show_colours() != 0;
++
++	for (unsigned each = 0; each < g_off_count; each++)
++	{
++		const uint8_t *entry = g_off_rows + 34u * each;
++		const size_t at = (size_t)(16u * entry[0] + entry[1]) * 32u;
++
++		if (at + 32u <= sizeof(mod_palette))
++			memcpy(mod_palette + at, on ? g_on_rows + 32u * each : entry + 2, 32u);
++	}
++}
++
++void mod_twins_load(const char *path)
++{
++	FILE *file = fopen(path, "rb");
++	long size;
++	uint32_t count;
++
++	free(g_twins_file);
++	free(g_twin_of);
++	free(g_on_rows);
++	g_twins_file = NULL;
++	g_twin_of = NULL;
++	g_on_rows = NULL;
++	g_off_count = 0;
++	if (!file)
++		return;
++	if (fseek(file, 0, SEEK_END) != 0 || (size = ftell(file)) < 8 || fseek(file, 0, SEEK_SET) != 0
++		|| !(g_twins_file = malloc((size_t)size)) || fread(g_twins_file, 1, (size_t)size, file) != (size_t)size
++		|| memcmp(g_twins_file, "TWN1", 4) != 0)
++	{
++		fclose(file);
++		free(g_twins_file);
++		g_twins_file = NULL;
++		return;
++	}
++	fclose(file);
++	count = (uint32_t)g_twins_file[4] << 24 | (uint32_t)g_twins_file[5] << 16 | (uint32_t)g_twins_file[6] << 8 | g_twins_file[7];
++	if ((long)(8u + 130u * count + 6u) > size || !(g_twin_of = calloc(3u * GAME_SPRITES_SIZE / 128u, sizeof(uint16_t))))
++		return;
++	g_twin_cells = g_twins_file + 8;
++	for (uint32_t each = 0; each < count && each < 0xFFFFu; each++)
++	{
++		const unsigned cell = (unsigned)g_twin_cells[130u * each] << 8 | g_twin_cells[130u * each + 1];
++
++		if (cell < 3u * GAME_SPRITES_SIZE / 128u)
++			g_twin_of[cell] = (uint16_t)(each + 1u);
++	}
++	{
++		const uint8_t *rows = g_twins_file + 8u + 130u * count;
++
++		if (memcmp(rows, "OFF1", 4) == 0)
++		{
++			g_off_count = (unsigned)rows[4] << 8 | rows[5];
++			if ((long)(rows + 6 - g_twins_file) + 34L * g_off_count > size || !(g_on_rows = malloc(32u * g_off_count + 1u)))
++				g_off_count = 0;
++			g_off_rows = rows + 6;
++			for (unsigned each = 0; each < g_off_count; each++)
++			{
++				const size_t at = (size_t)(16u * g_off_rows[34u * each] + g_off_rows[34u * each + 1]) * 32u;
++
++				if (at + 32u <= sizeof(mod_palette))
++					memcpy(g_on_rows + 32u * each, mod_palette + at, 32u);
++			}
++		}
++	}
++	apply_rows();
++}
++
++void mod_set_show_colours(int on)
++{
++	g_show_colours = on != 0;
++	apply_rows();
++	mod_stage_show_colours();
++}
++
++int mod_show_colours(void)
++{
++	const char *text = getenv("TMNT_COLORS");
++
++	if (text && *text)
++		return strcmp(text, "original") != 0;
++	return g_show_colours;
++}
++
++const uint8_t *mod_cell_pixels(int cell)
++{
++	if (g_twin_of && cell >= 0 && cell < 3 * GAME_SPRITES_SIZE / 128 && g_twin_of[cell] && !mod_show_colours())
++		return g_twin_cells + 130u * (g_twin_of[cell] - 1u) + 2u;
++	return &mod_sprites[(size_t)cell * 128u];
 +}
 +
 +/* The other game's enemies on the turtles' stages and the Foot soldiers on the other game's: the console version's
@@ -3725,10 +3847,10 @@ index 0000000..961e232
 +}
 diff --git a/runtime/src/mod_stage.c b/runtime/src/mod_stage.c
 new file mode 100644
-index 0000000..4f9436f
+index 0000000..1bbe1a9
 --- /dev/null
 +++ b/runtime/src/mod_stage.c
-@@ -0,0 +1,896 @@
+@@ -0,0 +1,929 @@
 +/**
 + *    Name:        mod_stage.c
 + *    Description: MOD: the other game's first stage's backdrop, and the choice of a stage
@@ -3757,6 +3879,31 @@ index 0000000..4f9436f
 +static unsigned g_bonus;                /* (a bonus stage shown, 1 or 2: its file's the current view; 0 none) */
 +#define g_file g_files[0]
 +#define g_view g_views[0]
++
++/* each file's colours of the show's or of that game's, by OPTIONS > MOD > COLORS ('COR1': Bart's shirt in the
++   scenes' pictures): a row, a pen, the show's red, green and blue, that game's */
++static const uint8_t *g_cor[ALL_FILES];
++static unsigned g_cor_count[ALL_FILES];
++
++static void show_colours_of(unsigned which)
++{
++	const bool on = mod_show_colours() != 0;
++	uint8_t *palette = (uint8_t *)(uintptr_t)g_views[which].palette;
++
++	for (unsigned each = 0; g_files[which] && palette && each < g_cor_count[which]; each++)
++	{
++		const uint8_t *entry = g_cor[which] + 8u * each;
++
++		if (entry[0] < g_views[which].rows && entry[1] < 16u)
++			memcpy(palette + 48u * entry[0] + 3u * entry[1], entry + (on ? 2 : 5), 3u);
++	}
++}
++
++void mod_stage_show_colours(void)
++{
++	for (unsigned which = 0; which < ALL_FILES; which++)
++		show_colours_of(which);
++}
 +
 +/* The boss's palette effects (mod/tools/build_stage.py, shade_block): his colours by the fifths of his life left
 +   (0 to 5), and the others his program asks for (MOD_BOSS_), each its steps of so many frames of the same few
@@ -4011,6 +4158,8 @@ index 0000000..4f9436f
 +	}
 +	fclose(file);
 +	memset(view, 0, sizeof(*view));
++	g_cor[which] = NULL;
++	g_cor_count[which] = 0;
 +	view->width = data[4] << 8 | data[5];
 +	view->height = data[6] << 8 | data[7];
 +	view->tiles = data[8] << 8 | data[9];
@@ -4099,6 +4248,11 @@ index 0000000..4f9436f
 +				view->fix_on = view->fix_first + 256 <= view->tiles;
 +				view->fix_tables = length >= 4u + MOD_BONUS_TABLES ? payload + 4 : NULL;
 +			}
++			else if (memcmp(rest, "COR1", 4) == 0 && length >= 2u && length >= 2u + 8u * (size_t)(payload[0] << 8 | payload[1]))
++			{
++				g_cor[which] = payload + 2;
++				g_cor_count[which] = payload[0] << 8 | payload[1];
++			}
 +			else if (memcmp(rest, "WAV1", 4) == 0 && length >= 1u)
 +			{
 +				view->waves = payload;
@@ -4108,6 +4262,7 @@ index 0000000..4f9436f
 +			rest_left -= 8u + length;
 +		}
 +	}
++	show_colours_of(which);
 +}
 +
 +void mod_stage_load(const char *folder)
@@ -4812,7 +4967,7 @@ index 45098b8..768e123 100644
  		g_mix[g_mix_count++] = clamp16((int)(mixed * 32768.0f));
  	}
 diff --git a/runtime/src/video.c b/runtime/src/video.c
-index 990b23e..7d48a5f 100644
+index 990b23e..77068b3 100644
 --- a/runtime/src/video.c
 +++ b/runtime/src/video.c
 @@ -45,7 +45,21 @@
@@ -5054,7 +5209,7 @@ index 990b23e..7d48a5f 100644
  {
 -	const uint8_t *data = &game_sprites[(size_t)(code % SPRITES) * 128u];
 +	/* MOD: the codes past the sprite ROM's are the extra bank's */
-+	const uint8_t *data = code >= SPRITES ? &mod_sprites[(size_t)((code - SPRITES) % (3 * SPRITES)) * 128u]
++	const uint8_t *data = code >= SPRITES ? mod_cell_pixels((code - SPRITES) % (3 * SPRITES))     /* (MOD: or its twin, data.h) */
 +		: &game_sprites[(size_t)code * 128u];
  	/* (the cell's columns on the screen) */
  	const int first = CLIP_LEFT - g_left - left > 0 ? CLIP_LEFT - g_left - left : 0;
@@ -5093,7 +5248,7 @@ index 990b23e..7d48a5f 100644
 +   for the board's pictures; the sprite's place is that of its middle. */
 +static void draw_cell_zoomed(int cell, int colour, bool flip_x, bool flip_y, int left, int top, int wide, int high, bool shadow)
 +{
-+	const uint8_t *cells = cell >= SPRITES ? &mod_sprites[(size_t)((cell - SPRITES) % (3 * SPRITES)) * 128u]
++	const uint8_t *cells = cell >= SPRITES ? mod_cell_pixels((cell - SPRITES) % (3 * SPRITES))
 +		: &game_sprites[(size_t)cell * 128u];
 +	const int base = colour * 16;
 +	int32_t dx, dy, right, bottom, source_x = 0, source_y = 0;
@@ -6534,10 +6689,10 @@ index 76cab4e..165d3d7 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..aa1cecf
+index 0000000..ac38c9a
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23346 @@
+@@ -0,0 +1,23350 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -28700,6 +28855,10 @@ index 0000000..aa1cecf
 +	int sx, sy;                     /* (where Mr. Burns lies, on the screen) */
 +} g_pe;
 +
++/* (the end scene's pieces over its pictures: that game's y 80 and its height there, which for these pushes them down
++   the screen, as a depth here; measured against that game's pictures: Maggie's eyes in the family together) */
++#define PE_PIECE_DEPTH(z) (0x80 - 0x88 + (z) - 0x18)
++
 +static void pe_log(const char *what)
 +{
 +	if (getenv("TMNT_GOONS_LOG"))
@@ -29182,7 +29341,7 @@ index 0000000..aa1cecf
 +		mod_stage_picture_x(0, 0);
 +		mod_stage_picture_bars(1);
 +		br_tune(0x9600u);
-+		pe_put(&g_pe.piece[0], PE_TYPE, PE_FACE, 0x118 + 0x20, 0x80 - 0x88, 0x60);
++		pe_put(&g_pe.piece[0], PE_TYPE, PE_FACE, 0x118 + 0x20, PE_PIECE_DEPTH(0x60), 0);
 +		g_pe.state = PC_FACE;
 +		g_pe.f = 0u;
 +		pe_log("Mr. Burns' face");
@@ -29205,9 +29364,9 @@ index 0000000..aa1cecf
 +		if (g_pe.f < 0x60u)
 +			break;
 +		mod_stage_picture_x(0, 0);
-+		pe_put(&g_pe.piece[0], PE_TYPE, PE_HAND, 0xB8 + 0x20, 0x80 - 0x88, 0x48);
-+		pe_put(&g_pe.piece[1], PE_TYPE, PE_PACIFIER, 0xE0 + 0x20, 0x80 - 0x88, 0x78);
-+		pe_put(&g_pe.piece[2], PE_TYPE, PE_BLINK, 0x120 + 0x20, 0x80 - 0x88, 0x78);
++		pe_put(&g_pe.piece[0], PE_TYPE, PE_HAND, 0xB8 + 0x20, PE_PIECE_DEPTH(0x48), 0);
++		pe_put(&g_pe.piece[1], PE_TYPE, PE_PACIFIER, 0xE0 + 0x20, PE_PIECE_DEPTH(0x78), 0);
++		pe_put(&g_pe.piece[2], PE_TYPE, PE_BLINK, 0x120 + 0x20, PE_PIECE_DEPTH(0x78), 0);
 +		g_pe.state = PC_PIECES;
 +		g_pe.f = 0u;
 +		pe_log("Maggie's pacifier");
@@ -29242,7 +29401,7 @@ index 0000000..aa1cecf
 +		mod_stage_pictures(5, 6);
 +		mod_stage_picture_y(0, 0);
 +		mod_stage_picture_bars(1);
-+		pe_put(&g_pe.piece[0], PE_TYPE, PE_HUG, 0xE7 + 0x20, 0x80 - 0x88, 0x78);
++		pe_put(&g_pe.piece[0], PE_TYPE, PE_HUG, 0xE7 + 0x20, PE_PIECE_DEPTH(0x78), 0);
 +		mod_boss_effect(MOD_PLANT_END);
 +		br_tune(0x8B00u);
 +		g_pe.state = PC_HUG;

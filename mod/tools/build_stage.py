@@ -276,6 +276,42 @@ def record_bytes(due, x, map_y, z, kind, way, number, level, players, flags, wai
                        min(255, number), level, players, flags, min(255, (wait + 3) // 4), lst)
 
 
+# Bart in the show's colours in the scenes' pictures too (his shirt red, not that game's light blue), or in that
+# game's with OPTIONS > MOD > COLORS ORIGINAL: 'COR1', how many, then each: a row of the file's, a pen of it, its
+# colour in the show's colours and in that game's (red, green, blue each), which the runtime puts in by the option
+BART_SHIRT = 'f34f29'
+
+
+def cor_block(entries):
+    out = bytearray(struct.pack('>H', len(entries)))
+    for row, pen, show, theirs in entries:
+        out += bytes((row, pen)) + bytes.fromhex(show) + bytes(int(part) for part in theirs)
+    return block(b'COR1', out)
+
+
+def recolour_part(picture, tiles, pen, new_pen, inside, made):
+    """A picture's pixels of a pen where 'inside' (x, y: the picture's pixels) says, to another pen: the cells that
+    have any, tiles of their own (new codes past the tile ROM's, their pixels in 'made')"""
+    code, fx, fy = picture['code'], picture['flip_x'], picture['flip_y']
+    for y in range(picture['height']):
+        for x in range(picture['width']):
+            tile = tiles[int(code[y][x])] if int(code[y][x]) not in made else made[int(code[y][x])]
+            shown = tile[:, ::-1] if fx[y][x] else tile
+            shown = shown[::-1, :] if fy[y][x] else shown
+            ys, xs = np.nonzero(shown == pen)
+            mine = [(a, b) for a, b in zip(ys, xs) if inside(8 * x + b, 8 * y + a)]
+            if not mine:
+                continue
+            new = shown.copy()
+            for a, b in mine:
+                new[a, b] = new_pen
+            new = new[::-1, :] if fy[y][x] else new
+            new = new[:, ::-1] if fx[y][x] else new
+            number = len(tiles) + len(made)
+            made[number] = new
+            code[y][x] = number
+
+
 def block(tag, payload):
     """a block after the list: its tag, its length (32 bits) and what it holds"""
     return tag + struct.pack('>I', len(payload)) + bytes(payload)
@@ -816,6 +852,8 @@ def write_stage6(rom_dir, out_dir):
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW,
                                       BUTTE_EFFECTS + ((0x10, end_rows), (0x11, end_rows), (0x12, end_rows), (0x13, end_rows)))[4:])
     out += floor_block(rom_dir, layers['a'])
+    out += cor_block([(len(rows) + BUTTE_END_ROWS.index(83), 7, BART_SHIRT, end_colours[83][7])])   # (Bart's shirt in its
+    #                                                                       end picture, the family falling)
     out += camera_block(rom_dir, 6)
     out += waves_block(rom_dir, BUTTE_WAVES, BUTTE_ENEMIES)
     with open(os.path.join(out_dir, 'stage6.bin'), 'wb') as file:
@@ -916,6 +954,8 @@ def write_stage7(rom_dir, out_dir):
     end_rows = [None] * len(rows) + list(BUTTE_END_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xBA, BUTTE_HURT_ROW, ((0x12, end_rows), (0x13, end_rows)))[4:])
     out += floor_block(rom_dir, layers['b'])
+    out += cor_block([(len(rows) + BUTTE_END_ROWS.index(83), 7, BART_SHIRT, end_colours[83][7])])   # (Bart's shirt in the
+    #                                                                       family falling, as Springfield Butte's)
     out += camera_block(rom_dir, 7)
     with open(os.path.join(out_dir, 'stage7.bin'), 'wb') as file:
         file.write(out)
@@ -1068,7 +1108,14 @@ def write_stage9(rom_dir, out_dir):
     pictures = yard + end + sky
     yard_colours = simpstage.stage_palette(rom_dir, 'plant_yard')
     end_colours = simpstage.stage_palette(rom_dir, 'plant_end')
-    out, rows, used = layers_block(layers, simpstage.stage_graphics(rom_dir, 9), pictures,
+    # (in the family together Bart's shirt is the light blue of Maggie's suit and bow, its row 82's 7: his, below
+    #  and right of her, to its 9, which the picture has no use for, his red in the show's colours: tiles of their own)
+    graphics = simpstage.stage_graphics(rom_dir, 9)
+    made = {}
+    recolour_part(end[3], graphics['tiles'], 7, 9, lambda x, y: x >= 172 and y >= 166, made)
+    if made:
+        graphics = dict(graphics, tiles=np.concatenate([graphics['tiles'], np.array([made[n] for n in sorted(made)])]))
+    out, rows, used = layers_block(layers, graphics, pictures,
                                    [yard_colours[row] for row in PLANT_YARD_ROWS] + [end_colours[row] for row in PLANT_END_ROWS]
                                    + [[(0, 0, 0)] * 16], True)
     out += struct.pack('>H', 0)
@@ -1104,6 +1151,7 @@ def write_stage9(rom_dir, out_dir):
     filler = int(layers['a']['code'][0][-1])
     assert PLANT_END == 8 * max(x + 1 for x in range(layers['a']['width'])
                                 if any(int(code) != filler for code in layers['a']['code'][:, x]))
+    out += cor_block([(len(rows) + len(PLANT_YARD_ROWS) + PLANT_END_ROWS.index(82), 9, BART_SHIRT, end_colours[82][7])])
     camera = camera_block(rom_dir, 9)
     stop = struct.pack('>BHBH', 0, 0x3CF, 0, 0x310)
     assert camera.count(stop) == 1
@@ -1252,6 +1300,8 @@ def write_bonus(rom_dir, out_dir, which):
     out += block(b'CLF2', clf)
     out += block(b'FIX1', struct.pack('>HBB', first_fix, rows.index(fix_rows[0]), rows.index(fix_rows[1]))
                  + prog[BONUS_RESULTS:BONUS_RESULTS_END])
+    out += cor_block([(rows.index((name, row)), pen, show, colours[name][row][pen])
+                      for (name, row), pens in BONUS_COLOURS.items() if (name, row) in rows for pen, show in pens.items()])
     with open(os.path.join(out_dir, 'bonus%d.bin' % which), 'wb') as file:
         file.write(out)
     print(f"bonus{which}.bin {len(out)} bytes: {len(pictures)} pictures, {len(used)} tiles and 256 of its fixed layer, {len(rows)} palette rows")
