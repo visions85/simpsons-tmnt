@@ -1,0 +1,13 @@
+# tmnt_console_headless --actions (mod/tests/check_cpu.sh): SPLINTER WAY's NORMAL by player 1; down: a CPU player on seat 2,
+# its level down three times (4 to 1), on the next character, picked; then player 1 picks
+200 accept
+510 down
+520 accept
+560 accept
+640 down
+650 down
+660 down
+670 down
+690 right
+740 accept
+900 accept

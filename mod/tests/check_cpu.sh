@@ -1,33 +1,56 @@
 #!/bin/sh
 # MOD test: the CPU players (src/system/mod_cpu.c), in tmnt-port's headless runners (build them first: mod/build.sh).
 #   levels      a CPU player alone on the turtles' first stage (TMNT_CPU=1:1, then 1:8; mod/tests/cpu_alone.txt, a
-#               game started and left to it): level 8 scores more than level 1, and lasts as long or longer
+#               game started and left to it, and three more started 13, 26 and 39 frames later): over the four,
+#               level 8 scores more than twice what level 1 does, and lasts longer
 #   comeback    a level-1 CPU player beside a player whose lives are kept up (cpu_beside.txt), its three minutes out
 #               600 frames (TMNT_CPU_COOL): it runs out of lives and comes back in, 600 frames (and its join) later
 #   choice      TMNT's choice (console_cpu.txt): down adds a CPU player on seat 2, set to level 8, and one on seat 3,
 #               set to level 1; both in the game at those levels, playing beside player 1
+#   specials    in the levels' games: level 1 makes no special attack, level 8 as many at a boss as elsewhere or more
+#   team        on Springfield a level-6 CPU player as Homer beside a player's Marge standing still (cpu_alone.txt, its
+#               player 1 standing): it goes to her and they team up
+#   no team     the same with a level-8 CPU player as Leonardo beside Marge, and as Homer beside a player's Leonardo:
+#               neither goes to team up, nor teams up
+#   continues   TMNT's SPLINTER WAY (console_cpu_way.txt) with a level-1 CPU player beside player 1, whose lives are
+#               kept up (cpu_way_lives.txt), its three minutes out 60 frames: it comes back three times (its
+#               continues), and then not, player 1 still playing on
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
 tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-TMNT_CPU=1:1 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" --frames 20000 2> "$results/one" >/dev/null &
-TMNT_CPU=1:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" --frames 20000 2> "$results/eight" >/dev/null &
+for k in 0 1 2 3; do
+	awk -v k="$k" '/^[0-9]/ {$1 = $1 + 13 * k} {print}' "$here/cpu_alone.txt" > "$results/alone$k.txt"
+	TMNT_CPU=1:1 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$results/alone$k.txt" --frames 20000 2> "$results/one$k" >/dev/null &
+	TMNT_CPU=1:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$results/alone$k.txt" --frames 20000 2> "$results/eight$k" >/dev/null &
+done
 TMNT_CPU=2:1 TMNT_CPU_COOL=600 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_beside.txt" --frames 12000 \
 	2> "$results/comeback" >/dev/null &
 TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu.txt" --frames 4000 \
 	> "$results/choice" 2>&1 &
+TMNT_STAGE=1 TMNT_CHARACTERS=6,7 TMNT_CPU=2:6 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
+	--frames 9000 2> "$results/team" >/dev/null &
+TMNT_STAGE=1 TMNT_CHARACTERS=6,0 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
+	--frames 9000 2> "$results/turtle_cpu" >/dev/null &
+TMNT_STAGE=1 TMNT_CHARACTERS=0,7 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
+	--frames 9000 2> "$results/turtle_player" >/dev/null &
+TMNT_CPU_COOL=60 TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_way.txt" \
+	--script "$here/cpu_way_lives.txt" --frames 110000 > "$results/way" 2>&1 &
 wait
 
-# (a seat's last line in play: its frame and score)
-last() {
-	grep "^cpu $2 frame [0-9]*: level" "$results/$1" | tail -1 | awk '{for (i = 1; i <= NF; i++) if ($i == "score") s = $(i + 1);
-		printf "%d %d\n", $4, s}'
+# (a level's four runs: the mean of the last frame seat 1 was in play, and of its score then (the log's, in hex))
+mean() {
+	for k in 0 1 2 3; do grep "^cpu 1 frame [0-9]*: level" "$results/$1$k" | tail -1; done | awk '
+		function hex(text,   n, i, c) { n = 0; for (i = 1; i <= length(text); i++) { c = index("0123456789abcdef", substr(tolower(text), i, 1));
+			if (c == 0) break; n = n * 16 + c - 1 } return n }
+		{for (i = 1; i <= NF; i++) if ($i == "score") s = $(i + 1); f += $4; t += hex(s); n++}
+		END {if (n) printf "%d %d\n", f / n, t / n; else print "0 0"}'
 }
-set -- $(last one 1) $(last eight 1)
-if [ "${4:-0}" -gt "${2:-0}" ] && [ "${3:-0}" -ge "${1:-0}" ]; then verdict=passed; bad=0; else verdict=FAILED; bad=1; fi
-echo "levels: $verdict level 1 lasted to frame ${1:-none} scoring ${2:-0}, level 8 to ${3:-none} scoring ${4:-0}"
+set -- $(mean one) $(mean eight)
+if [ "$4" -gt $(($2 * 2)) ] && [ "$3" -gt "$1" ]; then verdict=passed; bad=0; else verdict=FAILED; bad=1; fi
+echo "levels: $verdict over four games level 1 lasted to frame $1 scoring $2, level 8 to $3 scoring $4"
 
 back=$(grep '^cpu 2 frame [0-9]*: level' "$results/comeback" | awk '{f = $4 + 0; if (p && f - p > 60) { n++; if (f - p >= 600 && f - p <= 800) good++ } p = f}
 	END {printf "%d %d", n, good}')
@@ -40,5 +63,31 @@ three=$(grep -c '^cpu 3 frame [0-9]*: level 1 at [1-9]' "$results/choice")
 one=$(grep -c '^cpu 1 frame [0-9]*: level 0 at [1-9]' "$results/choice")
 if [ "$two" -gt 10 ] && [ "$three" -gt 10 ] && [ "$one" -gt 10 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "choice: $verdict seat 2 in play at level 8 ($two seconds), seat 3 at level 1 ($three), player 1 ($one)"
+
+none=$(cat "$results"/one? | grep -c ': special attack')
+at_boss=$(cat "$results"/eight? | grep -c ': special attack at a boss$')
+elsewhere=$(cat "$results"/eight? | grep -c ': special attack$')
+if [ "$none" = 0 ] && [ "$at_boss" -ge "$elsewhere" ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "specials: $verdict level 1 made $none, level 8 $at_boss at a boss and $elsewhere elsewhere"
+
+went=$(grep -c '^cpu 2 frame [0-9]*: goes to team up' "$results/team")
+teamed=$(grep -c '^cpu 2 frame [0-9]*: teamed up' "$results/team")
+if [ "$went" -ge 1 ] && [ "$teamed" -ge 1 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "team: $verdict the CPU player (Homer) went to team up with player 1 (Marge) $went times, teamed up $teamed times"
+
+set -- $(grep -c '^cpu 2 frame [0-9]*: goes to team up' "$results/turtle_cpu") $(grep -c '^cpu 2 frame [0-9]*: teamed up' "$results/turtle_cpu") \
+	$(grep -c '^cpu 2 frame [0-9]*: goes to team up' "$results/turtle_player") $(grep -c '^cpu 2 frame [0-9]*: teamed up' "$results/turtle_player")
+in_play=$(grep -c '^cpu 2 frame [0-9]*: level 8 at [1-9]' "$results/turtle_cpu")
+in_play2=$(grep -c '^cpu 2 frame [0-9]*: level 8 at [1-9]' "$results/turtle_player")
+if [ "$1$2$3$4" = 0000 ] && [ "$in_play" -gt 30 ] && [ "$in_play2" -gt 30 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "no team: $verdict a CPU Leonardo beside Marge went to team up $1 times and teamed up $2 ($in_play seconds in play);" \
+	"a CPU Homer beside Leonardo $3 and $4 ($in_play2 seconds)"
+
+# (its comebacks: gaps of more than a second between its lines, the frame counter going round at 65536; then the
+# lines of player 1 after its last)
+set -- $(awk '/^cpu 2 frame [0-9]*: level/ {f = $4 + 0; if (p && (f - p > 60 || (f < p && f + 65536 - p > 60))) n++; p = f; after = 0}
+	/^cpu 1 frame [0-9]*: level/ {after++} END {printf "%d %d", n, after}' "$results/way")
+if [ "$1" = 3 ] && [ "$2" -ge 50 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "continues: $verdict came back $1 times (3 continues), out for good while player 1 played $2 seconds more"
 [ "$bad" = 0 ] && rm -rf "$results" || echo "(the runs' logs: $results)"
 exit "$bad"

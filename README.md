@@ -87,15 +87,34 @@ the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:ch
 RONIN or a LAN game.
 
 In a game a CPU player makes its own controls each frame, from the game's memory, as a player's would come: it goes for
-the nearest enemy on the screen within its level's reach (a low level only those near it or a player), comes to its
-depth a blow's length off, faces it and strikes, the nearest of those in reach first, one swinging at it sooner; it
-breaks free when held; a higher level steps out from between two enemies and out of a blow's way, goes for food when
-hurt, and keeps clear of the kinds of things that have hurt a CPU player before; with no enemy about it follows the
-players (a high level walks on to the screen's right edge). The levels differ in how often it thinks, how fast it
-strikes, how far it goes for an enemy and how often it stands about. Alone, on the turtles' first stage it lasts
-about 5,800 frames at level 1 and 8,200 at level 8 (scores 9 and 31); on Springfield as Marge 6,400 and 21,000. Out
-of lives it comes back by itself three minutes later, with a credit's lives, while a player is in the game; its box
-does not ask for START meanwhile.
+the nearest enemy on the screen within its level's reach (a low level only those near it or a player), comes to it a
+blow's length off, faces it and strikes; it breaks free when held, and gets past what blocks its way (a step up or
+down, then a jump over it). The levels run from level 1, which is nearly no help (slow to think and strike, standing
+about, swinging at the air or from too far, never out of a blow's way), to level 8, which plays as a practised player
+does:
+- it sees an enemy's blow coming, up to 30 frames ahead, by stepping through the enemy's animation as the game will
+  (its frames with a blow, and where that blow reaches, `src/engine/sprites.c`'s check_attacks): it gets out of its
+  way, in depth or across, whichever is quicker, or strikes first when its own blow comes out sooner, or jumps over
+  it when that clears it; a gunman or a thrower aiming along its line, it leaves that line;
+- it keeps off a Foot soldier's line: a soldier starts an attack only within 4 pixels of its target's depth (its
+  attack records), and a turtle's blow reaches 8, so it comes at one from 6 above or below and strikes from there;
+- it keeps its special attack (jump and attack together) for a stage's boss, a quarter of its blows there with no
+  blow coming at it (the turtle game's bosses known by their life, Rocksteady's 12 bars to a Foot soldier's 3; the
+  other game's by their kind), and now and then when enemies are close on both its sides; never with its health at
+  3 bars or less. Levels 4 and 5 make one now and then, at anything; below 4, none;
+- it jumps over a danger coming at it across the floor, jump kicks seldom and only with no blow coming (measured, the
+  kicks cost more lives than they save), goes for food or the turtle game's pizza when hurt, takes the weapons lying
+  about and uses them (the slingshot, and a thing or an animal carried, from afar, at the enemy's depth), and, as an
+  extra character, teams up with a player's extra character standing still beside it: only two of the other game's
+  characters, not the same one, team up, so a CPU turtle never goes to team up, nor an extra character to a turtle.
+
+Levels between see less far ahead, think and strike slower, and take up these one by one. Alone, eight starts each,
+on the turtles' first stage level 1 lasts 6,400 frames and scores 5.5, level 4 6,800 and 18.9, level 8 9,200 and
+37.5 (it reaches Rocksteady and Bebop); on Springfield as Marge 4,000 and 8.5, 10,100 and 71.4, 20,100 and 120.1.
+(In this game the special attack costs no health.)
+Out of lives it comes back by itself three minutes later, with a credit's lives, while a player is in the game; its
+box does not ask for START meanwhile. In SPLINTER WAY its coming back is a continue, as a START would be: three, and
+then none.
 
 **The title** chooses the game: on the menu's title, **left and right** switch between the turtle game's title and
 the other game's, **THE SIMPSONS**, with its music, and so between the two games' stages. The other game's title is
@@ -1192,9 +1211,13 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
                               (console_nes.txt); the first stage played with and without it, its pictures other, its
                               game the same, and its NES sounds played (skipped without mod/build/nes_turtles)
-mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8 (cpu_alone.txt; 8 scores more), one
-                              out of lives coming back (cpu_beside.txt), and two set up on TMNT's choice
-                              (console_cpu.txt) in the game at their levels
+mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8, four games each (cpu_alone.txt; 8 scores
+                              more than twice as much and lasts longer), one
+                              out of lives coming back (cpu_beside.txt), two set up on TMNT's choice
+                              (console_cpu.txt) in the game at their levels; level 8's special attacks at bosses, none
+                              at level 1; one teaming up with a player's Marge on Springfield, and none going to team
+                              up as a turtle or with a player's turtle; and one in SPLINTER WAY using its three
+                              continues and no more (console_cpu_way.txt, cpu_way_lives.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -1226,9 +1249,14 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   shows what is nearest (flinching, sitting, a swing). The NES combo has two swings, so a turtle's three ground
   attacks show those two. No CPU player has the look. Its sounds are five; the NES game's others (its jump has none)
   and its music are not taken, and an enemy hit by an NES turtle sounds the turtle game's way too.
-- CPU players do not jump (over things or to strike), take or throw weapons or things, team up, or go for the turtle
-  game's pizza; they come back from game over free, past SPLINTER WAY's limit on continues; a seat of theirs is
-  theirs for the game (its controller takes it over only on the choice).
+- CPU players do not go for a thing or an animal to carry: they take one only when it is at hand as they strike
+  (and then throw it at an enemy from afar). They team up only with a player's character standing still beside them,
+  never two CPU players together, and they jump kick seldom, on purpose (measured, the kicks cost more lives than
+  they save). Level 8 is no perfect player: alone it still loses its lives on the turtles' first
+  stage, mostly to the gunmen's shots (too quick to leave their line once fired), to Foot soldiers it is lined up
+  with as it strikes, and to Rocksteady, whose own attacks it reads no further than their blows' frames. Outside
+  SPLINTER WAY they come back from game over free. A seat of theirs is theirs for the game (its controller takes it
+  over only on the choice).
 - The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but
   a third of that is the cells each sprite's alignment leaves unused between the others': about 16,000, room for
   some 2,800 sprites of two by two cells (the converter says how much is left as it ends). More pictures go there,
