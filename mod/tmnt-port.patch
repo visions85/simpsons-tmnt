@@ -62,7 +62,7 @@ index e8698cf..df3d149 100644
  # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
 diff --git a/console/console.c b/console/console.c
-index 0149c2b..1d30c58 100644
+index 0149c2b..37d72d6 100644
 --- a/console/console.c
 +++ b/console/console.c
 @@ -26,6 +26,7 @@
@@ -73,7 +73,7 @@ index 0149c2b..1d30c58 100644
  #include <string.h>
  
  #define JOIN_COIN_FRAMES    2      /* the coin held this long */
-@@ -43,12 +44,12 @@
+@@ -43,12 +44,13 @@
  #define SOUND_SILENCE       0xFFu
  
  console_state console = { .last_presser = 0 };
@@ -84,11 +84,12 @@ index 0149c2b..1d30c58 100644
  
  console_settings_t console_settings = { .window_scale = 3, .pixels = PIXELS_SHARP, .volume = 5, .vsync = true,
 -	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT } };
-+	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT }, .cross_enemies = true, .show_colours = true };
++	.dsw = { TMNT_DSW1_DEFAULT, TMNT_DSW2_DEFAULT, TMNT_DSW3_DEFAULT }, .cross_enemies = true, .show_colours = true,
++	.cpu_last_level = 4 };
  
  const char *const console_pixel_names[PIXELS_KINDS] = { "sharp", "smooth", "bilinear", "crt" };
  const char *const console_wide_names[WIDE_KINDS] = { "off", "16:9", "20:9", "16:10" };
-@@ -59,15 +60,25 @@ static struct
+@@ -59,15 +61,25 @@ static struct
  {
  	int frames;
  	bool coin;
@@ -115,7 +116,7 @@ index 0149c2b..1d30c58 100644
  	console.powered_on = true;
  }
  
-@@ -96,6 +107,8 @@ void console_power_on(bool lan_game)
+@@ -96,6 +108,8 @@ void console_power_on(bool lan_game)
  	wide_turtles_power_on();
  	modes_power_on();
  	draw_power_on();
@@ -124,7 +125,7 @@ index 0149c2b..1d30c58 100644
  }
  
  /* ---- the DIP switches and the lives ---- */
-@@ -138,7 +151,7 @@ static bool start_open(int slot)
+@@ -138,7 +152,7 @@ static bool start_open(int slot)
  {
  	if (console.ronin && console.page == PAGE_GAME && console_slot_of[console.chooser] != slot)
  		return false;    /* (RONIN: its one player alone, the other boxes' lines cleared) */
@@ -133,7 +134,7 @@ index 0149c2b..1d30c58 100644
  		return true;
  	return console.mode != MODE_SPLINTER_WAY
  		|| console_coins_put[slot] <= (console.boss_rush ? BOSS_RUSH_CONTINUES : SPLINTER_WAY_CONTINUES);
-@@ -147,7 +160,7 @@ static bool start_open(int slot)
+@@ -147,7 +161,7 @@ static bool start_open(int slot)
  /* ---- COINS (players' issue 17) ---- */
  
  static bool coin_starts[CONSOLE_PLAYERS];    /* this frame's coins (console_coin): their players' START, with a credit */
@@ -142,7 +143,7 @@ index 0149c2b..1d30c58 100644
  
  bool console_coins_on(void)
  {
-@@ -162,7 +175,7 @@ void console_coin(int player)
+@@ -162,7 +176,7 @@ void console_coin(int player)
  		return;
  	slot = console_slot_of[player];
  	if (console.page == PAGE_GAME && slot >= 0 && (players_in_play & (1u << slot)) != 0u
@@ -151,7 +152,7 @@ index 0149c2b..1d30c58 100644
  	{
  		if (coin_frames[slot] < 0)
  			coin_frames[slot] = 0;    /* (his turtle playing: the coin's lives, as at the cabinet) */
-@@ -184,7 +197,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+@@ -184,7 +198,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
  		if (coin_starts[player])
  			starts |= (uint8_t)(1u << player);
  		else if (console_coins_on() && console.page == PAGE_GAME && (starts & (1u << player))
@@ -160,7 +161,7 @@ index 0149c2b..1d30c58 100644
  			starts &= (uint8_t)~(1u << player);
  	}
  	return starts;
-@@ -192,7 +205,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
+@@ -192,7 +206,7 @@ static uint8_t coin_gated_starts(uint8_t starts)
  
  void console_join(int slot)
  {
@@ -169,7 +170,7 @@ index 0149c2b..1d30c58 100644
  
  	if (slot < 0 || slot >= CONSOLE_PLAYERS || joins[slot].frames >= 0 || !start_open(slot))
  		return;
-@@ -218,30 +231,35 @@ static bool turtle_change_allowed(void)
+@@ -218,30 +232,35 @@ static bool turtle_change_allowed(void)
  	return !console.ronin && !console.boss_rush && console_same_turtle < 0;
  }
  
@@ -217,7 +218,7 @@ index 0149c2b..1d30c58 100644
  
  	if (fresh & TMNT_JUMP)
  	{
-@@ -252,65 +270,54 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
+@@ -252,65 +271,56 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
  	{
  		const int by = (fresh & TMNT_LEFT) ? -1 : 1;
  
@@ -266,6 +267,8 @@ index 0149c2b..1d30c58 100644
  	if (game_state != GAME_STATE_GAME || (console.ronin && slot < 0))
  		return;    /* (RONIN: its one player alone) */
 -	if (slot >= 0 && PLAYER(PLAYER_ADDRESS(slot))->lives == 0u && turtle_change_allowed() && start_open(slot)
++	if (mod_cpu_level((unsigned)(slot >= 0 ? slot : player)))
++		return;    /* (MOD: a CPU player's seat, the game's for this game) */
 +	if (slot >= 0 && PLAYER(SEAT_RECORD(slot))->lives == 0u && turtle_change_allowed() && start_open(slot)
  		&& (players_in_play & (1u << slot)) == 0u && (players_joining & (1u << slot)) == 0u && joins[slot].frames < 0)
  	{
@@ -301,7 +304,7 @@ index 0149c2b..1d30c58 100644
  	}
  	if ((players_in_play & (1u << slot)) != 0u || (players_joining & (1u << slot)) != 0u)
  		return;
-@@ -319,8 +326,8 @@ static void start_pressed(int player)
+@@ -319,8 +329,8 @@ static void start_pressed(int player)
  
  void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  {
@@ -312,7 +315,7 @@ index 0149c2b..1d30c58 100644
  
  	console_keep_sprites();
  	level_select_frame();
-@@ -387,7 +394,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -387,7 +397,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (frame < 0)
  			continue;
  		if (joins[slot].coin && frame < JOIN_COIN_FRAMES)
@@ -321,7 +324,7 @@ index 0149c2b..1d30c58 100644
  		if (frame < JOIN_ATTACK_FROM)
  			slots[slot] &= (uint8_t)~(TMNT_ATTACK | TMNT_JUMP);    /* (let go, for the attack's press to be new) */
  		else if (frame < JOIN_ATTACK_FROM + JOIN_ATTACK_FRAMES)
-@@ -400,7 +407,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -400,7 +410,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (coin_frames[slot] < 0)
  			continue;
  		if (coin_frames[slot] < JOIN_COIN_FRAMES)
@@ -330,7 +333,7 @@ index 0149c2b..1d30c58 100644
  		if (++coin_frames[slot] >= JOIN_FRAMES)
  			coin_frames[slot] = -1;
  	}
-@@ -408,6 +415,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -408,6 +418,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
  		tmnt_board.players[slot] = (uint8_t)~slots[slot];
  	tmnt_board.coins = (uint8_t)~coins;
@@ -338,7 +341,7 @@ index 0149c2b..1d30c58 100644
  	boss_rush_frame();    /* (BOSS RUSH's crossing: its turtles' controls over the players') */
  }
  
-@@ -435,6 +443,7 @@ void console_back_to_lan_page(void)
+@@ -435,6 +446,7 @@ void console_back_to_lan_page(void)
  		console.player_pressed[slot] = 0;
  	}
  	tmnt_board.coins = 0xFFu;
@@ -346,7 +349,15 @@ index 0149c2b..1d30c58 100644
  	console.pressed = 0;
  	if (console.page == PAGE_GAME)
  	{
-@@ -536,9 +545,9 @@ static void level_select_frame(void)
+@@ -449,6 +461,7 @@ static void slots_game_over(void)
+ {
+ 	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
+ 	{
++		mod_cpu_set((unsigned)slot, 0u);    /* (MOD: no CPU players till a choice gives some) */
+ 		console_slot_of[slot] = -1;
+ 		console_coins_put[slot] = 0;
+ 		joins[slot].frames = -1;
+@@ -536,9 +549,9 @@ static void level_select_frame(void)
  		console.level_pending = false;
  	}
  	for (int slot = 0; slot < CONSOLE_PLAYERS && console.infinite_lives && console.level_select; slot++)
@@ -358,7 +369,7 @@ index 0149c2b..1d30c58 100644
  			players_credited |= (uint8_t)(1u << slot);
  		}
  	/* HEALTH INFINITE: each turtle in play with its health full before every frame, as turtle_refill_health leaves it.
-@@ -594,6 +603,17 @@ void run_attract(void)
+@@ -594,6 +607,17 @@ void run_attract(void)
  		pressed = 0;
  		memset(player_pressed, 0, sizeof(player_pressed));
  	}
@@ -376,7 +387,7 @@ index 0149c2b..1d30c58 100644
  	if (!console.powered_on)
  	{
  		if (presentation_frame(pressed))
-@@ -610,6 +630,9 @@ void run_attract(void)
+@@ -610,6 +634,9 @@ void run_attract(void)
  		if (!presentation_skipped())
  			console_attract_open(true);
  	}
@@ -386,7 +397,7 @@ index 0149c2b..1d30c58 100644
  	if (console.page == PAGE_ATTRACT)
  	{
  		console_attract_frame(pressed, player_pressed);
-@@ -712,7 +735,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
+@@ -712,7 +739,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
     game's play as OPTIONS > VIDEO > PRESS START says (a LAN game's, the game's own: the devices' boards the same) */
  void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_colour, uint32_t *p_text_number)
  {
@@ -396,7 +407,17 @@ index 0149c2b..1d30c58 100644
  	const int kind = console.page != PAGE_GAME || scene == SCENE_CONTINUE || console_lan_playing()
  		? PRESS_START_BLINK : console_settings.press_start;
  
-@@ -825,6 +849,7 @@ void console_quit_game(void)
+@@ -722,7 +750,8 @@ void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_co
+ 		original_message_insert_coin(player_message, player, p_colour, p_text_number);    /* (COINS: the cabinet's) */
+ 		return;
+ 	}
+-	if (console.page != PAGE_GAME || start_open(slot))
++	if (console.page != PAGE_GAME || (start_open(slot) && !mod_cpu_level((unsigned)slot)))    /* (MOD: a CPU player's box
++		                                                                                    none: it comes back by itself) */
+ 	{
+ 		if (kind == PRESS_START_BLINK)
+ 			message_press_start(player_message, player, p_colour, p_text_number);
+@@ -825,6 +854,7 @@ void console_quit_game(void)
  	players_joining = 0u;
  	queue_sound_command(TITLE_MUSIC_STOP);
  	queue_sound_command(SOUND_SILENCE);
@@ -404,7 +425,7 @@ index 0149c2b..1d30c58 100644
  	back_to_attract();
  }
  
-@@ -833,7 +858,8 @@ void console_restart_game(void)
+@@ -833,7 +863,8 @@ void console_restart_game(void)
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
@@ -414,7 +435,7 @@ index 0149c2b..1d30c58 100644
  		console.choice_picked[player] = console_slot_of[player] >= 0;
  	}
  	console_quit_game();
-@@ -849,7 +875,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+@@ -849,7 +880,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  void console_describe(char *text, size_t size)
  {
  	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
@@ -425,7 +446,7 @@ index 0149c2b..1d30c58 100644
  
  	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
  		pages[console.page],
-@@ -859,4 +887,9 @@ void console_describe(char *text, size_t size)
+@@ -859,4 +892,9 @@ void console_describe(char *text, size_t size)
  		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
  		console.level_select && console.infinite_health ? ", infinite health" : "",
  		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
@@ -436,7 +457,7 @@ index 0149c2b..1d30c58 100644
 +			: mod_foot_wanted() ? "foot only" : "off");
  }
 diff --git a/console/console.h b/console/console.h
-index 74eaa9c..235b828 100644
+index 74eaa9c..383db96 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -460,7 +481,7 @@ index 74eaa9c..235b828 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +215,14 @@ typedef struct
+@@ -212,6 +215,17 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
@@ -472,10 +493,13 @@ index 74eaa9c..235b828 100644
 +	                          them (ORIGINAL: in the other game's own) */
 +	bool minimal_hud;      /* MOD: OPTIONS > MOD > HUD MINIMAL: eight players' boxes the compact row in WIDE too (FULL:
 +	                          the compact row in 4:3 alone; in WIDE one row across the window, with their icons) */
++	uint8_t cpu_level[8];  /* MOD: the CPU players set up on the last choice, by seat: each one's level (0: none) */
++	uint8_t cpu_character[8];    /* and character; the next choice starts with them */
++	int cpu_last_level;    /* MOD: the level a CPU player added on the choice starts at */
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +240,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +243,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -486,7 +510,7 @@ index 74eaa9c..235b828 100644
  extern const char *const console_pixel_names[PIXELS_KINDS];
  extern const char *const console_wide_names[WIDE_KINDS];
 diff --git a/console/console_internal.h b/console/console_internal.h
-index 6132a82..e8ceea7 100644
+index 6132a82..8b707c0 100644
 --- a/console/console_internal.h
 +++ b/console/console_internal.h
 @@ -38,6 +38,7 @@ enum
@@ -497,7 +521,17 @@ index 6132a82..e8ceea7 100644
  	PAGE_SOUND_TEST,       /* OPTIONS > SOUND TEST: the songs by name, the effects, the voices */
  	PAGE_CONTROLS,         /* OPTIONS > CONTROLS: each player's keys and game controller buttons */
  	PAGE_LAN,              /* the menu's LAN (guideline 20, lan.c): HOST, JOIN, NAME, BACK, over the same picture */
-@@ -224,6 +225,9 @@ int draw_text_width(const char *text, int scale);
+@@ -95,6 +96,9 @@ typedef struct
+ 	bool level_pending;        /* and its area not yet set in the game started */
+ 	int choice_turtle[CONSOLE_PLAYERS];    /* the turtle choice: each player's turtle there (-1: not in it), */
+ 	bool choice_picked[CONSOLE_PLAYERS];   /* and whether he picked it (kept for the pause's RESTART) */
++	int choice_cpu[CONSOLE_PLAYERS];       /* MOD: a seat the game plays itself, its level 1-8 (0: a player's; kept
++	                                          for RESTART), src/system/mod_cpu.c */
++	int choice_editing[CONSOLE_PLAYERS];   /* MOD: the CPU seat each player is setting up on the choice (-1: none) */
+ 	int turtle_change[CONSOLE_PLAYERS];    /* a continue's turtle change: the turtle each player has on it, plus 1
+ 	                                          (0: none; console.c's start_pressed, turtle_change_frame) */
+ } console_state;
+@@ -224,6 +228,9 @@ int draw_text_width(const char *text, int scale);
  void draw_game_letters(console_picture *frame, int x, int y, int scale, uint32_t colour, const char *text);
  void draw_game_letters_centred(console_picture *frame, int y, int scale, uint32_t colour, const char *text);
  int draw_game_letters_width(const char *text, int scale);
@@ -675,7 +709,7 @@ index 460c9cd..954e07f 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..77a8886 100644
+index 99fde07..ab3b526 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -761,7 +795,7 @@ index 99fde07..77a8886 100644
  	if (after_presentation)
  		show_step(ATTRACT_OPENING);    /* (from the menu: on from its title, no longer held there) */
  }
-@@ -308,6 +326,10 @@ static int change(uint32_t pressed)
+@@ -308,11 +326,21 @@ static int change(uint32_t pressed)
  	return (pressed & ACTION_BIT(ACTION_LEFT)) ? -1 : ((pressed & ACTION_BIT(ACTION_RIGHT)) ? 1 : 0);
  }
  
@@ -772,17 +806,45 @@ index 99fde07..77a8886 100644
  static bool picked(uint32_t pressed)
  {
  	return (pressed & (ACTION_BIT(ACTION_ACCEPT) | ACTION_BIT(ACTION_START))) != 0;
-@@ -320,15 +342,20 @@ static void choose_turtle(int mode)
+ }
+ 
++/* MOD: whether the choice can have CPU players (src/system/mod_cpu.c): not RONIN's one player, not a LAN game */
++static bool cpu_players_allowed(void)
++{
++	return !console.ronin && !console_lan_playing() && !console_lan_in_room();
++}
++
+ /* The turtle choice opened by the player who picked the mode: Leonardo his first; the others come in with START */
+ static void choose_turtle(int mode)
+ {
+@@ -320,15 +348,38 @@ static void choose_turtle(int mode)
  	console.turtle = 0;
  	console.chooser = console.last_presser;
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
 -	{
 -		console.choice_turtle[player] = player == console.chooser ? 0 : -1;
  		console.choice_picked[player] = false;
--	}
 +	for (int player = 0; player < CONSOLE_PLAYERS; player++)
++	{
 +		console.choice_turtle[player] = player == console.chooser ? free_turtle(player, (int)mod_player_character[player], 1)
 +			: -1;    /* (MOD: the character he played last) */
++		console.choice_cpu[player] = 0;
++		console.choice_editing[player] = -1;
+ 	}
++	/* (MOD: the last choice's CPU players again, on their seats, picked; the chooser's seat his own) */
++	for (int seat = 0; seat < CONSOLE_PLAYERS && cpu_players_allowed(); seat++)
++		if (seat != console.chooser && console_settings.cpu_level[seat])
++		{
++			const int character = free_turtle(seat, console_settings.cpu_character[seat], 1);
++
++			if (character < 0)
++				continue;
++			console.choice_turtle[seat] = character;
++			console.choice_picked[seat] = true;
++			console.choice_cpu[seat] = console_settings.cpu_level[seat];
++		}
++	if (console.choice_turtle[console.chooser] >= 0)
++		console.choice_turtle[console.chooser] = free_turtle(console.chooser, console.choice_turtle[console.chooser], 1);
  	open_page(PAGE_CHOICE, 0);
  }
  
@@ -796,7 +858,7 @@ index 99fde07..77a8886 100644
  	if (!picked(pressed))
  		return;
  	switch (console.choice)
-@@ -579,6 +606,31 @@ static bool konami_code_entered(uint32_t pressed)
+@@ -579,6 +630,31 @@ static bool konami_code_entered(uint32_t pressed)
  	return true;
  }
  
@@ -828,7 +890,7 @@ index 99fde07..77a8886 100644
  /* The Konami code's level select: LEFT and RIGHT choose the area, the lives and the health, START or attack on START
     opens the turtle choice; Splinter Way's game (5 lives a coin, 3 continues), started in that area, its lives kept
     up when they are infinite, its turtles' health full when it is */
-@@ -657,6 +709,9 @@ static void options_page(uint32_t pressed)
+@@ -657,6 +733,9 @@ static void options_page(uint32_t pressed)
  			case OPTION_VIDEO:
  				open_page(PAGE_VIDEO, 0);
  				return;
@@ -838,7 +900,7 @@ index 99fde07..77a8886 100644
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +802,48 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +826,48 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -887,7 +949,7 @@ index 99fde07..77a8886 100644
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +1009,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +1033,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -926,7 +988,7 @@ index 99fde07..77a8886 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1052,25 @@ static void draw_pictures(void)
+@@ -923,13 +1076,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -954,7 +1016,7 @@ index 99fde07..77a8886 100644
  	{
  		bool taken = false;
  
-@@ -941,11 +1082,13 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,25 +1106,49 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -969,7 +1031,10 @@ index 99fde07..77a8886 100644
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
  		console_slot_of[player] = -1;
-@@ -954,12 +1097,16 @@ static void start_chosen_game(void)
+ 		console_coins_put[player] = 0;
+ 	}
++	for (int seat = 0; seat < CONSOLE_PLAYERS; seat++)
++		mod_cpu_set((unsigned)seat, 0u);    /* (MOD: the seats a player's, but those the choice gives the game) */
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  		{
@@ -979,7 +1044,23 @@ index 99fde07..77a8886 100644
 +
 +			mod_set_player_character((unsigned)slot, (unsigned)console.choice_turtle[player]);
 +			console_slot_of[player] = slot;
-+			console_join(slot);
++			if (console.choice_cpu[player] && cpu_players_allowed())
++				mod_cpu_set((unsigned)slot, (unsigned)console.choice_cpu[player]);    /* (MOD: the game brings it in) */
++			else
++				console_join(slot);
++		}
++	if (cpu_players_allowed())    /* (MOD: the CPU players kept for the next choice) */
++		for (int seat = 0; seat < CONSOLE_PLAYERS && seat < 8; seat++)
++		{
++			const uint8_t level = (uint8_t)(console.choice_picked[seat] ? console.choice_cpu[seat] : 0);
++			const uint8_t character = (uint8_t)(level ? console.choice_turtle[seat] : console_settings.cpu_character[seat]);
++
++			if (console_settings.cpu_level[seat] != level || console_settings.cpu_character[seat] != character)
++			{
++				console_settings.cpu_level[seat] = level;
++				console_settings.cpu_character[seat] = character;
++				console_settings.changed = true;
++			}
  		}
  	console.level_pending = console.level_select || console.boss_rush;    /* (its area, once the game has started) */
  	console_same_turtle = console.level_select && console.same_turtle && console.choice_turtle[console.chooser] >= 0
@@ -989,7 +1070,139 @@ index 99fde07..77a8886 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -988,7 +1135,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -967,10 +1156,110 @@ static void start_chosen_game(void)
+    attack, on a turtle none has picked; LEFT and RIGHT move among those, attack or START picks (a turtle one picks
+    is none other's), jump takes back the pick, or leaves (the one who opened it: back to the menu). The game starts
+    when every player in has picked; the pause's RESTART picks again at once what each picked */
++/* MOD: CPU players on the choice (src/system/mod_cpu.c). A player not yet picked presses DOWN: a CPU player on the
++   first free seat, on a character none has picked, at the level the last one was given; he sets it up: LEFT and
++   RIGHT its character, UP and DOWN its level (1 to 8), attack or START picks it, jump takes it away. UP (not
++   setting one up) sets up again the last CPU player picked. A CPU player's seat's own START or attack takes it
++   over: a player's. The game starts when every one in has picked, a player among them. */
++
++/* whether a player is setting up a seat's CPU player */
++static bool cpu_edited(int seat)
++{
++	for (int player = 0; player < CONSOLE_PLAYERS; player++)
++		if (console.choice_editing[player] == seat)
++			return true;
++	return false;
++}
++
++/* DOWN: a CPU player on the first free seat, the player setting it up */
++static bool add_cpu(int player)
++{
++	for (int seat = 0; seat < CONSOLE_PLAYERS; seat++)
++		if (console.choice_turtle[seat] < 0)
++		{
++			const int character = free_turtle(seat, console.choice_turtle[player] + 1, 1);
++			const int level = console_settings.cpu_last_level;
++
++			if (character < 0)
++				return false;
++			console.choice_turtle[seat] = character;
++			console.choice_picked[seat] = false;
++			console.choice_cpu[seat] = level < 1 ? 1 : level > 8 ? 8 : level;
++			console.choice_editing[player] = seat;
++			queue_sound_command(MOVE_SOUND);
++			return true;
++		}
++	return false;
++}
++
++/* UP: the last CPU player picked set up again */
++static bool edit_cpu(int player)
++{
++	for (int seat = CONSOLE_PLAYERS - 1; seat >= 0; seat--)
++		if (console.choice_cpu[seat] && console.choice_picked[seat] && !cpu_edited(seat))
++		{
++			console.choice_picked[seat] = false;
++			console.choice_editing[player] = seat;
++			queue_sound_command(MOVE_SOUND);
++			return true;
++		}
++	return false;
++}
++
++/* a player setting up a CPU player */
++static void cpu_setup(int player, uint32_t pressed, bool shown)
++{
++	const int seat = console.choice_editing[player];
++	int *turtle = &console.choice_turtle[seat], *level = &console.choice_cpu[seat];
++
++	if (*turtle < 0 || !*level)
++	{
++		console.choice_editing[player] = -1;    /* (taken over meanwhile) */
++		return;
++	}
++	if (pressed & ACTION_BIT(ACTION_BACK))
++	{
++		*turtle = -1;
++		*level = 0;
++		console.choice_picked[seat] = false;
++		console.choice_editing[player] = -1;
++		return;
++	}
++	if (change(pressed))
++	{
++		const int other = free_turtle(seat, *turtle + change(pressed), change(pressed));
++
++		*turtle = other >= 0 ? other : *turtle;
++	}
++	if ((pressed & ACTION_BIT(ACTION_UP)) && *level < 8)
++	{
++		(*level)++;
++		queue_sound_command(MOVE_SOUND);
++	}
++	if ((pressed & ACTION_BIT(ACTION_DOWN)) && *level > 1)
++	{
++		(*level)--;
++		queue_sound_command(MOVE_SOUND);
++	}
++	if (shown && picked(pressed) && free_turtle(seat, *turtle, 1) == *turtle)
++	{
++		console.choice_picked[seat] = true;
++		console.choice_editing[player] = -1;
++		if (console_settings.cpu_last_level != *level)
++		{
++			console_settings.cpu_last_level = *level;
++			console_settings.changed = true;
++		}
++		for (int other = 0; other < CONSOLE_PLAYERS; other++)
++			if (other != seat && console.choice_turtle[other] == *turtle && !console.choice_picked[other])
++				console.choice_turtle[other] = free_turtle(other, *turtle, 1);    /* (off the picked one) */
++	}
++}
++
+ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ {
+ 	const bool shown = scene == 1u && scene_step >= 4u;
+-	int in = 0, picked_count = 0;
++	int in = 0, picked_count = 0, players = 0;
+ 
+ 	if (console.restarting)
+ 	{
+@@ -984,11 +1273,27 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 		int *turtle = &console.choice_turtle[player];
+ 		bool *chosen = &console.choice_picked[player];
+ 
++		if (console.choice_editing[player] >= 0)    /* (MOD: setting up a CPU player) */
++		{
++			cpu_setup(player, pressed, shown);
++			continue;
++		}
++		if (*turtle >= 0 && console.choice_cpu[player])
++		{
++			/* (MOD: a CPU player's seat: its own START or attack takes it over) */
++			if (shown && picked(pressed) && !cpu_edited(player))
++			{
++				console.choice_cpu[player] = 0;
++				*chosen = false;
++				queue_sound_command(MOVE_SOUND);
++			}
++			continue;
++		}
+ 		if (*turtle < 0)
  		{
  			if (console.ronin)
  				continue;    /* (RONIN: its one player alone) */
@@ -998,8 +1211,14 @@ index 99fde07..77a8886 100644
  				queue_sound_command(MOVE_SOUND);
  			continue;
  		}
-@@ -1015,7 +1162,7 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1013,9 +1318,13 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 		}
+ 		if (*chosen)
  			continue;
++		if (shown && cpu_players_allowed() && (pressed & ACTION_BIT(ACTION_DOWN)) && add_cpu(player))
++			continue;    /* (MOD: a CPU player added, set up by him) */
++		if (shown && cpu_players_allowed() && (pressed & ACTION_BIT(ACTION_UP)) && edit_cpu(player))
++			continue;
  		if (change(pressed))
  		{
 -			const int other = free_turtle(player, (*turtle + change(pressed) + 4) % 4, change(pressed));
@@ -1007,7 +1226,20 @@ index 99fde07..77a8886 100644
  
  			*turtle = other >= 0 ? other : *turtle;
  		}
-@@ -1118,6 +1265,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1032,10 +1341,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 	{
+ 		in += console.choice_turtle[player] >= 0;
+ 		picked_count += console.choice_turtle[player] >= 0 && console.choice_picked[player];
++		players += console.choice_turtle[player] >= 0 && !console.choice_cpu[player];
+ 	}
+ 	if (console.choice_turtle[console.chooser] >= 0)
+ 		console.turtle = console.choice_turtle[console.chooser];
+-	if (in > 0 && picked_count == in)
++	if (in > 0 && picked_count == in && players > 0)    /* (MOD: a player among them) */
+ 		start_chosen_game();
+ }
+ 
+@@ -1118,6 +1428,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
@@ -1015,7 +1247,7 @@ index 99fde07..77a8886 100644
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1280,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1443,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
@@ -1025,7 +1257,7 @@ index 99fde07..77a8886 100644
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1311,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1474,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
@@ -1035,7 +1267,7 @@ index 99fde07..77a8886 100644
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1348,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1511,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
@@ -1043,7 +1275,7 @@ index 99fde07..77a8886 100644
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1217,6 +1370,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1217,6 +1533,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  	console_wide_menus();
  	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
  		draw_pictures();
@@ -1064,7 +1296,7 @@ index 99fde07..77a8886 100644
  	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
  	   song again after it) */
  	if (console.page == PAGE_SOUND_TEST)
-@@ -1301,6 +1468,7 @@ static void options_overlay(void)
+@@ -1301,6 +1631,7 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -1072,7 +1304,7 @@ index 99fde07..77a8886 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1500,27 @@ static void video_overlay(void)
+@@ -1332,6 +1663,27 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -1100,7 +1332,7 @@ index 99fde07..77a8886 100644
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1630,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1793,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -1109,7 +1341,7 @@ index 99fde07..77a8886 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1648,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1811,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -1120,7 +1352,7 @@ index 99fde07..77a8886 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1681,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1844,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -1132,7 +1364,7 @@ index 99fde07..77a8886 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1715,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1878,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -1158,7 +1390,7 @@ index 99fde07..77a8886 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1744,37 @@ static void choice_overlay(void)
+@@ -1551,15 +1907,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -1199,7 +1431,7 @@ index 99fde07..77a8886 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,15 +1782,24 @@ static void choice_overlay(void)
+@@ -1567,18 +1945,43 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -1218,17 +1450,37 @@ index 99fde07..77a8886 100644
 -			draw_game_letters(target, x + (PICTURE_WIDTH - on[turtle] * 24) / 2 + drawn[turtle] * 24 + 4, CHOICE_NAME_Y, 1,
 -				colour, tags[player]);
 +		{
++			char cpu_tag[3] = { 'C', (char)('0' + console.choice_cpu[player]), 0 };    /* (MOD: a CPU player, its level) */
++			const char *tag = console.choice_cpu[player] ? cpu_tag : tags[player];
++
 +			if (!eight)
 +				draw_game_letters(target, x + (PICTURE_WIDTH - on[turtle] * 24) / 2 + drawn[turtle] * 24 + 4, CHOICE_NAME_Y,
-+					1, colour, tags[player]);
++					1, colour, tag);
 +			else    /* (MOD: two to a row under the names) */
 +				draw_game_letters(target, x + (EIGHT_WIDTH - (on[turtle] > 1 ? 36 : 16)) / 2 + (drawn[turtle] & 1) * 20,
-+					EIGHT_TAGS_Y + drawn[turtle] / 2 * EIGHT_TAGS_STEP, 1, colour, tags[player]);
++					EIGHT_TAGS_Y + drawn[turtle] / 2 * EIGHT_TAGS_STEP, 1, colour, tag);
 +		}
  		drawn[turtle]++;
  	}
- 	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
-@@ -1606,11 +1830,22 @@ void console_pause_overlay(console_picture *frame, int choice)
+-	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
++	/* (MOD: a CPU player being set up: its keys; else, by turns, joining and DOWN's CPU player) */
++	for (int player = 0; player < CONSOLE_PLAYERS && console.page == PAGE_CHOICE; player++)
++		if (console.choice_editing[player] >= 0)
++		{
++			char line[48];
++
++			snprintf(line, sizeof(line), "CPU LEVEL %d - UP DOWN, JUMP REMOVES", console.choice_cpu[console.choice_editing[player]]);
++			draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], line);
++			return;
++		}
++	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 64) >= 32
++		&& cpu_players_allowed())
++		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN, "DOWN ADDS A CPU PLAYER");
++	else if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
+ 		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN,
+ 			console_coins_on() ? "INSERT COIN TO PLAY" : "PRESS START TO JOIN");    /* (COINS: a coin picks) */
+ }
+@@ -1606,11 +2009,22 @@ void console_pause_overlay(console_picture *frame, int choice)
  			item == choice ? CHOSEN_COLOUR : GAME_LETTERS_OWN, items[item]);
  }
  
@@ -1251,7 +1503,7 @@ index 99fde07..77a8886 100644
  	switch (console.page)
  	{
  		case PAGE_MENU:
-@@ -1635,6 +1870,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +2049,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -1620,7 +1872,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..99af129 100644
+index a549029..d98f922 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -1681,16 +1933,24 @@ index a549029..99af129 100644
  }
  #endif
  
-@@ -1524,6 +1527,8 @@ static void save_settings(void)
+@@ -1524,6 +1527,16 @@ static void save_settings(void)
  		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
  		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
  		settings->dsw[1], settings->dsw[2], settings->name);
 +	fprintf(output, "mod_game=%d\ncross_game_enemies=%d\ncolors=%s\nmod_hud=%s\n", settings->mod_game, settings->cross_enemies,
 +		settings->show_colours ? "improved" : "original", settings->minimal_hud ? "minimal" : "full");    /* MOD */
++	fprintf(output, "cpu=");    /* MOD: the last choice's CPU players, seat:level:character (seats 1-8) */
++	for (int seat = 0, first = 1; seat < 8; seat++)
++		if (settings->cpu_level[seat])
++		{
++			fprintf(output, "%s%d:%d:%d", first ? "" : ",", seat + 1, settings->cpu_level[seat], settings->cpu_character[seat]);
++			first = 0;
++		}
++	fprintf(output, "\ncpu_level=%d\n", settings->cpu_last_level);
  	fclose(output);
  }
  
-@@ -1553,6 +1558,17 @@ static void load_settings(void)
+@@ -1553,6 +1566,38 @@ static void load_settings(void)
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
@@ -1705,6 +1965,27 @@ index a549029..99af129 100644
 +			settings->show_colours = strcmp(text, "original") != 0;
 +		else if (sscanf(line, "mod_hud=%31s", text) == 1)
 +			settings->minimal_hud = strcmp(text, "minimal") == 0;
++		else if (strncmp(line, "cpu=", 4) == 0)    /* MOD */
++		{
++			const char *at = line + 4;
++			int seat, level, character, used;
++
++			memset(settings->cpu_level, 0, sizeof(settings->cpu_level));
++			while (sscanf(at, "%d:%d:%d%n", &seat, &level, &character, &used) == 3)
++			{
++				if (seat >= 1 && seat <= 8 && level >= 1 && level <= 8 && character >= 0 && character < 8)
++				{
++					settings->cpu_level[seat - 1] = (uint8_t)level;
++					settings->cpu_character[seat - 1] = (uint8_t)character;
++				}
++				at += used;
++				if (*at != ',')
++					break;
++				at++;
++			}
++		}
++		else if (sscanf(line, "cpu_level=%d", &number) == 1 && number >= 1 && number <= 8)
++			settings->cpu_last_level = number;
  		else if (sscanf(line, "vsync=%d", &number) == 1)
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
@@ -6616,10 +6897,10 @@ index bc4a98e..e1e890d 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 76cab4e..92318d6 100644
+index 76cab4e..d906c1e 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,125 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,132 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -6699,6 +6980,13 @@ index 76cab4e..92318d6 100644
 +uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage);
 +int mod_object_in_front(uint32_t object);
 +int mod_blow_depth(uint32_t object);
++int mod_cpu_target(uint32_t object);
++uint32_t mod_pickup_food_lying(uint32_t turtle);
++/* MOD: system/mod_cpu.c, the players the game plays itself */
++void mod_cpu_set(unsigned seat, unsigned level);
++unsigned mod_cpu_level(unsigned seat);
++unsigned mod_cpu_cool_left(unsigned seat);
++void mod_cpu_inputs(void);
 +/* MOD: objects/mod_pickups.c */
 +uint32_t mod_pickup_run(uint32_t object);
 +void mod_enemy_beaten(uint32_t object);
@@ -6747,10 +7035,10 @@ index 76cab4e..92318d6 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..34731cd
+index 0000000..4dccc0a
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23364 @@
+@@ -0,0 +1,23383 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -20141,6 +20429,25 @@ index 0000000..34731cd
 +	return OBJECT(object)->depth;
 +}
 +
++/* For a CPU player (system/mod_cpu.c), what an object that can be hit is to it: 0 nothing to go for (a player, a
++   thing to pick up, an animal or a thing carried or thrown), 2 a stage's thing (a tree, a door, Kent Brockman: after
++   the enemies), 1 an enemy */
++int mod_cpu_target(uint32_t object)
++{
++	if (object < OBJECT_ADDRESS(4) || (OBJECT(object)->kind & 0x7Fu) == 0x7Du)
++		return 0;
++	if ((OBJECT(object)->kind & 0x7Fu) == GOON_KIND)
++	{
++		const goon *g = goon_of(object);
++
++		if (g->hat == KT_HAT)
++			return 2;
++		if (animal(g->type) || obstacle(g->type))
++			return 0;
++	}
++	return 1;
++}
++
 +static void channel6_thing_run(uint32_t object, goon *t)
 +{
 +	switch (t->variant)
@@ -30117,10 +30424,10 @@ index 0000000..34731cd
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..4f54ce8
+index 0000000..d689946
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,958 @@
+@@ -0,0 +1,984 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -31078,6 +31385,32 @@ index 0000000..4f54ce8
 +		break;
 +	}
 +	return 1u;
++}
++
++/* MOD: for a CPU player (system/mod_cpu.c): the food lying on the screen nearest a player's object (0: none) */
++uint32_t mod_pickup_food_lying(uint32_t turtle)
++{
++	uint32_t best = 0u;
++	int best_distance = 0x7FFF;
++
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++	{
++		int distance;
++
++		if (OBJECT(object)->flags == 0u || (OBJECT(object)->kind & 0x7Fu) != PICKUP_KIND || OBJECT(object)->routine != LYING
++			|| (pickup_of(object)->what & (WEAPON | PELLET)) != 0u)
++			continue;
++		if ((int16_t)OBJECT(object)->screen_x < 0x64 || (int16_t)OBJECT(object)->screen_x > 0x19C)
++			continue;
++		distance = abs((int16_t)OBJECT(object)->screen_x - (int16_t)OBJECT(turtle)->screen_x)
++			+ 2 * abs((int16_t)OBJECT(object)->screen_y - (int16_t)OBJECT(turtle)->screen_y);
++		if (distance < best_distance)
++		{
++			best = object;
++			best_distance = distance;
++		}
++	}
++	return best;
 +}
 diff --git a/src/objects/scenery.c b/src/objects/scenery.c
 index fe0e538..66da4a1 100644
@@ -32831,7 +33164,7 @@ index cd0295a..a9104a6 100644
  	enemy_limit = enemy_limits[(uint32_t)(uint16_t)(stage_number << 3) + difficulty];
  	held = 0u;
 diff --git a/src/system/frame.c b/src/system/frame.c
-index 74134d3..b0a0bee 100644
+index 74134d3..dcfced7 100644
 --- a/src/system/frame.c
 +++ b/src/system/frame.c
 @@ -279,6 +279,7 @@ void vblank_interrupt(void)
@@ -32842,15 +33175,16 @@ index 74134d3..b0a0bee 100644
  	}
  	run_palette_requests((uint16_t)bank_bits);
  	step_palette_effects();
-@@ -340,6 +341,7 @@ uint32_t read_inputs(uint32_t kept_bits)
+@@ -340,6 +341,8 @@ uint32_t read_inputs(uint32_t kept_bits)
  	io_write8(TILES_106401, kept_bits);
  	kept_bits = (kept_bits & ~0xFFFFu) | ((uint16_t)kept_bits >> 8);
  	io_write8(TILES_106403, kept_bits);
 +	mod_seats_read_inputs();        /* MOD: players 5 to 8's, and their coins */
++	mod_cpu_inputs();               /* MOD: the CPU players' own (system/mod_cpu.c) */
  	return kept_bits;
  }
  
-@@ -488,36 +490,45 @@ void CONSOLE_ORIGINAL(run_attract)(void)
+@@ -488,36 +491,45 @@ void CONSOLE_ORIGINAL(run_attract)(void)
  /* the game's frame by its scene */
  void run_game(void)
  {
@@ -32906,7 +33240,7 @@ index 74134d3..b0a0bee 100644
  }
  
  /* the test mode's frame */
-@@ -599,17 +610,22 @@ void check_starts(void)
+@@ -599,17 +611,22 @@ void check_starts(void)
  	uint32_t inputs = 0, player = 0;
  	uint8_t t1 = 0;
  
@@ -32932,7 +33266,7 @@ index 74134d3..b0a0bee 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -631,22 +647,27 @@ void check_joins(void)
+@@ -631,22 +648,27 @@ void check_joins(void)
  
  	if (game_on == 0u)
  		return;
@@ -32963,7 +33297,7 @@ index 74134d3..b0a0bee 100644
  	t1 = scratch_byte;
  	players = t1;
  	if (t1 != 0u)
-@@ -820,7 +841,10 @@ void join_players(void)
+@@ -820,7 +842,10 @@ void join_players(void)
  		use_life_player_3();
  	if ((players_joining & 8u) != 0u)
  		use_life_player_4();
@@ -32975,7 +33309,7 @@ index 74134d3..b0a0bee 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_joining = 0u;
-@@ -843,9 +867,12 @@ void respawn_players(void)
+@@ -843,9 +868,12 @@ void respawn_players(void)
  		use_life_player_3();
  	if ((players_knocked_out & 8u) != 0u)
  		use_life_player_4();
@@ -32989,6 +33323,554 @@ index 74134d3..b0a0bee 100644
  	box_flags = (uint16_t)(box_flags | 0x30u);
  	draw_player_boxes(box_flags, &ignored, &ignored_2, &ignored_3);
  	players_knocked_out = 0u;
+diff --git a/src/system/mod_cpu.c b/src/system/mod_cpu.c
+new file mode 100644
+index 0000000..9fc3726
+--- /dev/null
++++ b/src/system/mod_cpu.c
+@@ -0,0 +1,542 @@
++/* MOD: players the game plays itself (CPU players), a level each from 1 (it does not help much) to 8 (it does all
++   the work).
++
++   A CPU seat's controls are made here every frame, after the board's are read (read_inputs, mod_seats_read_inputs),
++   in the seat's own bytes: its inputs and presses, which the game reads as it reads a player's, so the seat plays as
++   a player would, on the turtle game's stages and the other game's alike, in TMNT, TMNT Arcade and the headless
++   runners the same, from the game's memory alone. Until the seat is in play its board's controls go on through (the
++   console's join presses its coin and attack there).
++
++   What it does, by its level (k_levels):
++   - It picks an enemy on the screen to beat: the nearest, within its reach of the players (a low level only those
++     near it or near a player, a high one anywhere on the screen), comes to it at its depth, a blow's length off,
++     facing it, and strikes, at its level's pace. A high level steps out of the way of an enemy striking at it.
++   - Hurt (its bars low), at a middling level or higher, it goes for food lying on the screen.
++   - With no enemy to beat it follows the players, a little behind the nearest; a high level (or one left alone)
++     walks on to the screen's right edge, where the screen moves on.
++   - A low level now and then stands about, and thinks again later; a high one thinks every frame or two.
++   - Stuck (its place the same for a while as it walks), it steps up or down out of the way.
++   - With no lives left it is out for three minutes; then, a player of the players' still in play, it comes back in
++     with a credit's lives (free), pressing attack as a player joining does. A CPU seat that has not been in the game
++     comes in at once, the same way (TMNT Arcade and the runners: the console's choice joins it by itself).
++
++   Its seats and levels: mod_cpu_set (the console's choice screen, console/menu.c), or TMNT_CPU=seat:level,... (seats
++   1 to 8), for TMNT Arcade and the tests; TMNT_CPU_COOL=frames shortens its three minutes out, TMNT_CPU_LOG logs
++   each seat in play every second and each CPU player's hurt. */
++#include "game.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CPU_LEFT    0x01u
++#define CPU_RIGHT   0x02u
++#define CPU_UP      0x04u
++#define CPU_DOWN    0x08u
++#define CPU_JUMP    0x10u
++#define CPU_ATTACK  0x20u
++
++#define SCREEN_LEFT     0x60    /* (the screen's edges in an object's screen_x, and where the players are held) */
++#define SCREEN_RIGHT    0x1A0
++#define WALK_LEFT       0x90
++#define WALK_RIGHT      0x160
++#define COOL_DOWN       cool_down() /* (out of lives: three minutes before it comes back) */
++
++typedef struct
++{
++	uint8_t think;          /* frames between its decisions */
++	uint8_t strike;         /* frames between its blows */
++	uint8_t idle;           /* in 100, how often a decision is to stand about */
++	uint16_t reach;         /* how far from it, or from a player, an enemy it goes for may be */
++	uint8_t depth;          /* how near its depth it must be to strike */
++	uint8_t dodges;         /* steps out of an enemy's blow */
++	uint8_t leads;          /* walks on with no enemy about, rather than following */
++	uint8_t hungry;         /* goes for food at this many bars or fewer (0: never) */
++	uint8_t shake;          /* held or down: frames between its presses to break free (8 frees it) */
++} cpu_level;
++
++static const cpu_level k_levels[9] = {
++	{ 0 },
++	{ 26, 40, 45, 48, 10, 0, 0, 0, 16 },
++	{ 20, 32, 35, 64, 9, 0, 0, 0, 12 },
++	{ 16, 26, 25, 88, 8, 0, 0, 3, 10 },
++	{ 12, 20, 15, 120, 7, 0, 0, 4, 8 },
++	{ 8, 15, 8, 170, 6, 1, 0, 4, 6 },
++	{ 6, 12, 4, 230, 5, 1, 1, 5, 4 },
++	{ 4, 10, 0, 320, 4, 1, 1, 6, 3 },
++	{ 2, 8, 0, 999, 4, 1, 1, 7, 2 },
++};
++
++typedef struct
++{
++	uint8_t level;          /* 0: a player's own seat */
++	uint8_t stick;          /* its directions held, from its last decision */
++	uint8_t wait;           /* frames to its next decision */
++	uint8_t strike_in;      /* frames to its next blow */
++	uint8_t aside;          /* frames left of a step out of the way, and which way */
++	uint8_t aside_way;
++	uint16_t still;         /* frames its place has stayed while it walked */
++	uint16_t last_x, last_y;
++	uint32_t cool;          /* frames out of lives, toward COOL_DOWN */
++	bool been_in;           /* it has been in this game */
++	uint8_t bars_were;      /* (TMNT_CPU_LOG: its bars last frame) */
++	uint8_t shaken;         /* held or down: frames since its last press */
++	uint8_t shake_way;
++	uint32_t random;
++} cpu_seat;
++
++static cpu_seat g_cpu[SEATS];
++static uint8_t g_danger[128 / 8];  /* kinds of object (not enemies) that have hurt a CPU player: kept clear of */
++static bool g_env_read;
++static uint8_t g_game_was;
++
++/* the frames out of lives before a CPU player comes back: three minutes (TMNT_CPU_COOL, frames, for tests) */
++static uint32_t cool_down(void)
++{
++	static uint32_t frames;
++
++	if (!frames)
++	{
++		const char *text = getenv("TMNT_CPU_COOL");
++
++		frames = text && atoi(text) > 0 ? (uint32_t)atoi(text) : 180u * 60u;
++	}
++	return frames;
++}
++
++static unsigned roll(cpu_seat *c, unsigned below)
++{
++	c->random = c->random * 1103515245u + 12345u;
++	return below ? ((c->random >> 16) & 0x7FFFu) % below : 0u;
++}
++
++void mod_cpu_set(unsigned seat, unsigned level)
++{
++	if (seat >= SEATS)
++		return;
++	memset(&g_cpu[seat], 0, sizeof(g_cpu[seat]));
++	g_cpu[seat].level = (uint8_t)(level > 8u ? 8u : level);
++	g_cpu[seat].random = 0x9E3779B9u * (seat + 1u);
++}
++
++unsigned mod_cpu_level(unsigned seat)
++{
++	return seat < SEATS ? g_cpu[seat].level : 0u;
++}
++
++/* frames left of a CPU seat's three minutes out (0: none) */
++unsigned mod_cpu_cool_left(unsigned seat)
++{
++	if (seat >= SEATS || !g_cpu[seat].level || !g_cpu[seat].cool)
++		return 0u;
++	return g_cpu[seat].cool >= COOL_DOWN ? 0u : COOL_DOWN - g_cpu[seat].cool;
++}
++
++/* TMNT_CPU=seat:level,... (seats 1 to 8) */
++static void read_env(void)
++{
++	const char *list = getenv("TMNT_CPU");
++
++	g_env_read = true;
++	while (list && *list)
++	{
++		char *end;
++		const long seat = strtol(list, &end, 10);
++
++		if (end == list || *end != ':')
++			break;
++		list = end + 1;
++		const long level = strtol(list, &end, 10);
++		if (end == list)
++			break;
++		if (seat >= 1 && seat <= (long)SEATS && level >= 0 && level <= 8)
++			mod_cpu_set((unsigned)(seat - 1), (unsigned)level);
++		list = *end == ',' ? end + 1 : end;
++	}
++}
++
++static bool seat_in_play(unsigned seat)
++{
++	return (players_in_play & (1u << seat)) != 0u && (OBJECT(SEAT_OBJECT(seat))->flags & 1u) != 0u;
++}
++
++/* whether a seat no CPU plays is in play: a player's */
++static bool a_player_in_play(void)
++{
++	for (unsigned seat = 0; seat < SEATS; seat++)
++		if (!g_cpu[seat].level && (players_in_play & (1u << seat)) != 0u)
++			return true;
++	return false;
++}
++
++static int sx(uint32_t object)
++{
++	return (int16_t)OBJECT(object)->screen_x;
++}
++
++static int sy(uint32_t object)
++{
++	return (int16_t)OBJECT(object)->screen_y;
++}
++
++static bool on_screen(uint32_t object)
++{
++	return sx(object) > SCREEN_LEFT + 4 && sx(object) < SCREEN_RIGHT - 4;
++}
++
++/* the half width of an object's body as its frame has it */
++static int half_width(uint32_t object)
++{
++	const uint32_t box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(object)->frame)->body_box;
++
++	return BODY_BOX(box)->half_width;
++}
++
++/* the directions toward a place, 'slack' pixels short of it either way counting as there */
++static uint8_t toward(uint32_t self, int x, int y, int slack_x, int slack_y)
++{
++	uint8_t stick = 0;
++
++	if (x > sx(self) + slack_x)
++		stick |= CPU_RIGHT;
++	else if (x < sx(self) - slack_x)
++		stick |= CPU_LEFT;
++	if (y > sy(self) + slack_y)
++		stick |= CPU_UP;
++	else if (y < sy(self) - slack_y)
++		stick |= CPU_DOWN;
++	return stick;
++}
++
++/* the nearest player's object in play but its own (0: none), and the furthest right's */
++static uint32_t nearest_player(unsigned seat, uint32_t *rightmost)
++{
++	const uint32_t self = SEAT_OBJECT(seat);
++	uint32_t best = 0, right = 0;
++	int best_distance = 0x7FFF;
++
++	for (unsigned other = 0; other < SEATS; other++)
++	{
++		const uint32_t object = SEAT_OBJECT(other);
++		int distance;
++
++		if (other == seat || !seat_in_play(other))
++			continue;
++		if (!right || sx(object) > sx(right))
++			right = object;
++		if (g_cpu[other].level)
++			continue;    /* (it follows the players, not the others the game plays) */
++		distance = abs(sx(object) - sx(self)) + abs(sy(object) - sy(self));
++		if (distance < best_distance)
++		{
++			best = object;
++			best_distance = distance;
++		}
++	}
++	if (rightmost)
++		*rightmost = right;
++	return best;
++}
++
++/* the enemy it goes for (0: none): the nearest on the screen within its level's reach of it, or of a player */
++static uint32_t pick_enemy(unsigned seat, const cpu_level *l, uint32_t player)
++{
++	const uint32_t self = SEAT_OBJECT(seat);
++	uint32_t best = 0;
++	int best_score = 0x7FFF;
++
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++	{
++		int kind, distance, from_player;
++
++		if ((OBJECT(object)->flags & 3u) != 3u || !on_screen(object))
++			continue;
++		kind = mod_cpu_target(object);
++		if (!kind)
++			continue;
++		distance = abs(sx(object) - sx(self)) + 2 * abs(sy(object) - sy(self));
++		from_player = player ? abs(sx(object) - sx(player)) + 2 * abs(sy(object) - sy(player)) : distance;
++		if (distance > l->reach && from_player > l->reach)
++			continue;
++		if (kind == 2)
++			distance += 160;    /* (a thing to strike, as a tree: after the enemies) */
++		if (distance < best_score)
++		{
++			best = object;
++			best_score = distance;
++		}
++	}
++	return best;
++}
++
++/* an enemy striking near it, at its depth (0: none) */
++static uint32_t striker_near(uint32_t self)
++{
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++		if ((OBJECT(object)->flags & 5u) == 5u && mod_cpu_target(object) == 1 && abs(sx(object) - sx(self)) < 44
++			&& abs(sy(object) - sy(self)) < 10)
++			return object;
++	return 0u;
++}
++
++/* the object nearest it, but players' (0: none) */
++static uint32_t nearest_object(uint32_t self)
++{
++	uint32_t near = 0;
++	int best = 0x7FFF;
++
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++		if ((OBJECT(object)->flags & 1u) && abs(sx(object) - sx(self)) + abs(sy(object) - sy(self)) < best)
++		{
++			best = abs(sx(object) - sx(self)) + abs(sy(object) - sy(self));
++			near = object;
++		}
++	return near;
++}
++
++/* hurt with no enemy the nearest: the nearest's kind is a danger from now on */
++static void learn_danger(uint32_t self)
++{
++	const uint32_t near = nearest_object(self);
++
++	if (near && (OBJECT(near)->flags & 2u) == 0u && abs(sx(near) - sx(self)) < 40 && abs(sy(near) - sy(self)) < 24
++		&& (OBJECT(near)->kind & 0x7Fu) != 0x7Du && (OBJECT(near)->kind & 0x7Fu) != 0x7Eu)
++		g_danger[(OBJECT(near)->kind & 0x7Fu) >> 3] |= (uint8_t)(1u << (OBJECT(near)->kind & 7u));
++}
++
++/* a danger near it (0: none) */
++static uint32_t danger_near(uint32_t self)
++{
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++		if ((OBJECT(object)->flags & 3u) == 1u && (g_danger[(OBJECT(object)->kind & 0x7Fu) >> 3] >> (OBJECT(object)->kind & 7u) & 1u)
++			&& abs(sx(object) - sx(self)) < 40 && abs(sy(object) - sy(self)) < 16)
++			return object;
++	return 0u;
++}
++
++/* whether enemies are close on both its sides, at its depth: it steps out from between them */
++static bool pinched(uint32_t self)
++{
++	bool left = false, right = false;
++
++	for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40); object += 0x50u)
++		if ((OBJECT(object)->flags & 3u) == 3u && mod_cpu_target(object) == 1 && abs(sy(object) - sy(self)) < 10
++			&& abs(sx(object) - sx(self)) < 52)
++		{
++			left = left || sx(object) < sx(self);
++			right = right || sx(object) >= sx(self);
++		}
++	return left && right;
++}
++
++/* its controls for this frame, in play */
++static uint8_t play(unsigned seat, cpu_seat *c)
++{
++	const cpu_level *l = &k_levels[c->level];
++	const uint32_t self = SEAT_OBJECT(seat);
++	const bool standing = OBJECT(self)->routine <= 1u;
++	uint32_t rightmost = 0, player = nearest_player(seat, &rightmost), enemy, food, danger;
++	uint8_t stick = c->stick, buttons = 0;
++
++	/* (stuck: its place the same while it walks) */
++	if (c->stick && standing && sx(self) == c->last_x && sy(self) == c->last_y)
++	{
++		if (++c->still > 40u)
++		{
++			c->aside = 30u;
++			c->aside_way = sy(self) > 0x58 ? CPU_DOWN : CPU_UP;
++			c->still = 0;
++		}
++	}
++	else
++		c->still = 0;
++	c->last_x = (uint16_t)sx(self);
++	c->last_y = (uint16_t)sy(self);
++
++	if (c->strike_in)
++		c->strike_in--;
++	if (OBJECT(self)->routine == 4u)
++	{
++		/* (hit, held or down: presses, the stick one way and the other with attack, to break free) */
++		c->stick = 0;
++		if (++c->shaken < l->shake)
++			return 0;
++		c->shaken = 0;
++		c->shake_way ^= 1u;
++		return c->shake_way ? (uint8_t)(CPU_LEFT | CPU_ATTACK) : CPU_RIGHT;
++	}
++	if (c->aside)
++	{
++		c->aside--;
++		return (uint8_t)(c->aside_way | (c->stick & (CPU_LEFT | CPU_RIGHT)));
++	}
++	if (l->dodges && standing && (danger = danger_near(self)) != 0u)
++	{
++		/* (a danger: away from it, in depth, and across) */
++		c->aside = 10u;
++		c->aside_way = (uint8_t)((sy(danger) <= sy(self) ? CPU_UP : CPU_DOWN) | (sx(danger) <= sx(self) ? CPU_RIGHT : CPU_LEFT));
++		return c->aside_way;
++	}
++	if (l->dodges && standing && (pinched(self) || (striker_near(self) && roll(c, 100) < 30u)))
++	{
++		c->aside = 14u;
++		c->aside_way = sy(self) > 0x58 ? CPU_DOWN : CPU_UP;
++		return c->aside_way;
++	}
++	if (c->wait)
++	{
++		c->wait--;
++		enemy = 0;
++	}
++	else
++	{
++		c->wait = (uint8_t)(l->think + roll(c, l->think / 2u + 1u));
++		if (roll(c, 100) < l->idle)
++		{
++			c->stick = 0;
++			return 0;
++		}
++		food = l->hungry && PLAYER(SEAT_RECORD(seat))->health_bars <= l->hungry ? mod_pickup_food_lying(self) : 0u;
++		enemy = food ? 0u : pick_enemy(seat, l, player);
++		if (food)
++			stick = toward(self, sx(food), sy(food), 3, 2);
++		else if (enemy)
++		{
++			/* (a blow's length off its side it stands on, at its depth) */
++			const int off = half_width(enemy) + 16;
++			const int side = sx(self) < sx(enemy) ? -1 : 1;
++
++			stick = toward(self, sx(enemy) + side * off, sy(enemy), 6, l->depth / 2);
++		}
++		else if (l->leads || !player)
++			stick = toward(self, WALK_RIGHT + 8, sy(self), 4, 0);    /* (on: to the right edge, where the screen moves) */
++		else
++		{
++			const int behind = sx(player) - 36 < WALK_LEFT ? WALK_LEFT : sx(player) - 36;
++
++			stick = toward(self, rightmost && sx(rightmost) >= WALK_RIGHT - 8 ? sx(rightmost) - 24 : behind, sy(player),
++				20, 12);
++		}
++		c->stick = stick;
++	}
++
++	/* (striking: of the enemies at its depth within a blow's length, either side, the nearest, one swinging at it
++	   counting as nearer; faced first) */
++	{
++		uint32_t best = 0;
++		int best_dx = 0, best_score = 0x7FFF;
++
++		for (uint32_t object = OBJECT_ADDRESS(4); object < OBJECT_ADDRESS(40) && standing; object += 0x50u)
++		{
++			int dx, dy, score;
++
++			if ((OBJECT(object)->flags & 3u) != 3u || !mod_cpu_target(object) || !on_screen(object))
++				continue;
++			dx = sx(object) - sx(self);
++			dy = sy(object) - sy(self);
++			if (abs(dy) > l->depth || abs(dx) > half_width(object) + 30)
++				continue;
++			score = abs(dx) - ((OBJECT(object)->flags & 4u) ? 24 : 0) + (mod_cpu_target(object) == 2 ? 200 : 0);
++			if (score < best_score)
++			{
++				best = object;
++				best_dx = dx;
++				best_score = score;
++			}
++		}
++		if (best)
++		{
++			if ((best_dx < 0) != ((OBJECT(self)->flags & 0x40u) != 0u))
++				stick = best_dx < 0 ? CPU_LEFT : CPU_RIGHT;    /* (turns to it) */
++			else
++			{
++				stick &= (uint8_t)~(CPU_LEFT | CPU_RIGHT);     /* (stands, and strikes at its pace) */
++				if (!c->strike_in)
++				{
++					buttons |= CPU_ATTACK;
++					c->strike_in = (uint8_t)(l->strike + roll(c, l->strike / 3u + 1u));
++				}
++			}
++		}
++	}
++	return (uint8_t)(stick | buttons);
++}
++
++/* every frame, after the board's controls are read: the CPU seats' own */
++void mod_cpu_inputs(void)
++{
++	if (!g_env_read)
++		read_env();
++	if (game_on == 0u)
++	{
++		if (g_game_was)
++			for (unsigned seat = 0; seat < SEATS; seat++)
++			{
++				g_cpu[seat].been_in = false;
++				g_cpu[seat].cool = 0;
++			}
++		g_game_was = 0;
++		return;
++	}
++	g_game_was = 1;
++	for (unsigned seat = 0; seat < SEATS; seat++)
++	{
++		cpu_seat *c = &g_cpu[seat];
++		const uint32_t bank = SEAT_BANK_OF(seat);
++		const uint32_t inputs = player_inputs_ADDRESS + bank + (seat & 3u);
++		const uint32_t record = SEAT_RECORD(seat);
++		uint8_t made;
++
++		if (getenv("TMNT_CPU_LOG") && frame_count % 60u == 0u && (players_in_play & (1u << seat)) != 0u)
++		{
++			const uint32_t self = SEAT_OBJECT(seat);
++
++			fprintf(stderr, "cpu %u frame %u: level %u at %d,%d routine %u bars %u lives %x score %x, inputs %02x\n",
++				seat + 1u, (unsigned)frame_count, c->level, sx(self), sy(self), OBJECT(self)->routine,
++				PLAYER(record)->health_bars, PLAYER(record)->lives, (unsigned)PLAYER(record)->score, RAM8(inputs));
++		}
++		if (!c->level)
++			continue;
++		if ((players_in_play & (1u << seat)) == 0u)
++		{
++			/* (out: in at once the first time, after three minutes once its lives are spent; a player still in) */
++			if (PLAYER(record)->lives == 0u && (players_joining & (1u << seat)) == 0u)
++			{
++				if (c->been_in && c->cool < COOL_DOWN)
++					c->cool++;
++				if ((!c->been_in || c->cool >= COOL_DOWN) && a_player_in_play())
++				{
++					PLAYER(record)->lives = lives_per_credit ? lives_per_credit : 3u;
++					c->cool = 0;
++				}
++			}
++			if (PLAYER(record)->lives != 0u && (players_joining & (1u << seat)) == 0u)
++			{
++				/* (a press of attack, as a player joining: alternate frames) */
++				made = (RAM8(player_inputs_last_frame_ADDRESS + bank + (seat & 3u)) & CPU_ATTACK) ? 0u : CPU_ATTACK;
++				RAM8(inputs) = made;
++				RAM8(player_presses_ADDRESS + bank + (seat & 3u)) =
++					made & (uint8_t)~RAM8(player_inputs_last_frame_ADDRESS + bank + (seat & 3u));
++			}
++			continue;
++		}
++		c->been_in = true;
++		c->cool = 0;
++		made = play(seat, c);
++		if (PLAYER(record)->health_bars < c->bars_were)
++		{
++			const uint32_t self = SEAT_OBJECT(seat), near = nearest_object(self);
++
++			learn_danger(self);
++			if (getenv("TMNT_CPU_LOG"))
++				fprintf(stderr, "cpu %u frame %u: hurt to %u bars at %d,%d; nearest object %u kind %02x flags %02x at %+d,%+d\n",
++					seat + 1u, (unsigned)frame_count, PLAYER(record)->health_bars, sx(self), sy(self),
++					near ? (unsigned)((near - OBJECT_ADDRESS(0)) / 0x50u) : 0u, near ? OBJECT(near)->kind : 0u,
++					near ? OBJECT(near)->flags : 0u, near ? sx(near) - sx(self) : 0, near ? sy(near) - sy(self) : 0);
++		}
++		c->bars_were = PLAYER(record)->health_bars;
++		RAM8(inputs) = made;
++		RAM8(player_presses_ADDRESS + bank + (seat & 3u)) =
++			made & (uint8_t)~RAM8(player_inputs_last_frame_ADDRESS + bank + (seat & 3u));
++	}
++}
 diff --git a/src/system/mod_ranking.c b/src/system/mod_ranking.c
 new file mode 100644
 index 0000000..6798f85

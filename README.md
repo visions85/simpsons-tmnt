@@ -40,6 +40,26 @@ row of eight boxes. In a game, START brings in another player at once, on their 
 one; a player out of lives who presses START chooses again ("1P < LISA >", left and right, attack or START), as
 the console's continue does with turtles. Without the other game's data, the choice is the four turtles as ever.
 
+**CPU players** (`src/system/mod_cpu.c`) are seats the game plays itself, each at a level from 1 (it does not help
+much) to 8 (it does all the work). On the choice, a player who has not picked yet presses **down**: a CPU player comes
+in on the first free seat, on a character no one has, at the level the last one was given. That player sets it up:
+left and right its character, up and down its level, attack or START picks it, jump takes it away; its tag under the
+character is C and its level (C8), in its seat's colour. Up sets up again the last CPU player picked. The seat's own
+controller takes it over with START or attack. The game starts once everyone in has picked, a player among them, and
+the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:character,...`, `cpu_level=`). Not in
+RONIN or a LAN game.
+
+In a game a CPU player makes its own controls each frame, from the game's memory, as a player's would come: it goes for
+the nearest enemy on the screen within its level's reach (a low level only those near it or a player), comes to its
+depth a blow's length off, faces it and strikes, the nearest of those in reach first, one swinging at it sooner; it
+breaks free when held; a higher level steps out from between two enemies and out of a blow's way, goes for food when
+hurt, and keeps clear of the kinds of things that have hurt a CPU player before; with no enemy about it follows the
+players (a high level walks on to the screen's right edge). The levels differ in how often it thinks, how fast it
+strikes, how far it goes for an enemy and how often it stands about. Alone, on the turtles' first stage it lasts
+about 5,800 frames at level 1 and 8,200 at level 8 (scores 9 and 31); on Springfield as Marge 6,400 and 21,000. Out
+of lives it comes back by itself three minutes later, with a credit's lives, while a player is in the game; its box
+does not ask for START meanwhile.
+
 **The title** chooses the game: on the menu's title, **left and right** switch between the turtle game's title and
 the other game's, **THE SIMPSONS**, with its music, and so between the two games' stages. The other game's title is
 its own attract's title screen (`mod/tools/simptitle.py`, from its ROM set: its sky, its two layers of clouds
@@ -111,7 +131,9 @@ Insert a coin (keys 5 to 8, one a player; players 5 to 8 their game controllers'
 and is not in play, left and right go through the eight characters; the name shows under the player's box, with the
 character's picture and icon. Each character is had by one player at a time: a choice steps past the ones the others
 have. Attack (Z) or jump (X) brings the character in. A player who joins later picks the same way. Up and down
-choose the game there (GAME TURTLES or SIMPSONS). The cross-game enemies are as they were before TMNT had the switch: the Foot soldiers on the
+choose the game there (GAME TURTLES or SIMPSONS). CPU players are set with `TMNT_CPU=seat:level,...` (seats 1 to 8;
+`TMNT_CPU=2:8,3:1`): they come in as soon as a player is in the game (`TMNT_CPU_COOL=` frames shortens their three
+minutes out, `TMNT_CPU_LOG=1` logs them, for tests). The cross-game enemies are as they were before TMNT had the switch: the Foot soldiers on the
 other game's stages, and the goons on the turtle game's with `TMNT_GOONS=1`.
 
 ## The characters
@@ -1130,6 +1152,9 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
                               20:9 (console_four.txt, stages_wide.txt), and the menu's title switched between the
                               two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
                               attract switched between the two games' (title_arcade.txt)
+mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8 (cpu_alone.txt; 8 scores more), one
+                              out of lives coming back (cpu_beside.txt), and two set up on TMNT's choice
+                              (console_cpu.txt) in the game at their levels
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -1157,6 +1182,9 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
+- CPU players do not jump (over things or to strike), take or throw weapons or things, team up, or go for the turtle
+  game's pizza; they come back from game over free, past SPLINTER WAY's limit on continues; a seat of theirs is
+  theirs for the game (its controller takes it over only on the choice).
 - The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but
   a third of that is the cells each sprite's alignment leaves unused between the others': about 16,000, room for
   some 2,800 sprites of two by two cells (the converter says how much is left as it ends). More pictures go there,

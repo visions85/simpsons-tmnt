@@ -1,0 +1,3 @@
+# MOD test: a game started by player 1, who then stands (mod/tests/check_cpu.sh: a CPU player on seat 1 plays it alone)
+700 press coin1
+760 press jump1
