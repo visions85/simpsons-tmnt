@@ -1709,7 +1709,7 @@ index a549029..99af129 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..3a4cef0 100644
+index a0895c2..a826fbd 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -1720,7 +1720,7 @@ index a0895c2..3a4cef0 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,370 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,374 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -2066,6 +2066,10 @@ index a0895c2..3a4cef0 100644
 +uint32_t mod_team_block(void);
 +/* whether the turtles have pictures of carrying a thing overhead (mod/tools/build_simpsons.py, turtle_carry_block) */
 +bool mod_turtle_carry_pictures(void);
++/* whether the turtles have pictures with the weapon (6 to 8) in hand (turtle_weapon_block), and how long into its use
++   it strikes or shoots */
++bool mod_turtle_weapon_pictures(unsigned weapon);
++unsigned mod_turtle_weapon_delay(unsigned weapon);
 +void mod_team_frame(void);
 +bool mod_team_turtle(uint32_t object, uint32_t inputs, uint32_t presses);
 +unsigned mod_team_blow(uint32_t object);
@@ -2482,10 +2486,10 @@ index 0000000..1939437
 +}
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..a95fd3c
+index 0000000..66c7025
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,634 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -2589,6 +2593,38 @@ index 0000000..a95fd3c
 +	return carry_block() != 0u;
 +}
 +
++/* the turtles' sets with a weapon in hand: its address after the carrying sets' (mod/tools/build_simpsons.py,
++   turtle_weapon_block); 0 without, where their pictures were not made */
++static uint32_t weapon_block(void)
++{
++	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_GOON_TYPES + 8u) : 0u;
++}
++
++/* a turtle's record with the weapon (6 to 8): its set's start and end, its copy, how long into the weapon's use it
++   strikes or shoots, its attacks' table (12 of: its attack animation in the program, the use shown in its place);
++   0 for a weapon it has no pictures with */
++static uint32_t turtle_weapon(unsigned character, unsigned weapon)
++{
++	uint32_t record;
++
++	if (character >= 4u || weapon < 6u || weapon > 8u || weapon_block() == 0u)
++		return 0u;
++	record = weapon_block() + 20u * (4u * (weapon - 6u) + character);
++	return read32(record + 8u) != 0u ? record : 0u;
++}
++
++bool mod_turtle_weapon_pictures(unsigned weapon)
++{
++	return turtle_weapon(0u, weapon) != 0u;
++}
++
++unsigned mod_turtle_weapon_delay(unsigned weapon)
++{
++	const uint32_t record = turtle_weapon(0u, weapon);
++
++	return record != 0u ? read32(record + 12u) : 0u;
++}
++
 +uint32_t mod_pickups_block(void)
 +{
 +	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 4u) : 0u;
@@ -2602,9 +2638,10 @@ index 0000000..a95fd3c
 +void mod_take_weapon(uint32_t player, unsigned weapon)
 +{
 +	player &= 7u;
-+	/* (a turtle has no pictures with the mop or the hammer: it takes the slingshot, whose pellet is a thing of its
-+	   own, and what is carried over the head) */
-+	if (mod_pickups_block() == 0u || weapon < 6u || weapon > MOD_HELD_OBSTACLE || (mod_player_character[player] < 4u && weapon < 8u))
++	/* (a turtle takes the slingshot, whose pellet is a thing of its own, a weapon it has pictures with in hand (the
++	   mop), and what is carried over the head) */
++	if (mod_pickups_block() == 0u || weapon < 6u || weapon > MOD_HELD_OBSTACLE
++		|| (mod_player_character[player] < 4u && weapon < 8u && !mod_turtle_weapon_pictures(weapon)))
 +		return;
 +	g_weapon[player] = (uint8_t)weapon;
 +	g_weapon_uses[player] = (uint8_t)read32(mod_pickups_block() + MOD_PICKUPS_WEAPONS + 16u * (weapon - 6u) + 8u);
@@ -2650,7 +2687,7 @@ index 0000000..a95fd3c
 +uint32_t mod_animation(uint32_t player, uint32_t animation)
 +{
 +	const unsigned character = mod_player_character[player & 7u];
-+	uint32_t record, copy, start, end;
++	uint32_t record, copy, start, end, armed;
 +
 +	/* a player the goon holds: for the turtle's animation held by a Foot soldier, who is drawn in it, a turtle shows
 +	   it without him, and an extra character, whom the goon's own animation shows held, one with nothing to see
@@ -2672,6 +2709,17 @@ index 0000000..a95fd3c
 +		start = read32(own);
 +		end = read32(own + 4u);
 +		return animation >= start && animation < end ? animation - start + read32(own + 8u) : animation;
++	}
++	/* a turtle with a weapon in hand that it has pictures with: its own set's copy with them, standing, walking and
++	   jumping with it and every attack the weapon's use (mod/tools/build_simpsons.py, turtle_weapon_block) */
++	if ((armed = turtle_weapon(character, g_weapon[player & 7u])) != 0u)
++	{
++		for (unsigned move = 0; move < 12u; move++)    /* (an attack: the weapon's use) */
++			if (read32(read32(armed + 16u) + 8u * move) == animation && animation != 0u)
++				return read32(read32(armed + 16u) + 8u * move + 4u);
++		start = read32(armed);
++		end = read32(armed + 4u);
++		return animation >= start && animation < end ? animation - start + read32(armed + 8u) : animation;
 +	}
 +	if (character < 4u || !mod_characters_available())
 +		return animation;
@@ -6689,10 +6737,10 @@ index 76cab4e..165d3d7 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..ac38c9a
+index 0000000..ac8d85d
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23350 @@
+@@ -0,0 +1,23352 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -10713,10 +10761,10 @@ index 0000000..ac38c9a
 +
 +static bool animal(unsigned type)
 +{
-+	return (type >= 37u && type <= 44u) || (type >= 46u && type <= 49u) || type == 53u || type == 54u || type == 62u
-+		|| (type >= 65u && type <= 67u) || (type >= 69u && type <= 72u) || type == 74u || (type >= 78u && type <= 84u)
++	return (type >= 37u && type <= 44u) || (type >= 46u && type <= 49u) || type == 53u || type == 54u || type == 56u
++		|| type == 62u || (type >= 65u && type <= 67u) || (type >= 69u && type <= 72u) || type == 74u || (type >= 78u && type <= 84u)
 +		|| type == 95u || type == 96u || type == 108u || type == 109u;
-+	/* (108 Smithers's bomb to throw back, 109 Channel 6's moon set's prop; 40 the bluebird, 41 the rabbit that stands about, 42 to 44, 46 to 48, 53 and 54 things, 49 the car's top, 62 a
++	/* (108 Smithers's bomb to throw back, 109 Channel 6's moon set's prop; 40 the bluebird, 41 the rabbit that stands about, 42 to 44, 46 to 48, 53, 54 and 56 things, 49 the car's top, 62 a
 +	   cemetery barrel's body, 65 to 67 Moe's Tavern's things, 69 to 72 and 74 Springfield Butte's, 78 to 84 Dreamland's
 +	   letters, 95 and 96 Channel 6's telephone and throwing star) */
 +}
@@ -10725,9 +10773,9 @@ index 0000000..ac38c9a
 +   and carried; the next is it flying, and 00 the burst it ends in) */
 +static bool obstacle(unsigned type)
 +{
-+	/* (53 and 54 Krustyland's ball and soda can; 65 to 67 Moe's Tavern's crate and two things; 69 to 72 Springfield
++	/* (53 and 54 Krustyland's ball and soda can, 56 the drink its stall hands out; 65 to 67 Moe's Tavern's crate and two things; 69 to 72 Springfield
 +	   Butte's rock, boulder, tree stump and stone, 74 its beehive; 78 to 84 Dreamland's letters) */
-+	return (type >= 42u && type <= 44u) || (type >= 46u && type <= 48u) || type == 53u || type == 54u
++	return (type >= 42u && type <= 44u) || (type >= 46u && type <= 48u) || type == 53u || type == 54u || type == 56u
 +		|| (type >= 65u && type <= 67u) || (type >= 69u && type <= 72u) || type == 74u || (type >= 78u && type <= 84u)
 +		|| type == 95u || type == 96u   /* (Channel 6's telephone and throwing star) */
 +		|| type == 108u                 /* (the power plant's: Smithers's bomb to throw back at him) */
@@ -14000,12 +14048,14 @@ index 0000000..ac38c9a
 +
 +static uint32_t stage_end(void)
 +{
-+	/* (the third stage's parts and the fourth: where their camera is, at most where its record goes furthest; their
-+	   closing scenes may have pushed it back: Moe's Tavern's walks the players left) */
-+	if (mod_forest() || mod_cemetery() || mod_moes() || mod_butte() || mod_dreamland() || mod_channel6() || mod_power_plant())
-+		return (uint32_t)((mod_simpsons_camera_x() < mod_simpsons_camera_most() ? mod_simpsons_camera_x() : mod_simpsons_camera_most())
-+			+ 32) << 8;
-+	return mod_krustyland() ? KRUSTYLAND_END : SPRINGFIELD_END;
++	/* (where the camera is, at most where its record goes furthest: the third stage's parts and the fourth, whose
++	   closing scenes may have pushed it back (Moe's Tavern's walks the players left); and Springfield and Krustyland,
++	   at most their ends, whose players may have walked it back from there once the boss was in, before their
++	   controls were cut: else the screen never comes to its end, and the stage never ends) */
++	const int most = mod_forest() || mod_cemetery() || mod_moes() || mod_butte() || mod_dreamland() || mod_channel6()
++		|| mod_power_plant() ? mod_simpsons_camera_most() : (int)((mod_krustyland() ? KRUSTYLAND_END : SPRINGFIELD_END) >> 8) - 32;
++
++	return (uint32_t)((mod_simpsons_camera_x() < most ? mod_simpsons_camera_x() : most) + 32) << 8;
 +}
 +
 +uint32_t mod_scroll_end(uint32_t end)
@@ -30045,10 +30095,10 @@ index 0000000..ac38c9a
 +}
 diff --git a/src/objects/mod_pickups.c b/src/objects/mod_pickups.c
 new file mode 100644
-index 0000000..818a87e
+index 0000000..4f54ce8
 --- /dev/null
 +++ b/src/objects/mod_pickups.c
-@@ -0,0 +1,924 @@
+@@ -0,0 +1,958 @@
 +/**
 + *    Name:        mod_pickups.c
 + *    Description: MOD: the other game's things to pick up: its food, and its three weapons for the extra characters
@@ -30065,9 +30115,12 @@ index 0000000..818a87e
 + *              or the slingshot's shot, whose pellet flies straight ahead at 10 a frame until it hits an enemy
 + *              or leaves the screen. The slingshot has 20 shots; the mop and the hammer last, through blows too,
 + *              until the player throws them away (jump and attack together): the weapon flies ahead at 3 a
-+ *              frame and hits as hard as a swing. A new stage starts without them. A turtle has no pictures with
-+ *              one: it takes only the slingshot, which shows nothing in its hand and shoots with its own attack,
-+ *              so with turtles alone in the game the slingshot is the one weapon that comes. What is carried
++ *              frame and hits as hard as a swing. A new stage starts without them. A turtle takes the slingshot
++ *              and, where its pictures with them were made (mod/tools/build_simpsons.py, turtle_weapon_block),
++ *              the mop, which it holds, swings and shoots with in its pictures; it never takes the hammer, which
++ *              it has none with. Without them it takes only the slingshot, which shows nothing in its hand and
++ *              shoots with its own attack. With turtles alone in the game only the weapons they take come; a
++ *              turtle drops its weapon (jump and attack together), having no throw of one. What is carried
 + *              over the head (an animal, a thing of a scene's: objects/mod_goon.c) a turtle carries and throws
 + *              too, walking and attacking as it always does.
 + *    Where they come from is this mod's: the turtle game's stages have no places for them, so a beaten enemy
@@ -30137,6 +30190,15 @@ index 0000000..818a87e
 +static bool in_play(unsigned player)
 +{
 +	return (players_in_play & (1u << player)) != 0u && OBJECT(SEAT_OBJECT(player))->flags != 0u;
++}
++
++static void turtle_stands_again(uint32_t turtle);
++
++/* whether a turtle takes the weapon (a weapon's 'what': 0 the mop, 1 the hammer, 2 the slingshot): the slingshot,
++   whose pellet is a thing of its own, and one the turtles have pictures with in hand */
++static bool turtle_takes(unsigned weapon)
++{
++	return weapon == 2u || mod_turtle_weapon_pictures(6u + weapon);
 +}
 +
 +static bool extra_character_in_play(void)
@@ -30268,15 +30330,17 @@ index 0000000..818a87e
 +	{
 +		if (random_below(4u, object) != 0u)
 +			return;
-+		/* (a weapon one time in three; with only turtles in the game, the one they can take, the slingshot) */
++		/* (a weapon one time in three; with only turtles in the game, one they can take: the slingshot, or the mop
++		   where they have pictures with it) */
 +		if (random_below(3u, object) == 0u)
-+			what = WEAPON | (extra_character_in_play() ? (unsigned)random_below(3u, object) : 2u);
++			what = WEAPON | (extra_character_in_play() ? (unsigned)random_below(3u, object)
++				: turtle_takes(0u) && random_below(2u, object) == 0u ? 0u : 2u);
 +		else if (random_below(4u, object) == 0u)
 +			what = (unsigned)random_below((uint16_t)foods(), object);
 +		else
 +			what = foods() + (unsigned)random_below((uint16_t)jumping_foods(), object);
 +	}
-+	if (what & WEAPON ? (what & 3u) > 2u || (!extra_character_in_play() && (what & 3u) != 2u) : what >= foods() + jumping_foods())
++	if (what & WEAPON ? (what & 3u) > 2u || (!extra_character_in_play() && !turtle_takes(what & 3u)) : what >= foods() + jumping_foods())
 +		return;
 +	if ((made = start(object, what, FALLING)) == 0u)
 +		return;
@@ -30421,7 +30485,11 @@ index 0000000..818a87e
 +	uint8_t sound = 0x19u;          /* (the turtle game's sound of the pizza taken) */
 +
 +	if (p->what & WEAPON)
++	{
 +		mod_take_weapon(player, 6u + (p->what & 3u));
++		if (mod_player_character[player] < 4u && mod_turtle_weapon_pictures(6u + (p->what & 3u)))
++			turtle_stands_again(turtle);    /* (a turtle with pictures of it in hand shows them from now) */
++	}
 +	else
 +	{
 +		/* what it gives of a life of 40 there, of the 10 bars here, a bar at least */
@@ -30574,12 +30642,20 @@ index 0000000..818a87e
 +	if (weapon == 0u)
 +		return;
 +	if (mod_player_character[player] < 4u)  /* (a turtle: its own attack, with what it carries thrown, or the slingshot's
-+	                                           pellet shot, 8 frames into it) */
++	                                           pellet shot, 8 frames into it; with its pictures of the slingshot, at
++	                                           their shot, and with the mop's, the mop's swing) */
 +	{
 +		if (weapon >= MOD_HELD_ANIMAL)
 +			g_animal_in[player] = 8u;
 +		else if (weapon == 8u)
-+			g_shot_in[player] = 8u;
++			g_shot_in[player] = (uint8_t)(mod_turtle_weapon_pictures(8u) ? 1u + mod_turtle_weapon_delay(8u) : 8u);
++		else if (weapon == 6u)
++		{
++			if (mod_springfield())
++				OBJECT(turtle)->damage = (uint16_t)(2u * OBJECT(turtle)->damage);
++			if (!mod_sound_command(MOD_SOUND_MOP))
++				mod_sound_play(MOD_EFFECT_MOP);
++		}
 +		return;
 +	}
 +	if (logging())
@@ -30672,6 +30748,8 @@ index 0000000..818a87e
 +	if (weapon != 0u && (pressed & 0x30u) == 0x30u && is_turtle)    /* (a turtle has no throw of a weapon's: it drops it) */
 +	{
 +		mod_lose_weapon(player);
++		if (mod_turtle_weapon_pictures(weapon))
++			turtle_stands_again(turtle);    /* (... and its own pictures again) */
 +		return 1u;
 +	}
 +	if (weapon != 0u && (pressed & 0x30u) == 0x30u)
@@ -30694,7 +30772,7 @@ index 0000000..818a87e
 +
 +			if (OBJECT(object)->flags == 0u || (OBJECT(object)->kind & 0x7Fu) != PICKUP_KIND || (p->what & (WEAPON | PELLET)) != WEAPON
 +				|| (OBJECT(object)->routine != LYING && (OBJECT(object)->routine != FALLING || p->bounces >= 3u))
-+				|| !reaches(object, turtle) || (is_turtle && (p->what & 3u) != 2u))     /* (a turtle: the slingshot only) */
++				|| !reaches(object, turtle) || (is_turtle && !turtle_takes(p->what & 3u)))
 +				continue;
 +			taken(object, p, player);
 +			return 1u;
@@ -30713,8 +30791,10 @@ index 0000000..818a87e
 +	if (pellet == 0u)
 +		return;
 +	OBJECT(pellet)->x += (uint32_t)((left ? -4 : 4) * 256);
-+	/* (from the height the character shoots from; a turtle, from 32 up) */
-+	OBJECT(pellet)->height = (uint16_t)(OBJECT(turtle)->height + ((mod_player_character[player] < 4u ? 32u
++	/* (from the height the character shoots from; a turtle, from 32 up, or from its slingshot's fork, 44 up, in its
++	   pictures with it) */
++	OBJECT(pellet)->height = (uint16_t)(OBJECT(turtle)->height + ((mod_player_character[player] < 4u
++		? (mod_turtle_weapon_pictures(8u) ? 44u : 32u)
 +		: DATA32(mod_pickups_block() + MOD_PICKUPS_HEIGHTS + 4u * (mod_player_character[player] & 3u))) << 8));
 +	OBJECT(pellet)->x_speed = (int16_t)((left ? -1 : 1) * (weapon ? 0x300 : 0xA00));
 +	OBJECT(pellet)->flags = (uint8_t)(0x80u | (left ? 0x40u : 0u));
@@ -30836,7 +30916,11 @@ index 0000000..818a87e
 +		/* (a turtle's slingshot is gone with its last shot, once that attack is over) */
 +		if (mod_player_character[player] < 4u && mod_weapon(player) == 8u && mod_weapon_uses(player) == 0u && g_shot_in[player] == 0u
 +			&& OBJECT(SEAT_OBJECT(player))->routine != 3u)
++		{
 +			mod_lose_weapon(player);
++			if (mod_turtle_weapon_pictures(8u))
++				turtle_stands_again(SEAT_OBJECT(player));    /* (its own pictures again) */
++		}
 +		/* (hit, it lets go of what it carries, as there: player_hurt_end, player_drop_held; the thing drops, a thing to
 +		   throw lies again and an animal runs off: objects/mod_goon.c) */
 +		if (mod_weapon(player) >= MOD_HELD_ANIMAL && g_animal_in[player] == 0u && OBJECT(SEAT_OBJECT(player))->routine == 4u)

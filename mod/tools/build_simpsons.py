@@ -1137,9 +1137,10 @@ def carry_pictures():
     return [np.load(path).astype(np.uint8) for path in paths]
 
 
-def carry_list(bank, pens, row):
-    """A picture of carrying as a sprite list from its point: two by two cells each (what the bank's gaps have room
-    for), in the turtle's own palette row and colours, with the turtle's own sprites' bit 7 (pen 15 its shadow)"""
+def carry_list(bank, pens, row, point=CARRY_POINT):
+    """A picture of carrying (or of a weapon in hand: 'point' where the turtle's point is in it) as a sprite list
+    from its point: two by two cells each (what the bank's gaps have room for), in the turtle's own palette row and
+    colours, with the turtle's own sprites' bit 7 (pen 15 its shadow)"""
     ys, xs = np.nonzero(pens)
     top, left = ys.min(), xs.min()
     entries = []
@@ -1153,8 +1154,39 @@ def carry_list(bank, pens, row):
             code = CELL_BASE + bank.place(sub, BOARD_PAGE)
             colour = 0x80 | (row & 15) | ((code >> 13) & 7) << 4
             entries.append(struct.pack('>BBBBhh', SIZE_CODE[(2, 2)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour, 0,
-                                       x - CARRY_POINT[0], CARRY_POINT[1] - y))
+                                       x - point[0], point[1] - y))
     return entries
+
+
+def turtle_set_copy(p, turtle, where):
+    """A turtle's own set copied to 'where' (its pointers moved with it): the copy, the set's start and end, its
+    slots and animations' frames (walk_set), each animation by the slot that first plays it (its chain too), and the
+    turtle's own palette row (its standing frame's)"""
+    start = SET_STARTS[turtle]
+    pointers, slots, runs, end = walk_set(p, start, turtle)
+    limit = SET_STARTS[turtle + 1] if turtle < 3 else end
+    end = max(end, limit) if turtle < 3 else end
+    delta = where - start
+    copy = bytearray(p[start:end])
+    for place in pointers:
+        target = T.u32(p, place)
+        if not start <= target < end:
+            raise SystemExit(f"turtle {turtle}: a pointer at {place:06X} leaves the set ({target:06X})")
+        struct.pack_into('>I', copy, place - start, target + delta)
+    row = p[T.u32(p, runs[slots[(0, 0)]][0] + 2) + 2] & 0x0F
+    reach = {}
+    for slot in sorted(slots):
+        pending = [slots[slot]]
+        while pending:
+            a = pending.pop()
+            if a in reach or a not in runs:
+                continue
+            reach[a] = slot
+            last = runs[a][-1]
+            marker = last + (18 if T.s16(p, last + 8) >= 0 else 10)
+            if not (len(runs[a]) == 1 and p[last] == 0) and p[marker] == 0 and p[marker + 1] != 0:
+                pending.append(T.u32(p, marker + 2))
+    return copy, start, end, slots, runs, reach, row
 
 
 def turtle_carry_block(p, bank, base, pictures):
@@ -1167,31 +1199,8 @@ def turtle_carry_block(p, bank, base, pictures):
     out, body = bytearray(head), bytearray()
     bank.gaps = True
     for turtle in range(4):
-        start = SET_STARTS[turtle]
-        pointers, slots, runs, end = walk_set(p, start, turtle)
-        limit = SET_STARTS[turtle + 1] if turtle < 3 else end
-        end = max(end, limit) if turtle < 3 else end
         where = base + head + len(body)
-        delta = where - start
-        copy = bytearray(p[start:end])
-        for place in pointers:
-            target = T.u32(p, place)
-            if not start <= target < end:
-                raise SystemExit(f"turtle {turtle}: a pointer at {place:06X} leaves the set ({target:06X})")
-            struct.pack_into('>I', copy, place - start, target + delta)
-        row = p[T.u32(p, runs[slots[(0, 0)]][0] + 2) + 2] & 0x0F        # (its own colours: its standing frame's)
-        reach = {}
-        for slot in sorted(slots):              # (each animation by the slot that first plays it, its chain too)
-            pending = [slots[slot]]
-            while pending:
-                a = pending.pop()
-                if a in reach or a not in runs:
-                    continue
-                reach[a] = slot
-                last = runs[a][-1]
-                marker = last + (18 if T.s16(p, last + 8) >= 0 else 10)
-                if not (len(runs[a]) == 1 and p[last] == 0) and p[marker] == 0 and p[marker + 1] != 0:
-                    pending.append(T.u32(p, marker + 2))
+        copy, start, end, slots, runs, reach, row = turtle_set_copy(p, turtle, where)
         lists = {}
         tail = bytearray()
         for a, frames in sorted(runs.items()):
@@ -1211,6 +1220,171 @@ def turtle_carry_block(p, bank, base, pictures):
         body += copy + tail
         if len(body) & 1:
             body += b'\0'
+    bank.gaps = False
+    return bytes(out + body)
+
+
+# The turtles' pictures with a weapon in hand (mod/build/turtle_weapons, not in the repository: redrawn from the
+# turtle game's own, as TURTLE_CARRY's, with empty fists): 128 by 112 pens each, the turtle's point at WEAPON_POINT;
+# the weapon itself the other game's own, as Marge holds and uses it there (WEAPON_PIECES), drawn behind the turtle
+# (its fists over the handle) where weapons.json there puts it. By the other game's kind of the weapon (6 the mop,
+# 8 the slingshot; the hammer has none): standing, the four of walking, then its use's, each a picture of the
+# turtle's and a piece of the weapon's with where Marge's point goes in the picture; the use's times and its strike
+TURTLE_WEAPONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'turtle_weapons')
+WEAPON_POINT = (48, 100)
+# the weapon's pieces, by name: the character's kind (0 Marge), animation, frame, the pieces of its sprite list
+# (None: all of them), and where the weapon's pixels are when it is drawn into her (None: those pieces are the
+# weapon): boxes from her point (x from, x to, y from, y to; y up) each with the pens of it there
+WEAPON_PIECES = {
+    'mop_held': (0, 24, 0, (1,), None),
+    'mop_use_0': (0, 50, 0, (2,), None),
+    'mop_use_1': (0, 50, 1, (2,), None),
+    'mop_use_2': (0, 50, 2, (0,), None),
+    'mop_use_3': (0, 50, 3, (3,), None),
+    'sling_held': (0, 40, 0, None, [((0, 10, 28, 44), (3, 6, 7, 9, 12))]),
+    'sling_aim': (0, 52, 1, None, [((11, 20, 27, 44), (3, 7, 12)), ((-3, 14, 39, 42), (3, 6, 9))]),
+    'sling_release': (0, 52, 2, (1,), [((-40, 40, 0, 99), (3, 6, 7, 9, 12))]),
+}
+
+
+def weapon_piece(sp, cells, name):
+    """A weapon's piece (WEAPON_PIECES) as the other game draws it: its pens, their palette rows, and where the
+    character's point is in them"""
+    kind, number, index, pieces, boxes = WEAPON_PIECES[name]
+    bank_s, table = Sp.anim_set(sp, kind)
+    frame = [f for f in Sp.frames(sp, bank_s, Sp.anim_table(sp, bank_s, table)[number]) if not f['end']][index]
+    sprites = Sp.sprites(sp, bank_s, frame['sl'], frame['n'])
+    if pieces is not None:
+        sprites = [sprites[i] for i in pieces]
+    pens, rows, ox, oy = G.compose(cells, sprites)
+    pens = pens.copy()
+    if boxes:
+        keep = np.zeros(pens.shape, bool)
+        xs = np.arange(pens.shape[1])[None, :] - ox
+        ys = oy - np.arange(pens.shape[0])[:, None]
+        for (x0, x1, y0, y1), wanted in boxes:
+            keep |= (xs >= x0) & (xs <= x1) & (ys >= y0) & (ys <= y1) & np.isin(pens, wanted)
+        pens[~keep] = 0
+    return pens, rows, ox, oy
+
+
+def piece_list(bank, pens, rows, ox, oy, at):
+    """A weapon's piece as a sprite list from the turtle's point, its character's point 'at' (x, y: down) from it:
+    two by two cells each (the bank's gaps), in the other game's palette rows as they are"""
+    entries = []
+    for row in sorted(set(rows[pens > 0].tolist())):
+        layer = np.where(rows == row, pens, 0)
+        ys, xs = np.nonzero(layer)
+        for y in range(ys.min(), ys.max() + 1, 32):
+            for x in range(xs.min(), xs.max() + 1, 32):
+                sub = np.zeros((32, 32), dtype=np.uint8)
+                part = layer[y:y + 32, x:x + 32]
+                sub[:part.shape[0], :part.shape[1]] = part
+                if not sub.any():
+                    continue
+                code = CELL_BASE + bank.place(sub, 0)
+                entries.append(struct.pack('>BBBBhh', SIZE_CODE[(2, 2)] << 5 | (code >> 8) & 0x1F, code & 0xFF,
+                                           (min(row, 8) & 15) | ((code >> 13) & 7) << 4, 0,
+                                           x - ox + at[0], oy - y - at[1]))
+    return entries
+
+
+def turtle_weapon_pictures(sp, cells):
+    """The turtles' pictures with each weapon, where weapons.json and all of a weapon's pictures were made: {kind:
+    (standing and walking, the use's, its times, its strike)}, each picture (the turtle's pens, the weapon's pens,
+    rows and point, where that point goes)"""
+    import json
+    where = os.path.join(TURTLE_WEAPONS, 'weapons.json')
+    if not os.path.exists(where):
+        return {}
+    made = {}
+    for kind, how in json.load(open(where)).items():
+        frames = how['held'] + how['use']
+        paths = [os.path.join(TURTLE_WEAPONS, f'pens_{picture}.npy') for picture, _, _, _ in frames]
+        if not all(os.path.exists(path) for path in paths):
+            continue
+        pictures = [(np.load(path).astype(np.uint8), weapon_piece(sp, cells, piece), (x, y))
+                    for path, (_, piece, x, y) in zip(paths, frames)]
+        made[int(kind)] = (pictures[:len(how['held'])], pictures[len(how['held']):], tuple(how['times']), how['strike'])
+    return made
+
+
+def turtle_weapon_block(p, bank, base, pictures):
+    """The turtles' sets with a weapon in hand (objects/mod_pickups.c), at 'base': for each of the three weapons
+    (6 to 8) and each turtle in turn its set's start and end in the program, its copy's address, how long into the
+    weapon's use it strikes or shoots, and its attacks' table (20 bytes; all 0 for a weapon without pictures), then
+    the copies. A copy is the turtle's own set with its standing (routine 0) and its jumps (2) shown standing with
+    the weapon and its walking (1) walking with it. Its attacks' table has each of its attacks (3: the program's
+    attack animations, as its set's table has them) but the throw of an enemy it holds (3, 5), 12 of 8 bytes: the
+    animation in the program and the weapon's use shown in its place (0, 0 for none), as the other game's
+    characters' are (build_set): the mop's strikes from its strike frame on, from just before it as far as the frame reaches; the
+    slingshot's strikes nobody (the pellet does). In the air the use runs to its strike and stays on it until the
+    turtle lands. The rest are its own"""
+    head = 20 * 4 * 3
+    out, body = bytearray(head), bytearray()
+    bank.gaps = True
+    for kind in (6, 7, 8):
+        if kind not in pictures:
+            continue
+        held, use, times, strike = pictures[kind]
+        turtle_pens, (pens, _, ox, _), at = use[strike]
+        reach = max(int(np.nonzero(turtle_pens)[1].max()) - WEAPON_POINT[0], int(np.nonzero(pens)[1].max()) - ox + at[0])
+        # (from just before the turtle as far as the strike reaches: the turtle's own swing's reach is short, the mop's
+        #  long, and an enemy at its side is hit as one at the mop's end)
+        box_x, box_half = (8 + reach) // 2, max(WEAPON_HALF, (reach - 8) // 2)
+        delay = sum(times[:strike])
+        for turtle in range(4):
+            where = base + head + len(body)
+            copy, start, end, slots, runs, reach, row = turtle_set_copy(p, turtle, where)
+            lists = {}
+            tail = bytearray()
+
+            def listed(picture):
+                if picture not in lists:
+                    turtle_pens, (pens, rows, ox, oy), at = (held + use)[picture]
+                    entries = carry_list(bank, turtle_pens, row, WEAPON_POINT) + piece_list(bank, pens, rows, ox, oy, at)
+                    lists[picture] = (end - start + len(tail), len(entries))
+                    tail.extend(b''.join(entries))
+                return lists[picture]
+            for a, frames in sorted(runs.items()):
+                slot = reach.get(a)
+                if slot is None or slot[0] not in (0, 1, 2):
+                    continue
+                for i, frame in enumerate(frames):
+                    offset, count = listed(1 + i * 4 // len(frames) if slot[0] == 1 else 0)
+                    copy[frame - start + 1] = count - 1
+                    struct.pack_into('>I', copy, frame - start + 2, where + offset)
+            attacks_table = T.u32(p, start + 4 * 3)
+            body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
+            moves = bytearray(8 * 12)
+            for move in range(12):
+                if move == 5:
+                    continue
+                in_air = move >= 8
+                frames = list(range(strike + 1 if in_air else len(use)))
+                records = bytearray()
+                for i in frames:
+                    offset, count = listed(len(held) + i)
+                    time = AIR_HOLD if in_air and i == strike else times[i]
+                    records += struct.pack('>BBI', time, count - 1, where + offset) + body_box
+                    if i >= strike and kind not in WEAPONS_NO_BLOW:
+                        records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
+                                               box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
+                    else:
+                        records += struct.pack('>h', -1)
+                records += b'\0\0'
+                if len(tail) & 1:
+                    tail += b'\0'
+                struct.pack_into('>II', moves, 8 * move, T.u32(p, attacks_table + 4 * move), where + (end - start) + len(tail))
+                tail += records
+            if len(tail) & 1:
+                tail += b'\0'
+            struct.pack_into('>IIIII', out, 20 * (4 * (kind - 6) + turtle), start, end, where, delay,
+                             where + (end - start) + len(tail))
+            tail += moves
+            body += copy + tail
+            if len(body) & 1:
+                body += b'\0'
     bank.gaps = False
     return bytes(out + body)
 
@@ -1407,7 +1581,7 @@ def main():
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
     # other goons' blocks (MORE_GOONS), and that of the players' blows
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4)
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4 + 4)
     profiles = []
     report = []
     global g_own
@@ -1544,6 +1718,18 @@ def main():
         blob += turtle_carry_block(p, bank, DATA_BASE + len(blob), pictures)
     report.append("turtles carrying: " + (f"{sum(bank.taken)} cells taken" if pictures else
                                           "no pictures (mod/build/turtle_carry), as they always were"))
+    # ... and, its address after that, the turtles' sets with a weapon in hand (turtle_weapon_block); 0 without
+    # their pictures
+    armed_pictures = turtle_weapon_pictures(sp, cells)
+    if armed_pictures:
+        if len(blob) & 1:
+            blob += b'\0'
+        struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 12,
+                         DATA_BASE + len(blob))
+        blob += turtle_weapon_block(p, bank, DATA_BASE + len(blob), armed_pictures)
+    report.append("turtles with weapons: " + (', '.join({6: 'mop', 7: 'hammer', 8: 'slingshot'}[k] for k in sorted(armed_pictures))
+                                              + f", {sum(bank.taken)} cells taken" if armed_pictures else
+                                              "no pictures (mod/build/turtle_weapons): the slingshot alone, unseen"))
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:

@@ -1,6 +1,8 @@
 # MOD test: eight players on the other game's stages (mod/tests/check_stages.sh, TMNT_STAGE=1 or 2): eight_players.txt
 # carried on to frame 16000. Players 5 to 8 have their own coins and controls (src/system/mod_seats.c); all walk right
-# hammering attack, their lives kept up, and player 1 steps up the street and jumps now and then. From 16000 to 30000
+# hammering attack, their lives kept up, and player 1 steps up the street and jumps now and then; players 5 to 8
+# step up or down it in turn now and then, each a little after the one before (round what stands in their way: one
+# walking right alone stays behind a solid thing, the ice-cream cart, and the camera waits for it). From 16000 to 30000
 # (Krustyland's boss, the Krusty balloon, keeps to a player's side, and they are at the screen's right) they go on
 # hammering attack, and every 300 frames turn round for 40.
 705 press coin1
@@ -522,6 +524,7 @@
 1482 press attack6 2
 1482 press attack7 2
 1482 press attack8 2
+1485 hold up5
 1491 press attack1 2
 1491 press attack2 2
 1491 press attack3 2
@@ -555,6 +558,7 @@
 1509 press attack6 2
 1509 press attack7 2
 1509 press attack8 2
+1509 release up5
 1518 press attack1 2
 1518 press attack2 2
 1518 press attack3 2
@@ -563,6 +567,7 @@
 1518 press attack6 2
 1518 press attack7 2
 1518 press attack8 2
+1522 hold up6
 1524 release up1
 1527 press attack1 2
 1527 press attack2 2
@@ -588,6 +593,7 @@
 1545 press attack6 2
 1545 press attack7 2
 1545 press attack8 2
+1546 release up6
 1550 press jump1 3
 1554 press attack1 2
 1554 press attack2 2
@@ -597,6 +603,7 @@
 1554 press attack6 2
 1554 press attack7 2
 1554 press attack8 2
+1559 hold up7
 1563 press attack1 2
 1563 press attack2 2
 1563 press attack3 2
@@ -621,6 +628,7 @@
 1581 press attack6 2
 1581 press attack7 2
 1581 press attack8 2
+1583 release up7
 1590 press attack1 2
 1590 press attack2 2
 1590 press attack3 2
@@ -629,6 +637,7 @@
 1590 press attack6 2
 1590 press attack7 2
 1590 press attack8 2
+1596 hold up8
 1599 press attack1 2
 1599 press attack2 2
 1599 press attack3 2
@@ -653,6 +662,7 @@
 1617 press attack6 2
 1617 press attack7 2
 1617 press attack8 2
+1620 release up8
 1626 press attack1 2
 1626 press attack2 2
 1626 press attack3 2
@@ -798,6 +808,7 @@
 1779 press attack6 2
 1779 press attack7 2
 1779 press attack8 2
+1785 hold down5
 1788 press attack1 2
 1788 press attack2 2
 1788 press attack3 2
@@ -831,6 +842,7 @@
 1806 press attack6 2
 1806 press attack7 2
 1806 press attack8 2
+1809 release down5
 1815 press attack1 2
 1815 press attack2 2
 1815 press attack3 2
@@ -839,6 +851,7 @@
 1815 press attack6 2
 1815 press attack7 2
 1815 press attack8 2
+1822 hold down6
 1824 press attack1 2
 1824 press attack2 2
 1824 press attack3 2
@@ -864,6 +877,7 @@
 1842 press attack6 2
 1842 press attack7 2
 1842 press attack8 2
+1846 release down6
 1850 press jump1 3
 1851 press attack1 2
 1851 press attack2 2
@@ -873,6 +887,7 @@
 1851 press attack6 2
 1851 press attack7 2
 1851 press attack8 2
+1859 hold down7
 1860 press attack1 2
 1860 press attack2 2
 1860 press attack3 2
@@ -897,6 +912,7 @@
 1878 press attack6 2
 1878 press attack7 2
 1878 press attack8 2
+1883 release down7
 1887 press attack1 2
 1887 press attack2 2
 1887 press attack3 2
@@ -913,6 +929,7 @@
 1896 press attack6 2
 1896 press attack7 2
 1896 press attack8 2
+1896 hold down8
 1905 press attack1 2
 1905 press attack2 2
 1905 press attack3 2
@@ -929,6 +946,7 @@
 1914 press attack6 2
 1914 press attack7 2
 1914 press attack8 2
+1920 release down8
 1923 press attack1 2
 1923 press attack2 2
 1923 press attack3 2
@@ -1082,6 +1100,7 @@
 2085 press attack6 2
 2085 press attack7 2
 2085 press attack8 2
+2085 hold up5
 2094 press attack1 2
 2094 press attack2 2
 2094 press attack3 2
@@ -1107,6 +1126,7 @@
 2103 press attack6 2
 2103 press attack7 2
 2103 press attack8 2
+2109 release up5
 2112 press attack1 2
 2112 press attack2 2
 2112 press attack3 2
@@ -1123,6 +1143,7 @@
 2121 press attack6 2
 2121 press attack7 2
 2121 press attack8 2
+2122 hold up6
 2124 release up1
 2130 press attack1 2
 2130 press attack2 2
@@ -1140,6 +1161,7 @@
 2139 press attack6 2
 2139 press attack7 2
 2139 press attack8 2
+2146 release up6
 2148 press attack1 2
 2148 press attack2 2
 2148 press attack3 2
@@ -1157,6 +1179,7 @@
 2157 press attack6 2
 2157 press attack7 2
 2157 press attack8 2
+2159 hold up7
 2166 press attack1 2
 2166 press attack2 2
 2166 press attack3 2
@@ -1173,6 +1196,7 @@
 2175 press attack6 2
 2175 press attack7 2
 2175 press attack8 2
+2183 release up7
 2184 press attack1 2
 2184 press attack2 2
 2184 press attack3 2
@@ -1189,6 +1213,7 @@
 2193 press attack6 2
 2193 press attack7 2
 2193 press attack8 2
+2196 hold up8
 2202 press attack1 2
 2202 press attack2 2
 2202 press attack3 2
@@ -1213,6 +1238,7 @@
 2220 press attack6 2
 2220 press attack7 2
 2220 press attack8 2
+2220 release up8
 2229 press attack1 2
 2229 press attack2 2
 2229 press attack3 2
@@ -1358,6 +1384,7 @@
 2382 press attack6 2
 2382 press attack7 2
 2382 press attack8 2
+2385 hold down5
 2391 press attack1 2
 2391 press attack2 2
 2391 press attack3 2
@@ -1391,6 +1418,7 @@
 2409 press attack6 2
 2409 press attack7 2
 2409 press attack8 2
+2409 release down5
 2418 press attack1 2
 2418 press attack2 2
 2418 press attack3 2
@@ -1399,6 +1427,7 @@
 2418 press attack6 2
 2418 press attack7 2
 2418 press attack8 2
+2422 hold down6
 2424 release up1
 2427 press attack1 2
 2427 press attack2 2
@@ -1424,6 +1453,7 @@
 2445 press attack6 2
 2445 press attack7 2
 2445 press attack8 2
+2446 release down6
 2450 press jump1 3
 2454 press attack1 2
 2454 press attack2 2
@@ -1433,6 +1463,7 @@
 2454 press attack6 2
 2454 press attack7 2
 2454 press attack8 2
+2459 hold down7
 2463 press attack1 2
 2463 press attack2 2
 2463 press attack3 2
@@ -1457,6 +1488,7 @@
 2481 press attack6 2
 2481 press attack7 2
 2481 press attack8 2
+2483 release down7
 2490 press attack1 2
 2490 press attack2 2
 2490 press attack3 2
@@ -1465,6 +1497,7 @@
 2490 press attack6 2
 2490 press attack7 2
 2490 press attack8 2
+2496 hold down8
 2499 press attack1 2
 2499 press attack2 2
 2499 press attack3 2
@@ -1489,6 +1522,7 @@
 2517 press attack6 2
 2517 press attack7 2
 2517 press attack8 2
+2520 release down8
 2526 press attack1 2
 2526 press attack2 2
 2526 press attack3 2
@@ -1634,6 +1668,7 @@
 2679 press attack6 2
 2679 press attack7 2
 2679 press attack8 2
+2685 hold up5
 2688 press attack1 2
 2688 press attack2 2
 2688 press attack3 2
@@ -1667,6 +1702,7 @@
 2706 press attack6 2
 2706 press attack7 2
 2706 press attack8 2
+2709 release up5
 2715 press attack1 2
 2715 press attack2 2
 2715 press attack3 2
@@ -1675,6 +1711,7 @@
 2715 press attack6 2
 2715 press attack7 2
 2715 press attack8 2
+2722 hold up6
 2724 press attack1 2
 2724 press attack2 2
 2724 press attack3 2
@@ -1700,6 +1737,7 @@
 2742 press attack6 2
 2742 press attack7 2
 2742 press attack8 2
+2746 release up6
 2750 press jump1 3
 2751 press attack1 2
 2751 press attack2 2
@@ -1709,6 +1747,7 @@
 2751 press attack6 2
 2751 press attack7 2
 2751 press attack8 2
+2759 hold up7
 2760 press attack1 2
 2760 press attack2 2
 2760 press attack3 2
@@ -1733,6 +1772,7 @@
 2778 press attack6 2
 2778 press attack7 2
 2778 press attack8 2
+2783 release up7
 2787 press attack1 2
 2787 press attack2 2
 2787 press attack3 2
@@ -1749,6 +1789,7 @@
 2796 press attack6 2
 2796 press attack7 2
 2796 press attack8 2
+2796 hold up8
 2805 press attack1 2
 2805 press attack2 2
 2805 press attack3 2
@@ -1765,6 +1806,7 @@
 2814 press attack6 2
 2814 press attack7 2
 2814 press attack8 2
+2820 release up8
 2823 press attack1 2
 2823 press attack2 2
 2823 press attack3 2
@@ -1918,6 +1960,7 @@
 2985 press attack6 2
 2985 press attack7 2
 2985 press attack8 2
+2985 hold down5
 2994 press attack1 2
 2994 press attack2 2
 2994 press attack3 2
@@ -1943,6 +1986,7 @@
 3003 press attack6 2
 3003 press attack7 2
 3003 press attack8 2
+3009 release down5
 3012 press attack1 2
 3012 press attack2 2
 3012 press attack3 2
@@ -1959,6 +2003,7 @@
 3021 press attack6 2
 3021 press attack7 2
 3021 press attack8 2
+3022 hold down6
 3024 release up1
 3030 press attack1 2
 3030 press attack2 2
@@ -1976,6 +2021,7 @@
 3039 press attack6 2
 3039 press attack7 2
 3039 press attack8 2
+3046 release down6
 3048 press attack1 2
 3048 press attack2 2
 3048 press attack3 2
@@ -1993,6 +2039,7 @@
 3057 press attack6 2
 3057 press attack7 2
 3057 press attack8 2
+3059 hold down7
 3066 press attack1 2
 3066 press attack2 2
 3066 press attack3 2
@@ -2009,6 +2056,7 @@
 3075 press attack6 2
 3075 press attack7 2
 3075 press attack8 2
+3083 release down7
 3084 press attack1 2
 3084 press attack2 2
 3084 press attack3 2
@@ -2025,6 +2073,7 @@
 3093 press attack6 2
 3093 press attack7 2
 3093 press attack8 2
+3096 hold down8
 3102 press attack1 2
 3102 press attack2 2
 3102 press attack3 2
@@ -2049,6 +2098,7 @@
 3120 press attack6 2
 3120 press attack7 2
 3120 press attack8 2
+3120 release down8
 3129 press attack1 2
 3129 press attack2 2
 3129 press attack3 2
@@ -2194,6 +2244,7 @@
 3282 press attack6 2
 3282 press attack7 2
 3282 press attack8 2
+3285 hold up5
 3291 press attack1 2
 3291 press attack2 2
 3291 press attack3 2
@@ -2227,6 +2278,7 @@
 3309 press attack6 2
 3309 press attack7 2
 3309 press attack8 2
+3309 release up5
 3318 press attack1 2
 3318 press attack2 2
 3318 press attack3 2
@@ -2235,6 +2287,7 @@
 3318 press attack6 2
 3318 press attack7 2
 3318 press attack8 2
+3322 hold up6
 3324 release up1
 3327 press attack1 2
 3327 press attack2 2
@@ -2260,6 +2313,7 @@
 3345 press attack6 2
 3345 press attack7 2
 3345 press attack8 2
+3346 release up6
 3350 press jump1 3
 3354 press attack1 2
 3354 press attack2 2
@@ -2269,6 +2323,7 @@
 3354 press attack6 2
 3354 press attack7 2
 3354 press attack8 2
+3359 hold up7
 3363 press attack1 2
 3363 press attack2 2
 3363 press attack3 2
@@ -2293,6 +2348,7 @@
 3381 press attack6 2
 3381 press attack7 2
 3381 press attack8 2
+3383 release up7
 3390 press attack1 2
 3390 press attack2 2
 3390 press attack3 2
@@ -2301,6 +2357,7 @@
 3390 press attack6 2
 3390 press attack7 2
 3390 press attack8 2
+3396 hold up8
 3399 press attack1 2
 3399 press attack2 2
 3399 press attack3 2
@@ -2325,6 +2382,7 @@
 3417 press attack6 2
 3417 press attack7 2
 3417 press attack8 2
+3420 release up8
 3426 press attack1 2
 3426 press attack2 2
 3426 press attack3 2
@@ -2470,6 +2528,7 @@
 3579 press attack6 2
 3579 press attack7 2
 3579 press attack8 2
+3585 hold down5
 3588 press attack1 2
 3588 press attack2 2
 3588 press attack3 2
@@ -2503,6 +2562,7 @@
 3606 press attack6 2
 3606 press attack7 2
 3606 press attack8 2
+3609 release down5
 3615 press attack1 2
 3615 press attack2 2
 3615 press attack3 2
@@ -2511,6 +2571,7 @@
 3615 press attack6 2
 3615 press attack7 2
 3615 press attack8 2
+3622 hold down6
 3624 press attack1 2
 3624 press attack2 2
 3624 press attack3 2
@@ -2536,6 +2597,7 @@
 3642 press attack6 2
 3642 press attack7 2
 3642 press attack8 2
+3646 release down6
 3650 press jump1 3
 3651 press attack1 2
 3651 press attack2 2
@@ -2545,6 +2607,7 @@
 3651 press attack6 2
 3651 press attack7 2
 3651 press attack8 2
+3659 hold down7
 3660 press attack1 2
 3660 press attack2 2
 3660 press attack3 2
@@ -2569,6 +2632,7 @@
 3678 press attack6 2
 3678 press attack7 2
 3678 press attack8 2
+3683 release down7
 3687 press attack1 2
 3687 press attack2 2
 3687 press attack3 2
@@ -2585,6 +2649,7 @@
 3696 press attack6 2
 3696 press attack7 2
 3696 press attack8 2
+3696 hold down8
 3705 press attack1 2
 3705 press attack2 2
 3705 press attack3 2
@@ -2601,6 +2666,7 @@
 3714 press attack6 2
 3714 press attack7 2
 3714 press attack8 2
+3720 release down8
 3723 press attack1 2
 3723 press attack2 2
 3723 press attack3 2
@@ -2754,6 +2820,7 @@
 3885 press attack6 2
 3885 press attack7 2
 3885 press attack8 2
+3885 hold up5
 3894 press attack1 2
 3894 press attack2 2
 3894 press attack3 2
@@ -2779,6 +2846,7 @@
 3903 press attack6 2
 3903 press attack7 2
 3903 press attack8 2
+3909 release up5
 3912 press attack1 2
 3912 press attack2 2
 3912 press attack3 2
@@ -2795,6 +2863,7 @@
 3921 press attack6 2
 3921 press attack7 2
 3921 press attack8 2
+3922 hold up6
 3924 release up1
 3930 press attack1 2
 3930 press attack2 2
@@ -2812,6 +2881,7 @@
 3939 press attack6 2
 3939 press attack7 2
 3939 press attack8 2
+3946 release up6
 3948 press attack1 2
 3948 press attack2 2
 3948 press attack3 2
@@ -2829,6 +2899,7 @@
 3957 press attack6 2
 3957 press attack7 2
 3957 press attack8 2
+3959 hold up7
 3966 press attack1 2
 3966 press attack2 2
 3966 press attack3 2
@@ -2845,6 +2916,7 @@
 3975 press attack6 2
 3975 press attack7 2
 3975 press attack8 2
+3983 release up7
 3984 press attack1 2
 3984 press attack2 2
 3984 press attack3 2
@@ -2861,6 +2933,7 @@
 3993 press attack6 2
 3993 press attack7 2
 3993 press attack8 2
+3996 hold up8
 4002 press attack1 2
 4002 press attack2 2
 4002 press attack3 2
@@ -2885,6 +2958,7 @@
 4020 press attack6 2
 4020 press attack7 2
 4020 press attack8 2
+4020 release up8
 4029 press attack1 2
 4029 press attack2 2
 4029 press attack3 2
@@ -3030,6 +3104,7 @@
 4182 press attack6 2
 4182 press attack7 2
 4182 press attack8 2
+4185 hold down5
 4191 press attack1 2
 4191 press attack2 2
 4191 press attack3 2
@@ -3063,6 +3138,7 @@
 4209 press attack6 2
 4209 press attack7 2
 4209 press attack8 2
+4209 release down5
 4218 press attack1 2
 4218 press attack2 2
 4218 press attack3 2
@@ -3071,6 +3147,7 @@
 4218 press attack6 2
 4218 press attack7 2
 4218 press attack8 2
+4222 hold down6
 4224 release up1
 4227 press attack1 2
 4227 press attack2 2
@@ -3096,6 +3173,7 @@
 4245 press attack6 2
 4245 press attack7 2
 4245 press attack8 2
+4246 release down6
 4250 press jump1 3
 4254 press attack1 2
 4254 press attack2 2
@@ -3105,6 +3183,7 @@
 4254 press attack6 2
 4254 press attack7 2
 4254 press attack8 2
+4259 hold down7
 4263 press attack1 2
 4263 press attack2 2
 4263 press attack3 2
@@ -3129,6 +3208,7 @@
 4281 press attack6 2
 4281 press attack7 2
 4281 press attack8 2
+4283 release down7
 4290 press attack1 2
 4290 press attack2 2
 4290 press attack3 2
@@ -3137,6 +3217,7 @@
 4290 press attack6 2
 4290 press attack7 2
 4290 press attack8 2
+4296 hold down8
 4299 press attack1 2
 4299 press attack2 2
 4299 press attack3 2
@@ -3161,6 +3242,7 @@
 4317 press attack6 2
 4317 press attack7 2
 4317 press attack8 2
+4320 release down8
 4326 press attack1 2
 4326 press attack2 2
 4326 press attack3 2
@@ -3306,6 +3388,7 @@
 4479 press attack6 2
 4479 press attack7 2
 4479 press attack8 2
+4485 hold up5
 4488 press attack1 2
 4488 press attack2 2
 4488 press attack3 2
@@ -3339,6 +3422,7 @@
 4506 press attack6 2
 4506 press attack7 2
 4506 press attack8 2
+4509 release up5
 4515 press attack1 2
 4515 press attack2 2
 4515 press attack3 2
@@ -3347,6 +3431,7 @@
 4515 press attack6 2
 4515 press attack7 2
 4515 press attack8 2
+4522 hold up6
 4524 press attack1 2
 4524 press attack2 2
 4524 press attack3 2
@@ -3372,6 +3457,7 @@
 4542 press attack6 2
 4542 press attack7 2
 4542 press attack8 2
+4546 release up6
 4550 press jump1 3
 4551 press attack1 2
 4551 press attack2 2
@@ -3381,6 +3467,7 @@
 4551 press attack6 2
 4551 press attack7 2
 4551 press attack8 2
+4559 hold up7
 4560 press attack1 2
 4560 press attack2 2
 4560 press attack3 2
@@ -3405,6 +3492,7 @@
 4578 press attack6 2
 4578 press attack7 2
 4578 press attack8 2
+4583 release up7
 4587 press attack1 2
 4587 press attack2 2
 4587 press attack3 2
@@ -3421,6 +3509,7 @@
 4596 press attack6 2
 4596 press attack7 2
 4596 press attack8 2
+4596 hold up8
 4605 press attack1 2
 4605 press attack2 2
 4605 press attack3 2
@@ -3437,6 +3526,7 @@
 4614 press attack6 2
 4614 press attack7 2
 4614 press attack8 2
+4620 release up8
 4623 press attack1 2
 4623 press attack2 2
 4623 press attack3 2
@@ -3590,6 +3680,7 @@
 4785 press attack6 2
 4785 press attack7 2
 4785 press attack8 2
+4785 hold down5
 4794 press attack1 2
 4794 press attack2 2
 4794 press attack3 2
@@ -3615,6 +3706,7 @@
 4803 press attack6 2
 4803 press attack7 2
 4803 press attack8 2
+4809 release down5
 4812 press attack1 2
 4812 press attack2 2
 4812 press attack3 2
@@ -3631,6 +3723,7 @@
 4821 press attack6 2
 4821 press attack7 2
 4821 press attack8 2
+4822 hold down6
 4824 release up1
 4830 press attack1 2
 4830 press attack2 2
@@ -3648,6 +3741,7 @@
 4839 press attack6 2
 4839 press attack7 2
 4839 press attack8 2
+4846 release down6
 4848 press attack1 2
 4848 press attack2 2
 4848 press attack3 2
@@ -3665,6 +3759,7 @@
 4857 press attack6 2
 4857 press attack7 2
 4857 press attack8 2
+4859 hold down7
 4866 press attack1 2
 4866 press attack2 2
 4866 press attack3 2
@@ -3681,6 +3776,7 @@
 4875 press attack6 2
 4875 press attack7 2
 4875 press attack8 2
+4883 release down7
 4884 press attack1 2
 4884 press attack2 2
 4884 press attack3 2
@@ -3697,6 +3793,7 @@
 4893 press attack6 2
 4893 press attack7 2
 4893 press attack8 2
+4896 hold down8
 4902 press attack1 2
 4902 press attack2 2
 4902 press attack3 2
@@ -3721,6 +3818,7 @@
 4920 press attack6 2
 4920 press attack7 2
 4920 press attack8 2
+4920 release down8
 4929 press attack1 2
 4929 press attack2 2
 4929 press attack3 2
@@ -3866,6 +3964,7 @@
 5082 press attack6 2
 5082 press attack7 2
 5082 press attack8 2
+5085 hold up5
 5091 press attack1 2
 5091 press attack2 2
 5091 press attack3 2
@@ -3899,6 +3998,7 @@
 5109 press attack6 2
 5109 press attack7 2
 5109 press attack8 2
+5109 release up5
 5118 press attack1 2
 5118 press attack2 2
 5118 press attack3 2
@@ -3907,6 +4007,7 @@
 5118 press attack6 2
 5118 press attack7 2
 5118 press attack8 2
+5122 hold up6
 5124 release up1
 5127 press attack1 2
 5127 press attack2 2
@@ -3932,6 +4033,7 @@
 5145 press attack6 2
 5145 press attack7 2
 5145 press attack8 2
+5146 release up6
 5150 press jump1 3
 5154 press attack1 2
 5154 press attack2 2
@@ -3941,6 +4043,7 @@
 5154 press attack6 2
 5154 press attack7 2
 5154 press attack8 2
+5159 hold up7
 5163 press attack1 2
 5163 press attack2 2
 5163 press attack3 2
@@ -3965,6 +4068,7 @@
 5181 press attack6 2
 5181 press attack7 2
 5181 press attack8 2
+5183 release up7
 5190 press attack1 2
 5190 press attack2 2
 5190 press attack3 2
@@ -3973,6 +4077,7 @@
 5190 press attack6 2
 5190 press attack7 2
 5190 press attack8 2
+5196 hold up8
 5199 press attack1 2
 5199 press attack2 2
 5199 press attack3 2
@@ -3997,6 +4102,7 @@
 5217 press attack6 2
 5217 press attack7 2
 5217 press attack8 2
+5220 release up8
 5226 press attack1 2
 5226 press attack2 2
 5226 press attack3 2
@@ -4142,6 +4248,7 @@
 5379 press attack6 2
 5379 press attack7 2
 5379 press attack8 2
+5385 hold down5
 5388 press attack1 2
 5388 press attack2 2
 5388 press attack3 2
@@ -4175,6 +4282,7 @@
 5406 press attack6 2
 5406 press attack7 2
 5406 press attack8 2
+5409 release down5
 5415 press attack1 2
 5415 press attack2 2
 5415 press attack3 2
@@ -4183,6 +4291,7 @@
 5415 press attack6 2
 5415 press attack7 2
 5415 press attack8 2
+5422 hold down6
 5424 press attack1 2
 5424 press attack2 2
 5424 press attack3 2
@@ -4208,6 +4317,7 @@
 5442 press attack6 2
 5442 press attack7 2
 5442 press attack8 2
+5446 release down6
 5450 press jump1 3
 5451 press attack1 2
 5451 press attack2 2
@@ -4217,6 +4327,7 @@
 5451 press attack6 2
 5451 press attack7 2
 5451 press attack8 2
+5459 hold down7
 5460 press attack1 2
 5460 press attack2 2
 5460 press attack3 2
@@ -4241,6 +4352,7 @@
 5478 press attack6 2
 5478 press attack7 2
 5478 press attack8 2
+5483 release down7
 5487 press attack1 2
 5487 press attack2 2
 5487 press attack3 2
@@ -4257,6 +4369,7 @@
 5496 press attack6 2
 5496 press attack7 2
 5496 press attack8 2
+5496 hold down8
 5505 press attack1 2
 5505 press attack2 2
 5505 press attack3 2
@@ -4273,6 +4386,7 @@
 5514 press attack6 2
 5514 press attack7 2
 5514 press attack8 2
+5520 release down8
 5523 press attack1 2
 5523 press attack2 2
 5523 press attack3 2
@@ -4426,6 +4540,7 @@
 5685 press attack6 2
 5685 press attack7 2
 5685 press attack8 2
+5685 hold up5
 5694 press attack1 2
 5694 press attack2 2
 5694 press attack3 2
@@ -4451,6 +4566,7 @@
 5703 press attack6 2
 5703 press attack7 2
 5703 press attack8 2
+5709 release up5
 5712 press attack1 2
 5712 press attack2 2
 5712 press attack3 2
@@ -4467,6 +4583,7 @@
 5721 press attack6 2
 5721 press attack7 2
 5721 press attack8 2
+5722 hold up6
 5724 release up1
 5730 press attack1 2
 5730 press attack2 2
@@ -4484,6 +4601,7 @@
 5739 press attack6 2
 5739 press attack7 2
 5739 press attack8 2
+5746 release up6
 5748 press attack1 2
 5748 press attack2 2
 5748 press attack3 2
@@ -4501,6 +4619,7 @@
 5757 press attack6 2
 5757 press attack7 2
 5757 press attack8 2
+5759 hold up7
 5766 press attack1 2
 5766 press attack2 2
 5766 press attack3 2
@@ -4517,6 +4636,7 @@
 5775 press attack6 2
 5775 press attack7 2
 5775 press attack8 2
+5783 release up7
 5784 press attack1 2
 5784 press attack2 2
 5784 press attack3 2
@@ -4533,6 +4653,7 @@
 5793 press attack6 2
 5793 press attack7 2
 5793 press attack8 2
+5796 hold up8
 5802 press attack1 2
 5802 press attack2 2
 5802 press attack3 2
@@ -4557,6 +4678,7 @@
 5820 press attack6 2
 5820 press attack7 2
 5820 press attack8 2
+5820 release up8
 5829 press attack1 2
 5829 press attack2 2
 5829 press attack3 2
@@ -4702,6 +4824,7 @@
 5982 press attack6 2
 5982 press attack7 2
 5982 press attack8 2
+5985 hold down5
 5991 press attack1 2
 5991 press attack2 2
 5991 press attack3 2
@@ -4735,6 +4858,7 @@
 6009 press attack6 2
 6009 press attack7 2
 6009 press attack8 2
+6009 release down5
 6018 press attack1 2
 6018 press attack2 2
 6018 press attack3 2
@@ -4743,6 +4867,7 @@
 6018 press attack6 2
 6018 press attack7 2
 6018 press attack8 2
+6022 hold down6
 6024 release up1
 6027 press attack1 2
 6027 press attack2 2
@@ -4768,6 +4893,7 @@
 6045 press attack6 2
 6045 press attack7 2
 6045 press attack8 2
+6046 release down6
 6050 press jump1 3
 6054 press attack1 2
 6054 press attack2 2
@@ -4777,6 +4903,7 @@
 6054 press attack6 2
 6054 press attack7 2
 6054 press attack8 2
+6059 hold down7
 6063 press attack1 2
 6063 press attack2 2
 6063 press attack3 2
@@ -4801,6 +4928,7 @@
 6081 press attack6 2
 6081 press attack7 2
 6081 press attack8 2
+6083 release down7
 6090 press attack1 2
 6090 press attack2 2
 6090 press attack3 2
@@ -4809,6 +4937,7 @@
 6090 press attack6 2
 6090 press attack7 2
 6090 press attack8 2
+6096 hold down8
 6099 press attack1 2
 6099 press attack2 2
 6099 press attack3 2
@@ -4833,6 +4962,7 @@
 6117 press attack6 2
 6117 press attack7 2
 6117 press attack8 2
+6120 release down8
 6126 press attack1 2
 6126 press attack2 2
 6126 press attack3 2
@@ -4978,6 +5108,7 @@
 6279 press attack6 2
 6279 press attack7 2
 6279 press attack8 2
+6285 hold up5
 6288 press attack1 2
 6288 press attack2 2
 6288 press attack3 2
@@ -5011,6 +5142,7 @@
 6306 press attack6 2
 6306 press attack7 2
 6306 press attack8 2
+6309 release up5
 6315 press attack1 2
 6315 press attack2 2
 6315 press attack3 2
@@ -5019,6 +5151,7 @@
 6315 press attack6 2
 6315 press attack7 2
 6315 press attack8 2
+6322 hold up6
 6324 press attack1 2
 6324 press attack2 2
 6324 press attack3 2
@@ -5044,6 +5177,7 @@
 6342 press attack6 2
 6342 press attack7 2
 6342 press attack8 2
+6346 release up6
 6350 press jump1 3
 6351 press attack1 2
 6351 press attack2 2
@@ -5053,6 +5187,7 @@
 6351 press attack6 2
 6351 press attack7 2
 6351 press attack8 2
+6359 hold up7
 6360 press attack1 2
 6360 press attack2 2
 6360 press attack3 2
@@ -5077,6 +5212,7 @@
 6378 press attack6 2
 6378 press attack7 2
 6378 press attack8 2
+6383 release up7
 6387 press attack1 2
 6387 press attack2 2
 6387 press attack3 2
@@ -5093,6 +5229,7 @@
 6396 press attack6 2
 6396 press attack7 2
 6396 press attack8 2
+6396 hold up8
 6405 press attack1 2
 6405 press attack2 2
 6405 press attack3 2
@@ -5109,6 +5246,7 @@
 6414 press attack6 2
 6414 press attack7 2
 6414 press attack8 2
+6420 release up8
 6423 press attack1 2
 6423 press attack2 2
 6423 press attack3 2
@@ -5262,6 +5400,7 @@
 6585 press attack6 2
 6585 press attack7 2
 6585 press attack8 2
+6585 hold down5
 6594 press attack1 2
 6594 press attack2 2
 6594 press attack3 2
@@ -5287,6 +5426,7 @@
 6603 press attack6 2
 6603 press attack7 2
 6603 press attack8 2
+6609 release down5
 6612 press attack1 2
 6612 press attack2 2
 6612 press attack3 2
@@ -5303,6 +5443,7 @@
 6621 press attack6 2
 6621 press attack7 2
 6621 press attack8 2
+6622 hold down6
 6624 release up1
 6630 press attack1 2
 6630 press attack2 2
@@ -5320,6 +5461,7 @@
 6639 press attack6 2
 6639 press attack7 2
 6639 press attack8 2
+6646 release down6
 6648 press attack1 2
 6648 press attack2 2
 6648 press attack3 2
@@ -5337,6 +5479,7 @@
 6657 press attack6 2
 6657 press attack7 2
 6657 press attack8 2
+6659 hold down7
 6666 press attack1 2
 6666 press attack2 2
 6666 press attack3 2
@@ -5353,6 +5496,7 @@
 6675 press attack6 2
 6675 press attack7 2
 6675 press attack8 2
+6683 release down7
 6684 press attack1 2
 6684 press attack2 2
 6684 press attack3 2
@@ -5369,6 +5513,7 @@
 6693 press attack6 2
 6693 press attack7 2
 6693 press attack8 2
+6696 hold down8
 6702 press attack1 2
 6702 press attack2 2
 6702 press attack3 2
@@ -5393,6 +5538,7 @@
 6720 press attack6 2
 6720 press attack7 2
 6720 press attack8 2
+6720 release down8
 6729 press attack1 2
 6729 press attack2 2
 6729 press attack3 2
@@ -5538,6 +5684,7 @@
 6882 press attack6 2
 6882 press attack7 2
 6882 press attack8 2
+6885 hold up5
 6891 press attack1 2
 6891 press attack2 2
 6891 press attack3 2
@@ -5571,6 +5718,7 @@
 6909 press attack6 2
 6909 press attack7 2
 6909 press attack8 2
+6909 release up5
 6918 press attack1 2
 6918 press attack2 2
 6918 press attack3 2
@@ -5579,6 +5727,7 @@
 6918 press attack6 2
 6918 press attack7 2
 6918 press attack8 2
+6922 hold up6
 6924 release up1
 6927 press attack1 2
 6927 press attack2 2
@@ -5604,6 +5753,7 @@
 6945 press attack6 2
 6945 press attack7 2
 6945 press attack8 2
+6946 release up6
 6950 press jump1 3
 6954 press attack1 2
 6954 press attack2 2
@@ -5613,6 +5763,7 @@
 6954 press attack6 2
 6954 press attack7 2
 6954 press attack8 2
+6959 hold up7
 6963 press attack1 2
 6963 press attack2 2
 6963 press attack3 2
@@ -5637,6 +5788,7 @@
 6981 press attack6 2
 6981 press attack7 2
 6981 press attack8 2
+6983 release up7
 6990 press attack1 2
 6990 press attack2 2
 6990 press attack3 2
@@ -5645,6 +5797,7 @@
 6990 press attack6 2
 6990 press attack7 2
 6990 press attack8 2
+6996 hold up8
 6999 press attack1 2
 6999 press attack2 2
 6999 press attack3 2
@@ -5669,6 +5822,7 @@
 7017 press attack6 2
 7017 press attack7 2
 7017 press attack8 2
+7020 release up8
 7026 press attack1 2
 7026 press attack2 2
 7026 press attack3 2
@@ -5814,6 +5968,7 @@
 7179 press attack6 2
 7179 press attack7 2
 7179 press attack8 2
+7185 hold down5
 7188 press attack1 2
 7188 press attack2 2
 7188 press attack3 2
@@ -5847,6 +6002,7 @@
 7206 press attack6 2
 7206 press attack7 2
 7206 press attack8 2
+7209 release down5
 7215 press attack1 2
 7215 press attack2 2
 7215 press attack3 2
@@ -5855,6 +6011,7 @@
 7215 press attack6 2
 7215 press attack7 2
 7215 press attack8 2
+7222 hold down6
 7224 press attack1 2
 7224 press attack2 2
 7224 press attack3 2
@@ -5880,6 +6037,7 @@
 7242 press attack6 2
 7242 press attack7 2
 7242 press attack8 2
+7246 release down6
 7250 press jump1 3
 7251 press attack1 2
 7251 press attack2 2
@@ -5889,6 +6047,7 @@
 7251 press attack6 2
 7251 press attack7 2
 7251 press attack8 2
+7259 hold down7
 7260 press attack1 2
 7260 press attack2 2
 7260 press attack3 2
@@ -5913,6 +6072,7 @@
 7278 press attack6 2
 7278 press attack7 2
 7278 press attack8 2
+7283 release down7
 7287 press attack1 2
 7287 press attack2 2
 7287 press attack3 2
@@ -5929,6 +6089,7 @@
 7296 press attack6 2
 7296 press attack7 2
 7296 press attack8 2
+7296 hold down8
 7305 press attack1 2
 7305 press attack2 2
 7305 press attack3 2
@@ -5945,6 +6106,7 @@
 7314 press attack6 2
 7314 press attack7 2
 7314 press attack8 2
+7320 release down8
 7323 press attack1 2
 7323 press attack2 2
 7323 press attack3 2
@@ -6098,6 +6260,7 @@
 7485 press attack6 2
 7485 press attack7 2
 7485 press attack8 2
+7485 hold up5
 7494 press attack1 2
 7494 press attack2 2
 7494 press attack3 2
@@ -6123,6 +6286,7 @@
 7503 press attack6 2
 7503 press attack7 2
 7503 press attack8 2
+7509 release up5
 7512 press attack1 2
 7512 press attack2 2
 7512 press attack3 2
@@ -6139,6 +6303,7 @@
 7521 press attack6 2
 7521 press attack7 2
 7521 press attack8 2
+7522 hold up6
 7524 release up1
 7530 press attack1 2
 7530 press attack2 2
@@ -6156,6 +6321,7 @@
 7539 press attack6 2
 7539 press attack7 2
 7539 press attack8 2
+7546 release up6
 7548 press attack1 2
 7548 press attack2 2
 7548 press attack3 2
@@ -6173,6 +6339,7 @@
 7557 press attack6 2
 7557 press attack7 2
 7557 press attack8 2
+7559 hold up7
 7566 press attack1 2
 7566 press attack2 2
 7566 press attack3 2
@@ -6189,6 +6356,7 @@
 7575 press attack6 2
 7575 press attack7 2
 7575 press attack8 2
+7583 release up7
 7584 press attack1 2
 7584 press attack2 2
 7584 press attack3 2
@@ -6205,6 +6373,7 @@
 7593 press attack6 2
 7593 press attack7 2
 7593 press attack8 2
+7596 hold up8
 7602 press attack1 2
 7602 press attack2 2
 7602 press attack3 2
@@ -6229,6 +6398,7 @@
 7620 press attack6 2
 7620 press attack7 2
 7620 press attack8 2
+7620 release up8
 7629 press attack1 2
 7629 press attack2 2
 7629 press attack3 2
@@ -6374,6 +6544,7 @@
 7782 press attack6 2
 7782 press attack7 2
 7782 press attack8 2
+7785 hold down5
 7791 press attack1 2
 7791 press attack2 2
 7791 press attack3 2
@@ -6407,6 +6578,7 @@
 7809 press attack6 2
 7809 press attack7 2
 7809 press attack8 2
+7809 release down5
 7818 press attack1 2
 7818 press attack2 2
 7818 press attack3 2
@@ -6415,6 +6587,7 @@
 7818 press attack6 2
 7818 press attack7 2
 7818 press attack8 2
+7822 hold down6
 7824 release up1
 7827 press attack1 2
 7827 press attack2 2
@@ -6440,6 +6613,7 @@
 7845 press attack6 2
 7845 press attack7 2
 7845 press attack8 2
+7846 release down6
 7850 press jump1 3
 7854 press attack1 2
 7854 press attack2 2
@@ -6449,6 +6623,7 @@
 7854 press attack6 2
 7854 press attack7 2
 7854 press attack8 2
+7859 hold down7
 7863 press attack1 2
 7863 press attack2 2
 7863 press attack3 2
@@ -6473,6 +6648,7 @@
 7881 press attack6 2
 7881 press attack7 2
 7881 press attack8 2
+7883 release down7
 7890 press attack1 2
 7890 press attack2 2
 7890 press attack3 2
@@ -6481,6 +6657,7 @@
 7890 press attack6 2
 7890 press attack7 2
 7890 press attack8 2
+7896 hold down8
 7899 press attack1 2
 7899 press attack2 2
 7899 press attack3 2
@@ -6505,6 +6682,7 @@
 7917 press attack6 2
 7917 press attack7 2
 7917 press attack8 2
+7920 release down8
 7926 press attack1 2
 7926 press attack2 2
 7926 press attack3 2
@@ -6650,6 +6828,7 @@
 8079 press attack6 2
 8079 press attack7 2
 8079 press attack8 2
+8085 hold up5
 8088 press attack1 2
 8088 press attack2 2
 8088 press attack3 2
@@ -6683,6 +6862,7 @@
 8106 press attack6 2
 8106 press attack7 2
 8106 press attack8 2
+8109 release up5
 8115 press attack1 2
 8115 press attack2 2
 8115 press attack3 2
@@ -6691,6 +6871,7 @@
 8115 press attack6 2
 8115 press attack7 2
 8115 press attack8 2
+8122 hold up6
 8124 press attack1 2
 8124 press attack2 2
 8124 press attack3 2
@@ -6716,6 +6897,7 @@
 8142 press attack6 2
 8142 press attack7 2
 8142 press attack8 2
+8146 release up6
 8150 press jump1 3
 8151 press attack1 2
 8151 press attack2 2
@@ -6725,6 +6907,7 @@
 8151 press attack6 2
 8151 press attack7 2
 8151 press attack8 2
+8159 hold up7
 8160 press attack1 2
 8160 press attack2 2
 8160 press attack3 2
@@ -6749,6 +6932,7 @@
 8178 press attack6 2
 8178 press attack7 2
 8178 press attack8 2
+8183 release up7
 8187 press attack1 2
 8187 press attack2 2
 8187 press attack3 2
@@ -6765,6 +6949,7 @@
 8196 press attack6 2
 8196 press attack7 2
 8196 press attack8 2
+8196 hold up8
 8205 press attack1 2
 8205 press attack2 2
 8205 press attack3 2
@@ -6781,6 +6966,7 @@
 8214 press attack6 2
 8214 press attack7 2
 8214 press attack8 2
+8220 release up8
 8223 press attack1 2
 8223 press attack2 2
 8223 press attack3 2
@@ -6934,6 +7120,7 @@
 8385 press attack6 2
 8385 press attack7 2
 8385 press attack8 2
+8385 hold down5
 8394 press attack1 2
 8394 press attack2 2
 8394 press attack3 2
@@ -6959,6 +7146,7 @@
 8403 press attack6 2
 8403 press attack7 2
 8403 press attack8 2
+8409 release down5
 8412 press attack1 2
 8412 press attack2 2
 8412 press attack3 2
@@ -6975,6 +7163,7 @@
 8421 press attack6 2
 8421 press attack7 2
 8421 press attack8 2
+8422 hold down6
 8424 release up1
 8430 press attack1 2
 8430 press attack2 2
@@ -6992,6 +7181,7 @@
 8439 press attack6 2
 8439 press attack7 2
 8439 press attack8 2
+8446 release down6
 8448 press attack1 2
 8448 press attack2 2
 8448 press attack3 2
@@ -7009,6 +7199,7 @@
 8457 press attack6 2
 8457 press attack7 2
 8457 press attack8 2
+8459 hold down7
 8466 press attack1 2
 8466 press attack2 2
 8466 press attack3 2
@@ -7025,6 +7216,7 @@
 8475 press attack6 2
 8475 press attack7 2
 8475 press attack8 2
+8483 release down7
 8484 press attack1 2
 8484 press attack2 2
 8484 press attack3 2
@@ -7041,6 +7233,7 @@
 8493 press attack6 2
 8493 press attack7 2
 8493 press attack8 2
+8496 hold down8
 8502 press attack1 2
 8502 press attack2 2
 8502 press attack3 2
@@ -7065,6 +7258,7 @@
 8520 press attack6 2
 8520 press attack7 2
 8520 press attack8 2
+8520 release down8
 8529 press attack1 2
 8529 press attack2 2
 8529 press attack3 2
@@ -7210,6 +7404,7 @@
 8682 press attack6 2
 8682 press attack7 2
 8682 press attack8 2
+8685 hold up5
 8691 press attack1 2
 8691 press attack2 2
 8691 press attack3 2
@@ -7243,6 +7438,7 @@
 8709 press attack6 2
 8709 press attack7 2
 8709 press attack8 2
+8709 release up5
 8718 press attack1 2
 8718 press attack2 2
 8718 press attack3 2
@@ -7251,6 +7447,7 @@
 8718 press attack6 2
 8718 press attack7 2
 8718 press attack8 2
+8722 hold up6
 8724 release up1
 8727 press attack1 2
 8727 press attack2 2
@@ -7276,6 +7473,7 @@
 8745 press attack6 2
 8745 press attack7 2
 8745 press attack8 2
+8746 release up6
 8750 press jump1 3
 8754 press attack1 2
 8754 press attack2 2
@@ -7285,6 +7483,7 @@
 8754 press attack6 2
 8754 press attack7 2
 8754 press attack8 2
+8759 hold up7
 8763 press attack1 2
 8763 press attack2 2
 8763 press attack3 2
@@ -7309,6 +7508,7 @@
 8781 press attack6 2
 8781 press attack7 2
 8781 press attack8 2
+8783 release up7
 8790 press attack1 2
 8790 press attack2 2
 8790 press attack3 2
@@ -7317,6 +7517,7 @@
 8790 press attack6 2
 8790 press attack7 2
 8790 press attack8 2
+8796 hold up8
 8799 press attack1 2
 8799 press attack2 2
 8799 press attack3 2
@@ -7341,6 +7542,7 @@
 8817 press attack6 2
 8817 press attack7 2
 8817 press attack8 2
+8820 release up8
 8826 press attack1 2
 8826 press attack2 2
 8826 press attack3 2
@@ -7486,6 +7688,7 @@
 8979 press attack6 2
 8979 press attack7 2
 8979 press attack8 2
+8985 hold down5
 8988 press attack1 2
 8988 press attack2 2
 8988 press attack3 2
@@ -7510,6 +7713,15 @@
 9000 press attack6 2
 9000 press attack7 2
 9000 press attack8 2
+9000 poke 060107 02
+9000 poke 06010F 02
+9000 poke 060117 02
+9000 poke 06011F 02
+9000 poke 064107 02
+9000 poke 06410F 02
+9000 poke 064117 02
+9000 poke 06411F 02
+9000 press jump1 3
 9009 press attack1 2
 9009 press attack2 2
 9009 press attack3 2
@@ -7518,6 +7730,7 @@
 9009 press attack6 2
 9009 press attack7 2
 9009 press attack8 2
+9009 release down5
 9018 press attack1 2
 9018 press attack2 2
 9018 press attack3 2
@@ -7526,6 +7739,7 @@
 9018 press attack6 2
 9018 press attack7 2
 9018 press attack8 2
+9022 hold down6
 9027 press attack1 2
 9027 press attack2 2
 9027 press attack3 2
@@ -7550,6 +7764,7 @@
 9045 press attack6 2
 9045 press attack7 2
 9045 press attack8 2
+9046 release down6
 9054 press attack1 2
 9054 press attack2 2
 9054 press attack3 2
@@ -7558,6 +7773,7 @@
 9054 press attack6 2
 9054 press attack7 2
 9054 press attack8 2
+9059 hold down7
 9063 press attack1 2
 9063 press attack2 2
 9063 press attack3 2
@@ -7582,6 +7798,7 @@
 9081 press attack6 2
 9081 press attack7 2
 9081 press attack8 2
+9083 release down7
 9090 press attack1 2
 9090 press attack2 2
 9090 press attack3 2
@@ -7590,6 +7807,7 @@
 9090 press attack6 2
 9090 press attack7 2
 9090 press attack8 2
+9096 hold down8
 9099 press attack1 2
 9099 press attack2 2
 9099 press attack3 2
@@ -7614,6 +7832,7 @@
 9117 press attack6 2
 9117 press attack7 2
 9117 press attack8 2
+9120 release down8
 9126 press attack1 2
 9126 press attack2 2
 9126 press attack3 2
@@ -7638,6 +7857,7 @@
 9144 press attack6 2
 9144 press attack7 2
 9144 press attack8 2
+9150 press jump1 3
 9153 press attack1 2
 9153 press attack2 2
 9153 press attack3 2
@@ -7758,6 +7978,7 @@
 9279 press attack6 2
 9279 press attack7 2
 9279 press attack8 2
+9285 hold up5
 9288 press attack1 2
 9288 press attack2 2
 9288 press attack3 2
@@ -7774,6 +7995,15 @@
 9297 press attack6 2
 9297 press attack7 2
 9297 press attack8 2
+9300 poke 060107 02
+9300 poke 06010F 02
+9300 poke 060117 02
+9300 poke 06011F 02
+9300 poke 064107 02
+9300 poke 06410F 02
+9300 poke 064117 02
+9300 poke 06411F 02
+9300 press jump1 3
 9306 press attack1 2
 9306 press attack2 2
 9306 press attack3 2
@@ -7782,6 +8012,7 @@
 9306 press attack6 2
 9306 press attack7 2
 9306 press attack8 2
+9309 release up5
 9315 press attack1 2
 9315 press attack2 2
 9315 press attack3 2
@@ -7790,6 +8021,7 @@
 9315 press attack6 2
 9315 press attack7 2
 9315 press attack8 2
+9322 hold up6
 9324 press attack1 2
 9324 press attack2 2
 9324 press attack3 2
@@ -7814,6 +8046,7 @@
 9342 press attack6 2
 9342 press attack7 2
 9342 press attack8 2
+9346 release up6
 9351 press attack1 2
 9351 press attack2 2
 9351 press attack3 2
@@ -7822,6 +8055,7 @@
 9351 press attack6 2
 9351 press attack7 2
 9351 press attack8 2
+9359 hold up7
 9360 press attack1 2
 9360 press attack2 2
 9360 press attack3 2
@@ -7846,6 +8080,7 @@
 9378 press attack6 2
 9378 press attack7 2
 9378 press attack8 2
+9383 release up7
 9387 press attack1 2
 9387 press attack2 2
 9387 press attack3 2
@@ -7862,6 +8097,7 @@
 9396 press attack6 2
 9396 press attack7 2
 9396 press attack8 2
+9396 hold up8
 9405 press attack1 2
 9405 press attack2 2
 9405 press attack3 2
@@ -7878,6 +8114,7 @@
 9414 press attack6 2
 9414 press attack7 2
 9414 press attack8 2
+9420 release up8
 9423 press attack1 2
 9423 press attack2 2
 9423 press attack3 2
@@ -7910,6 +8147,7 @@
 9450 press attack6 2
 9450 press attack7 2
 9450 press attack8 2
+9450 press jump1 3
 9459 press attack1 2
 9459 press attack2 2
 9459 press attack3 2
@@ -8030,6 +8268,7 @@
 9585 press attack6 2
 9585 press attack7 2
 9585 press attack8 2
+9585 hold down5
 9594 press attack1 2
 9594 press attack2 2
 9594 press attack3 2
@@ -8038,6 +8277,15 @@
 9594 press attack6 2
 9594 press attack7 2
 9594 press attack8 2
+9600 poke 060107 02
+9600 poke 06010F 02
+9600 poke 060117 02
+9600 poke 06011F 02
+9600 poke 064107 02
+9600 poke 06410F 02
+9600 poke 064117 02
+9600 poke 06411F 02
+9600 press jump1 3
 9603 press attack1 2
 9603 press attack2 2
 9603 press attack3 2
@@ -8046,6 +8294,7 @@
 9603 press attack6 2
 9603 press attack7 2
 9603 press attack8 2
+9609 release down5
 9612 press attack1 2
 9612 press attack2 2
 9612 press attack3 2
@@ -8062,6 +8311,7 @@
 9621 press attack6 2
 9621 press attack7 2
 9621 press attack8 2
+9622 hold down6
 9630 press attack1 2
 9630 press attack2 2
 9630 press attack3 2
@@ -8078,6 +8328,7 @@
 9639 press attack6 2
 9639 press attack7 2
 9639 press attack8 2
+9646 release down6
 9648 press attack1 2
 9648 press attack2 2
 9648 press attack3 2
@@ -8094,6 +8345,7 @@
 9657 press attack6 2
 9657 press attack7 2
 9657 press attack8 2
+9659 hold down7
 9666 press attack1 2
 9666 press attack2 2
 9666 press attack3 2
@@ -8110,6 +8362,7 @@
 9675 press attack6 2
 9675 press attack7 2
 9675 press attack8 2
+9683 release down7
 9684 press attack1 2
 9684 press attack2 2
 9684 press attack3 2
@@ -8126,6 +8379,7 @@
 9693 press attack6 2
 9693 press attack7 2
 9693 press attack8 2
+9696 hold down8
 9702 press attack1 2
 9702 press attack2 2
 9702 press attack3 2
@@ -8150,6 +8404,7 @@
 9720 press attack6 2
 9720 press attack7 2
 9720 press attack8 2
+9720 release down8
 9729 press attack1 2
 9729 press attack2 2
 9729 press attack3 2
@@ -8174,6 +8429,7 @@
 9747 press attack6 2
 9747 press attack7 2
 9747 press attack8 2
+9750 press jump1 3
 9756 press attack1 2
 9756 press attack2 2
 9756 press attack3 2
@@ -8294,6 +8550,7 @@
 9882 press attack6 2
 9882 press attack7 2
 9882 press attack8 2
+9885 hold up5
 9891 press attack1 2
 9891 press attack2 2
 9891 press attack3 2
@@ -8310,6 +8567,15 @@
 9900 press attack6 2
 9900 press attack7 2
 9900 press attack8 2
+9900 poke 060107 02
+9900 poke 06010F 02
+9900 poke 060117 02
+9900 poke 06011F 02
+9900 poke 064107 02
+9900 poke 06410F 02
+9900 poke 064117 02
+9900 poke 06411F 02
+9900 press jump1 3
 9909 press attack1 2
 9909 press attack2 2
 9909 press attack3 2
@@ -8318,6 +8584,7 @@
 9909 press attack6 2
 9909 press attack7 2
 9909 press attack8 2
+9909 release up5
 9918 press attack1 2
 9918 press attack2 2
 9918 press attack3 2
@@ -8326,6 +8593,7 @@
 9918 press attack6 2
 9918 press attack7 2
 9918 press attack8 2
+9922 hold up6
 9927 press attack1 2
 9927 press attack2 2
 9927 press attack3 2
@@ -8350,6 +8618,7 @@
 9945 press attack6 2
 9945 press attack7 2
 9945 press attack8 2
+9946 release up6
 9954 press attack1 2
 9954 press attack2 2
 9954 press attack3 2
@@ -8358,6 +8627,7 @@
 9954 press attack6 2
 9954 press attack7 2
 9954 press attack8 2
+9959 hold up7
 9963 press attack1 2
 9963 press attack2 2
 9963 press attack3 2
@@ -8382,6 +8652,7 @@
 9981 press attack6 2
 9981 press attack7 2
 9981 press attack8 2
+9983 release up7
 9990 press attack1 2
 9990 press attack2 2
 9990 press attack3 2
@@ -8390,6 +8661,7 @@
 9990 press attack6 2
 9990 press attack7 2
 9990 press attack8 2
+9996 hold up8
 9999 press attack1 2
 9999 press attack2 2
 9999 press attack3 2
@@ -8414,6 +8686,7 @@
 10017 press attack6 2
 10017 press attack7 2
 10017 press attack8 2
+10020 release up8
 10026 press attack1 2
 10026 press attack2 2
 10026 press attack3 2
@@ -8438,6 +8711,7 @@
 10044 press attack6 2
 10044 press attack7 2
 10044 press attack8 2
+10050 press jump1 3
 10053 press attack1 2
 10053 press attack2 2
 10053 press attack3 2
@@ -8558,6 +8832,7 @@
 10179 press attack6 2
 10179 press attack7 2
 10179 press attack8 2
+10185 hold down5
 10188 press attack1 2
 10188 press attack2 2
 10188 press attack3 2
@@ -8574,6 +8849,15 @@
 10197 press attack6 2
 10197 press attack7 2
 10197 press attack8 2
+10200 poke 060107 02
+10200 poke 06010F 02
+10200 poke 060117 02
+10200 poke 06011F 02
+10200 poke 064107 02
+10200 poke 06410F 02
+10200 poke 064117 02
+10200 poke 06411F 02
+10200 press jump1 3
 10206 press attack1 2
 10206 press attack2 2
 10206 press attack3 2
@@ -8582,6 +8866,7 @@
 10206 press attack6 2
 10206 press attack7 2
 10206 press attack8 2
+10209 release down5
 10215 press attack1 2
 10215 press attack2 2
 10215 press attack3 2
@@ -8590,6 +8875,7 @@
 10215 press attack6 2
 10215 press attack7 2
 10215 press attack8 2
+10222 hold down6
 10224 press attack1 2
 10224 press attack2 2
 10224 press attack3 2
@@ -8614,6 +8900,7 @@
 10242 press attack6 2
 10242 press attack7 2
 10242 press attack8 2
+10246 release down6
 10251 press attack1 2
 10251 press attack2 2
 10251 press attack3 2
@@ -8622,6 +8909,7 @@
 10251 press attack6 2
 10251 press attack7 2
 10251 press attack8 2
+10259 hold down7
 10260 press attack1 2
 10260 press attack2 2
 10260 press attack3 2
@@ -8646,6 +8934,7 @@
 10278 press attack6 2
 10278 press attack7 2
 10278 press attack8 2
+10283 release down7
 10287 press attack1 2
 10287 press attack2 2
 10287 press attack3 2
@@ -8662,6 +8951,7 @@
 10296 press attack6 2
 10296 press attack7 2
 10296 press attack8 2
+10296 hold down8
 10305 press attack1 2
 10305 press attack2 2
 10305 press attack3 2
@@ -8678,6 +8968,7 @@
 10314 press attack6 2
 10314 press attack7 2
 10314 press attack8 2
+10320 release down8
 10323 press attack1 2
 10323 press attack2 2
 10323 press attack3 2
@@ -8710,6 +9001,7 @@
 10350 press attack6 2
 10350 press attack7 2
 10350 press attack8 2
+10350 press jump1 3
 10359 press attack1 2
 10359 press attack2 2
 10359 press attack3 2
@@ -8830,6 +9122,7 @@
 10485 press attack6 2
 10485 press attack7 2
 10485 press attack8 2
+10485 hold up5
 10494 press attack1 2
 10494 press attack2 2
 10494 press attack3 2
@@ -8838,6 +9131,15 @@
 10494 press attack6 2
 10494 press attack7 2
 10494 press attack8 2
+10500 poke 060107 02
+10500 poke 06010F 02
+10500 poke 060117 02
+10500 poke 06011F 02
+10500 poke 064107 02
+10500 poke 06410F 02
+10500 poke 064117 02
+10500 poke 06411F 02
+10500 press jump1 3
 10503 press attack1 2
 10503 press attack2 2
 10503 press attack3 2
@@ -8846,6 +9148,7 @@
 10503 press attack6 2
 10503 press attack7 2
 10503 press attack8 2
+10509 release up5
 10512 press attack1 2
 10512 press attack2 2
 10512 press attack3 2
@@ -8862,6 +9165,7 @@
 10521 press attack6 2
 10521 press attack7 2
 10521 press attack8 2
+10522 hold up6
 10530 press attack1 2
 10530 press attack2 2
 10530 press attack3 2
@@ -8878,6 +9182,7 @@
 10539 press attack6 2
 10539 press attack7 2
 10539 press attack8 2
+10546 release up6
 10548 press attack1 2
 10548 press attack2 2
 10548 press attack3 2
@@ -8894,6 +9199,7 @@
 10557 press attack6 2
 10557 press attack7 2
 10557 press attack8 2
+10559 hold up7
 10566 press attack1 2
 10566 press attack2 2
 10566 press attack3 2
@@ -8910,6 +9216,7 @@
 10575 press attack6 2
 10575 press attack7 2
 10575 press attack8 2
+10583 release up7
 10584 press attack1 2
 10584 press attack2 2
 10584 press attack3 2
@@ -8926,6 +9233,7 @@
 10593 press attack6 2
 10593 press attack7 2
 10593 press attack8 2
+10596 hold up8
 10602 press attack1 2
 10602 press attack2 2
 10602 press attack3 2
@@ -8950,6 +9258,7 @@
 10620 press attack6 2
 10620 press attack7 2
 10620 press attack8 2
+10620 release up8
 10629 press attack1 2
 10629 press attack2 2
 10629 press attack3 2
@@ -8974,6 +9283,7 @@
 10647 press attack6 2
 10647 press attack7 2
 10647 press attack8 2
+10650 press jump1 3
 10656 press attack1 2
 10656 press attack2 2
 10656 press attack3 2
@@ -9094,6 +9404,7 @@
 10782 press attack6 2
 10782 press attack7 2
 10782 press attack8 2
+10785 hold down5
 10791 press attack1 2
 10791 press attack2 2
 10791 press attack3 2
@@ -9110,6 +9421,15 @@
 10800 press attack6 2
 10800 press attack7 2
 10800 press attack8 2
+10800 poke 060107 02
+10800 poke 06010F 02
+10800 poke 060117 02
+10800 poke 06011F 02
+10800 poke 064107 02
+10800 poke 06410F 02
+10800 poke 064117 02
+10800 poke 06411F 02
+10800 press jump1 3
 10809 press attack1 2
 10809 press attack2 2
 10809 press attack3 2
@@ -9118,6 +9438,7 @@
 10809 press attack6 2
 10809 press attack7 2
 10809 press attack8 2
+10809 release down5
 10818 press attack1 2
 10818 press attack2 2
 10818 press attack3 2
@@ -9126,6 +9447,7 @@
 10818 press attack6 2
 10818 press attack7 2
 10818 press attack8 2
+10822 hold down6
 10827 press attack1 2
 10827 press attack2 2
 10827 press attack3 2
@@ -9150,6 +9472,7 @@
 10845 press attack6 2
 10845 press attack7 2
 10845 press attack8 2
+10846 release down6
 10854 press attack1 2
 10854 press attack2 2
 10854 press attack3 2
@@ -9158,6 +9481,7 @@
 10854 press attack6 2
 10854 press attack7 2
 10854 press attack8 2
+10859 hold down7
 10863 press attack1 2
 10863 press attack2 2
 10863 press attack3 2
@@ -9182,6 +9506,7 @@
 10881 press attack6 2
 10881 press attack7 2
 10881 press attack8 2
+10883 release down7
 10890 press attack1 2
 10890 press attack2 2
 10890 press attack3 2
@@ -9190,6 +9515,7 @@
 10890 press attack6 2
 10890 press attack7 2
 10890 press attack8 2
+10896 hold down8
 10899 press attack1 2
 10899 press attack2 2
 10899 press attack3 2
@@ -9214,6 +9540,7 @@
 10917 press attack6 2
 10917 press attack7 2
 10917 press attack8 2
+10920 release down8
 10926 press attack1 2
 10926 press attack2 2
 10926 press attack3 2
@@ -9238,6 +9565,7 @@
 10944 press attack6 2
 10944 press attack7 2
 10944 press attack8 2
+10950 press jump1 3
 10953 press attack1 2
 10953 press attack2 2
 10953 press attack3 2
@@ -9358,6 +9686,7 @@
 11079 press attack6 2
 11079 press attack7 2
 11079 press attack8 2
+11085 hold up5
 11088 press attack1 2
 11088 press attack2 2
 11088 press attack3 2
@@ -9374,6 +9703,15 @@
 11097 press attack6 2
 11097 press attack7 2
 11097 press attack8 2
+11100 poke 060107 02
+11100 poke 06010F 02
+11100 poke 060117 02
+11100 poke 06011F 02
+11100 poke 064107 02
+11100 poke 06410F 02
+11100 poke 064117 02
+11100 poke 06411F 02
+11100 press jump1 3
 11106 press attack1 2
 11106 press attack2 2
 11106 press attack3 2
@@ -9382,6 +9720,7 @@
 11106 press attack6 2
 11106 press attack7 2
 11106 press attack8 2
+11109 release up5
 11115 press attack1 2
 11115 press attack2 2
 11115 press attack3 2
@@ -9390,6 +9729,7 @@
 11115 press attack6 2
 11115 press attack7 2
 11115 press attack8 2
+11122 hold up6
 11124 press attack1 2
 11124 press attack2 2
 11124 press attack3 2
@@ -9414,6 +9754,7 @@
 11142 press attack6 2
 11142 press attack7 2
 11142 press attack8 2
+11146 release up6
 11151 press attack1 2
 11151 press attack2 2
 11151 press attack3 2
@@ -9422,6 +9763,7 @@
 11151 press attack6 2
 11151 press attack7 2
 11151 press attack8 2
+11159 hold up7
 11160 press attack1 2
 11160 press attack2 2
 11160 press attack3 2
@@ -9446,6 +9788,7 @@
 11178 press attack6 2
 11178 press attack7 2
 11178 press attack8 2
+11183 release up7
 11187 press attack1 2
 11187 press attack2 2
 11187 press attack3 2
@@ -9462,6 +9805,7 @@
 11196 press attack6 2
 11196 press attack7 2
 11196 press attack8 2
+11196 hold up8
 11205 press attack1 2
 11205 press attack2 2
 11205 press attack3 2
@@ -9478,6 +9822,7 @@
 11214 press attack6 2
 11214 press attack7 2
 11214 press attack8 2
+11220 release up8
 11223 press attack1 2
 11223 press attack2 2
 11223 press attack3 2
@@ -9510,6 +9855,7 @@
 11250 press attack6 2
 11250 press attack7 2
 11250 press attack8 2
+11250 press jump1 3
 11259 press attack1 2
 11259 press attack2 2
 11259 press attack3 2
@@ -9630,6 +9976,7 @@
 11385 press attack6 2
 11385 press attack7 2
 11385 press attack8 2
+11385 hold down5
 11394 press attack1 2
 11394 press attack2 2
 11394 press attack3 2
@@ -9638,6 +9985,15 @@
 11394 press attack6 2
 11394 press attack7 2
 11394 press attack8 2
+11400 poke 060107 02
+11400 poke 06010F 02
+11400 poke 060117 02
+11400 poke 06011F 02
+11400 poke 064107 02
+11400 poke 06410F 02
+11400 poke 064117 02
+11400 poke 06411F 02
+11400 press jump1 3
 11403 press attack1 2
 11403 press attack2 2
 11403 press attack3 2
@@ -9646,6 +10002,7 @@
 11403 press attack6 2
 11403 press attack7 2
 11403 press attack8 2
+11409 release down5
 11412 press attack1 2
 11412 press attack2 2
 11412 press attack3 2
@@ -9662,6 +10019,7 @@
 11421 press attack6 2
 11421 press attack7 2
 11421 press attack8 2
+11422 hold down6
 11430 press attack1 2
 11430 press attack2 2
 11430 press attack3 2
@@ -9678,6 +10036,7 @@
 11439 press attack6 2
 11439 press attack7 2
 11439 press attack8 2
+11446 release down6
 11448 press attack1 2
 11448 press attack2 2
 11448 press attack3 2
@@ -9694,6 +10053,7 @@
 11457 press attack6 2
 11457 press attack7 2
 11457 press attack8 2
+11459 hold down7
 11466 press attack1 2
 11466 press attack2 2
 11466 press attack3 2
@@ -9710,6 +10070,7 @@
 11475 press attack6 2
 11475 press attack7 2
 11475 press attack8 2
+11483 release down7
 11484 press attack1 2
 11484 press attack2 2
 11484 press attack3 2
@@ -9726,6 +10087,7 @@
 11493 press attack6 2
 11493 press attack7 2
 11493 press attack8 2
+11496 hold down8
 11502 press attack1 2
 11502 press attack2 2
 11502 press attack3 2
@@ -9750,6 +10112,7 @@
 11520 press attack6 2
 11520 press attack7 2
 11520 press attack8 2
+11520 release down8
 11529 press attack1 2
 11529 press attack2 2
 11529 press attack3 2
@@ -9774,6 +10137,7 @@
 11547 press attack6 2
 11547 press attack7 2
 11547 press attack8 2
+11550 press jump1 3
 11556 press attack1 2
 11556 press attack2 2
 11556 press attack3 2
@@ -9894,6 +10258,7 @@
 11682 press attack6 2
 11682 press attack7 2
 11682 press attack8 2
+11685 hold up5
 11691 press attack1 2
 11691 press attack2 2
 11691 press attack3 2
@@ -9910,6 +10275,15 @@
 11700 press attack6 2
 11700 press attack7 2
 11700 press attack8 2
+11700 poke 060107 02
+11700 poke 06010F 02
+11700 poke 060117 02
+11700 poke 06011F 02
+11700 poke 064107 02
+11700 poke 06410F 02
+11700 poke 064117 02
+11700 poke 06411F 02
+11700 press jump1 3
 11709 press attack1 2
 11709 press attack2 2
 11709 press attack3 2
@@ -9918,6 +10292,7 @@
 11709 press attack6 2
 11709 press attack7 2
 11709 press attack8 2
+11709 release up5
 11718 press attack1 2
 11718 press attack2 2
 11718 press attack3 2
@@ -9926,6 +10301,7 @@
 11718 press attack6 2
 11718 press attack7 2
 11718 press attack8 2
+11722 hold up6
 11727 press attack1 2
 11727 press attack2 2
 11727 press attack3 2
@@ -9950,6 +10326,7 @@
 11745 press attack6 2
 11745 press attack7 2
 11745 press attack8 2
+11746 release up6
 11754 press attack1 2
 11754 press attack2 2
 11754 press attack3 2
@@ -9958,6 +10335,7 @@
 11754 press attack6 2
 11754 press attack7 2
 11754 press attack8 2
+11759 hold up7
 11763 press attack1 2
 11763 press attack2 2
 11763 press attack3 2
@@ -9982,6 +10360,7 @@
 11781 press attack6 2
 11781 press attack7 2
 11781 press attack8 2
+11783 release up7
 11790 press attack1 2
 11790 press attack2 2
 11790 press attack3 2
@@ -9990,6 +10369,7 @@
 11790 press attack6 2
 11790 press attack7 2
 11790 press attack8 2
+11796 hold up8
 11799 press attack1 2
 11799 press attack2 2
 11799 press attack3 2
@@ -10014,6 +10394,7 @@
 11817 press attack6 2
 11817 press attack7 2
 11817 press attack8 2
+11820 release up8
 11826 press attack1 2
 11826 press attack2 2
 11826 press attack3 2
@@ -10038,6 +10419,7 @@
 11844 press attack6 2
 11844 press attack7 2
 11844 press attack8 2
+11850 press jump1 3
 11853 press attack1 2
 11853 press attack2 2
 11853 press attack3 2
@@ -10158,6 +10540,7 @@
 11979 press attack6 2
 11979 press attack7 2
 11979 press attack8 2
+11985 hold down5
 11988 press attack1 2
 11988 press attack2 2
 11988 press attack3 2
@@ -10174,6 +10557,15 @@
 11997 press attack6 2
 11997 press attack7 2
 11997 press attack8 2
+12000 poke 060107 02
+12000 poke 06010F 02
+12000 poke 060117 02
+12000 poke 06011F 02
+12000 poke 064107 02
+12000 poke 06410F 02
+12000 poke 064117 02
+12000 poke 06411F 02
+12000 press jump1 3
 12006 press attack1 2
 12006 press attack2 2
 12006 press attack3 2
@@ -10182,6 +10574,7 @@
 12006 press attack6 2
 12006 press attack7 2
 12006 press attack8 2
+12009 release down5
 12015 press attack1 2
 12015 press attack2 2
 12015 press attack3 2
@@ -10190,6 +10583,7 @@
 12015 press attack6 2
 12015 press attack7 2
 12015 press attack8 2
+12022 hold down6
 12024 press attack1 2
 12024 press attack2 2
 12024 press attack3 2
@@ -10214,6 +10608,7 @@
 12042 press attack6 2
 12042 press attack7 2
 12042 press attack8 2
+12046 release down6
 12051 press attack1 2
 12051 press attack2 2
 12051 press attack3 2
@@ -10222,6 +10617,7 @@
 12051 press attack6 2
 12051 press attack7 2
 12051 press attack8 2
+12059 hold down7
 12060 press attack1 2
 12060 press attack2 2
 12060 press attack3 2
@@ -10246,6 +10642,7 @@
 12078 press attack6 2
 12078 press attack7 2
 12078 press attack8 2
+12083 release down7
 12087 press attack1 2
 12087 press attack2 2
 12087 press attack3 2
@@ -10262,6 +10659,7 @@
 12096 press attack6 2
 12096 press attack7 2
 12096 press attack8 2
+12096 hold down8
 12105 press attack1 2
 12105 press attack2 2
 12105 press attack3 2
@@ -10278,6 +10676,7 @@
 12114 press attack6 2
 12114 press attack7 2
 12114 press attack8 2
+12120 release down8
 12123 press attack1 2
 12123 press attack2 2
 12123 press attack3 2
@@ -10310,6 +10709,7 @@
 12150 press attack6 2
 12150 press attack7 2
 12150 press attack8 2
+12150 press jump1 3
 12159 press attack1 2
 12159 press attack2 2
 12159 press attack3 2
@@ -10430,6 +10830,7 @@
 12285 press attack6 2
 12285 press attack7 2
 12285 press attack8 2
+12285 hold up5
 12294 press attack1 2
 12294 press attack2 2
 12294 press attack3 2
@@ -10438,6 +10839,15 @@
 12294 press attack6 2
 12294 press attack7 2
 12294 press attack8 2
+12300 poke 060107 02
+12300 poke 06010F 02
+12300 poke 060117 02
+12300 poke 06011F 02
+12300 poke 064107 02
+12300 poke 06410F 02
+12300 poke 064117 02
+12300 poke 06411F 02
+12300 press jump1 3
 12303 press attack1 2
 12303 press attack2 2
 12303 press attack3 2
@@ -10446,6 +10856,7 @@
 12303 press attack6 2
 12303 press attack7 2
 12303 press attack8 2
+12309 release up5
 12312 press attack1 2
 12312 press attack2 2
 12312 press attack3 2
@@ -10462,6 +10873,7 @@
 12321 press attack6 2
 12321 press attack7 2
 12321 press attack8 2
+12322 hold up6
 12330 press attack1 2
 12330 press attack2 2
 12330 press attack3 2
@@ -10478,6 +10890,7 @@
 12339 press attack6 2
 12339 press attack7 2
 12339 press attack8 2
+12346 release up6
 12348 press attack1 2
 12348 press attack2 2
 12348 press attack3 2
@@ -10494,6 +10907,7 @@
 12357 press attack6 2
 12357 press attack7 2
 12357 press attack8 2
+12359 hold up7
 12366 press attack1 2
 12366 press attack2 2
 12366 press attack3 2
@@ -10510,6 +10924,7 @@
 12375 press attack6 2
 12375 press attack7 2
 12375 press attack8 2
+12383 release up7
 12384 press attack1 2
 12384 press attack2 2
 12384 press attack3 2
@@ -10526,6 +10941,7 @@
 12393 press attack6 2
 12393 press attack7 2
 12393 press attack8 2
+12396 hold up8
 12402 press attack1 2
 12402 press attack2 2
 12402 press attack3 2
@@ -10550,6 +10966,7 @@
 12420 press attack6 2
 12420 press attack7 2
 12420 press attack8 2
+12420 release up8
 12429 press attack1 2
 12429 press attack2 2
 12429 press attack3 2
@@ -10574,6 +10991,7 @@
 12447 press attack6 2
 12447 press attack7 2
 12447 press attack8 2
+12450 press jump1 3
 12456 press attack1 2
 12456 press attack2 2
 12456 press attack3 2
@@ -10694,6 +11112,7 @@
 12582 press attack6 2
 12582 press attack7 2
 12582 press attack8 2
+12585 hold down5
 12591 press attack1 2
 12591 press attack2 2
 12591 press attack3 2
@@ -10710,6 +11129,15 @@
 12600 press attack6 2
 12600 press attack7 2
 12600 press attack8 2
+12600 poke 060107 02
+12600 poke 06010F 02
+12600 poke 060117 02
+12600 poke 06011F 02
+12600 poke 064107 02
+12600 poke 06410F 02
+12600 poke 064117 02
+12600 poke 06411F 02
+12600 press jump1 3
 12609 press attack1 2
 12609 press attack2 2
 12609 press attack3 2
@@ -10718,6 +11146,7 @@
 12609 press attack6 2
 12609 press attack7 2
 12609 press attack8 2
+12609 release down5
 12618 press attack1 2
 12618 press attack2 2
 12618 press attack3 2
@@ -10726,6 +11155,7 @@
 12618 press attack6 2
 12618 press attack7 2
 12618 press attack8 2
+12622 hold down6
 12627 press attack1 2
 12627 press attack2 2
 12627 press attack3 2
@@ -10750,6 +11180,7 @@
 12645 press attack6 2
 12645 press attack7 2
 12645 press attack8 2
+12646 release down6
 12654 press attack1 2
 12654 press attack2 2
 12654 press attack3 2
@@ -10758,6 +11189,7 @@
 12654 press attack6 2
 12654 press attack7 2
 12654 press attack8 2
+12659 hold down7
 12663 press attack1 2
 12663 press attack2 2
 12663 press attack3 2
@@ -10782,6 +11214,7 @@
 12681 press attack6 2
 12681 press attack7 2
 12681 press attack8 2
+12683 release down7
 12690 press attack1 2
 12690 press attack2 2
 12690 press attack3 2
@@ -10790,6 +11223,7 @@
 12690 press attack6 2
 12690 press attack7 2
 12690 press attack8 2
+12696 hold down8
 12699 press attack1 2
 12699 press attack2 2
 12699 press attack3 2
@@ -10814,6 +11248,7 @@
 12717 press attack6 2
 12717 press attack7 2
 12717 press attack8 2
+12720 release down8
 12726 press attack1 2
 12726 press attack2 2
 12726 press attack3 2
@@ -10838,6 +11273,7 @@
 12744 press attack6 2
 12744 press attack7 2
 12744 press attack8 2
+12750 press jump1 3
 12753 press attack1 2
 12753 press attack2 2
 12753 press attack3 2
@@ -10958,6 +11394,7 @@
 12879 press attack6 2
 12879 press attack7 2
 12879 press attack8 2
+12885 hold up5
 12888 press attack1 2
 12888 press attack2 2
 12888 press attack3 2
@@ -10974,6 +11411,15 @@
 12897 press attack6 2
 12897 press attack7 2
 12897 press attack8 2
+12900 poke 060107 02
+12900 poke 06010F 02
+12900 poke 060117 02
+12900 poke 06011F 02
+12900 poke 064107 02
+12900 poke 06410F 02
+12900 poke 064117 02
+12900 poke 06411F 02
+12900 press jump1 3
 12906 press attack1 2
 12906 press attack2 2
 12906 press attack3 2
@@ -10982,6 +11428,7 @@
 12906 press attack6 2
 12906 press attack7 2
 12906 press attack8 2
+12909 release up5
 12915 press attack1 2
 12915 press attack2 2
 12915 press attack3 2
@@ -10990,6 +11437,7 @@
 12915 press attack6 2
 12915 press attack7 2
 12915 press attack8 2
+12922 hold up6
 12924 press attack1 2
 12924 press attack2 2
 12924 press attack3 2
@@ -11014,6 +11462,7 @@
 12942 press attack6 2
 12942 press attack7 2
 12942 press attack8 2
+12946 release up6
 12951 press attack1 2
 12951 press attack2 2
 12951 press attack3 2
@@ -11022,6 +11471,7 @@
 12951 press attack6 2
 12951 press attack7 2
 12951 press attack8 2
+12959 hold up7
 12960 press attack1 2
 12960 press attack2 2
 12960 press attack3 2
@@ -11046,6 +11496,7 @@
 12978 press attack6 2
 12978 press attack7 2
 12978 press attack8 2
+12983 release up7
 12987 press attack1 2
 12987 press attack2 2
 12987 press attack3 2
@@ -11062,6 +11513,7 @@
 12996 press attack6 2
 12996 press attack7 2
 12996 press attack8 2
+12996 hold up8
 13005 press attack1 2
 13005 press attack2 2
 13005 press attack3 2
@@ -11078,6 +11530,7 @@
 13014 press attack6 2
 13014 press attack7 2
 13014 press attack8 2
+13020 release up8
 13023 press attack1 2
 13023 press attack2 2
 13023 press attack3 2
@@ -11110,6 +11563,7 @@
 13050 press attack6 2
 13050 press attack7 2
 13050 press attack8 2
+13050 press jump1 3
 13059 press attack1 2
 13059 press attack2 2
 13059 press attack3 2
@@ -11230,6 +11684,7 @@
 13185 press attack6 2
 13185 press attack7 2
 13185 press attack8 2
+13185 hold down5
 13194 press attack1 2
 13194 press attack2 2
 13194 press attack3 2
@@ -11238,6 +11693,15 @@
 13194 press attack6 2
 13194 press attack7 2
 13194 press attack8 2
+13200 poke 060107 02
+13200 poke 06010F 02
+13200 poke 060117 02
+13200 poke 06011F 02
+13200 poke 064107 02
+13200 poke 06410F 02
+13200 poke 064117 02
+13200 poke 06411F 02
+13200 press jump1 3
 13203 press attack1 2
 13203 press attack2 2
 13203 press attack3 2
@@ -11246,6 +11710,7 @@
 13203 press attack6 2
 13203 press attack7 2
 13203 press attack8 2
+13209 release down5
 13212 press attack1 2
 13212 press attack2 2
 13212 press attack3 2
@@ -11262,6 +11727,7 @@
 13221 press attack6 2
 13221 press attack7 2
 13221 press attack8 2
+13222 hold down6
 13230 press attack1 2
 13230 press attack2 2
 13230 press attack3 2
@@ -11278,6 +11744,7 @@
 13239 press attack6 2
 13239 press attack7 2
 13239 press attack8 2
+13246 release down6
 13248 press attack1 2
 13248 press attack2 2
 13248 press attack3 2
@@ -11294,6 +11761,7 @@
 13257 press attack6 2
 13257 press attack7 2
 13257 press attack8 2
+13259 hold down7
 13266 press attack1 2
 13266 press attack2 2
 13266 press attack3 2
@@ -11310,6 +11778,7 @@
 13275 press attack6 2
 13275 press attack7 2
 13275 press attack8 2
+13283 release down7
 13284 press attack1 2
 13284 press attack2 2
 13284 press attack3 2
@@ -11326,6 +11795,7 @@
 13293 press attack6 2
 13293 press attack7 2
 13293 press attack8 2
+13296 hold down8
 13302 press attack1 2
 13302 press attack2 2
 13302 press attack3 2
@@ -11350,6 +11820,7 @@
 13320 press attack6 2
 13320 press attack7 2
 13320 press attack8 2
+13320 release down8
 13329 press attack1 2
 13329 press attack2 2
 13329 press attack3 2
@@ -11374,6 +11845,7 @@
 13347 press attack6 2
 13347 press attack7 2
 13347 press attack8 2
+13350 press jump1 3
 13356 press attack1 2
 13356 press attack2 2
 13356 press attack3 2
@@ -11494,6 +11966,7 @@
 13482 press attack6 2
 13482 press attack7 2
 13482 press attack8 2
+13485 hold up5
 13491 press attack1 2
 13491 press attack2 2
 13491 press attack3 2
@@ -11510,6 +11983,15 @@
 13500 press attack6 2
 13500 press attack7 2
 13500 press attack8 2
+13500 poke 060107 02
+13500 poke 06010F 02
+13500 poke 060117 02
+13500 poke 06011F 02
+13500 poke 064107 02
+13500 poke 06410F 02
+13500 poke 064117 02
+13500 poke 06411F 02
+13500 press jump1 3
 13509 press attack1 2
 13509 press attack2 2
 13509 press attack3 2
@@ -11518,6 +12000,7 @@
 13509 press attack6 2
 13509 press attack7 2
 13509 press attack8 2
+13509 release up5
 13518 press attack1 2
 13518 press attack2 2
 13518 press attack3 2
@@ -11526,6 +12009,7 @@
 13518 press attack6 2
 13518 press attack7 2
 13518 press attack8 2
+13522 hold up6
 13527 press attack1 2
 13527 press attack2 2
 13527 press attack3 2
@@ -11550,6 +12034,7 @@
 13545 press attack6 2
 13545 press attack7 2
 13545 press attack8 2
+13546 release up6
 13554 press attack1 2
 13554 press attack2 2
 13554 press attack3 2
@@ -11558,6 +12043,7 @@
 13554 press attack6 2
 13554 press attack7 2
 13554 press attack8 2
+13559 hold up7
 13563 press attack1 2
 13563 press attack2 2
 13563 press attack3 2
@@ -11582,6 +12068,7 @@
 13581 press attack6 2
 13581 press attack7 2
 13581 press attack8 2
+13583 release up7
 13590 press attack1 2
 13590 press attack2 2
 13590 press attack3 2
@@ -11590,6 +12077,7 @@
 13590 press attack6 2
 13590 press attack7 2
 13590 press attack8 2
+13596 hold up8
 13599 press attack1 2
 13599 press attack2 2
 13599 press attack3 2
@@ -11614,6 +12102,7 @@
 13617 press attack6 2
 13617 press attack7 2
 13617 press attack8 2
+13620 release up8
 13626 press attack1 2
 13626 press attack2 2
 13626 press attack3 2
@@ -11638,6 +12127,7 @@
 13644 press attack6 2
 13644 press attack7 2
 13644 press attack8 2
+13650 press jump1 3
 13653 press attack1 2
 13653 press attack2 2
 13653 press attack3 2
@@ -11758,6 +12248,7 @@
 13779 press attack6 2
 13779 press attack7 2
 13779 press attack8 2
+13785 hold down5
 13788 press attack1 2
 13788 press attack2 2
 13788 press attack3 2
@@ -11774,6 +12265,15 @@
 13797 press attack6 2
 13797 press attack7 2
 13797 press attack8 2
+13800 poke 060107 02
+13800 poke 06010F 02
+13800 poke 060117 02
+13800 poke 06011F 02
+13800 poke 064107 02
+13800 poke 06410F 02
+13800 poke 064117 02
+13800 poke 06411F 02
+13800 press jump1 3
 13806 press attack1 2
 13806 press attack2 2
 13806 press attack3 2
@@ -11782,6 +12282,7 @@
 13806 press attack6 2
 13806 press attack7 2
 13806 press attack8 2
+13809 release down5
 13815 press attack1 2
 13815 press attack2 2
 13815 press attack3 2
@@ -11790,6 +12291,7 @@
 13815 press attack6 2
 13815 press attack7 2
 13815 press attack8 2
+13822 hold down6
 13824 press attack1 2
 13824 press attack2 2
 13824 press attack3 2
@@ -11814,6 +12316,7 @@
 13842 press attack6 2
 13842 press attack7 2
 13842 press attack8 2
+13846 release down6
 13851 press attack1 2
 13851 press attack2 2
 13851 press attack3 2
@@ -11822,6 +12325,7 @@
 13851 press attack6 2
 13851 press attack7 2
 13851 press attack8 2
+13859 hold down7
 13860 press attack1 2
 13860 press attack2 2
 13860 press attack3 2
@@ -11846,6 +12350,7 @@
 13878 press attack6 2
 13878 press attack7 2
 13878 press attack8 2
+13883 release down7
 13887 press attack1 2
 13887 press attack2 2
 13887 press attack3 2
@@ -11862,6 +12367,7 @@
 13896 press attack6 2
 13896 press attack7 2
 13896 press attack8 2
+13896 hold down8
 13905 press attack1 2
 13905 press attack2 2
 13905 press attack3 2
@@ -11878,6 +12384,7 @@
 13914 press attack6 2
 13914 press attack7 2
 13914 press attack8 2
+13920 release down8
 13923 press attack1 2
 13923 press attack2 2
 13923 press attack3 2
@@ -11910,6 +12417,7 @@
 13950 press attack6 2
 13950 press attack7 2
 13950 press attack8 2
+13950 press jump1 3
 13959 press attack1 2
 13959 press attack2 2
 13959 press attack3 2
@@ -12030,6 +12538,7 @@
 14085 press attack6 2
 14085 press attack7 2
 14085 press attack8 2
+14085 hold up5
 14094 press attack1 2
 14094 press attack2 2
 14094 press attack3 2
@@ -12038,6 +12547,15 @@
 14094 press attack6 2
 14094 press attack7 2
 14094 press attack8 2
+14100 poke 060107 02
+14100 poke 06010F 02
+14100 poke 060117 02
+14100 poke 06011F 02
+14100 poke 064107 02
+14100 poke 06410F 02
+14100 poke 064117 02
+14100 poke 06411F 02
+14100 press jump1 3
 14103 press attack1 2
 14103 press attack2 2
 14103 press attack3 2
@@ -12046,6 +12564,7 @@
 14103 press attack6 2
 14103 press attack7 2
 14103 press attack8 2
+14109 release up5
 14112 press attack1 2
 14112 press attack2 2
 14112 press attack3 2
@@ -12062,6 +12581,7 @@
 14121 press attack6 2
 14121 press attack7 2
 14121 press attack8 2
+14122 hold up6
 14130 press attack1 2
 14130 press attack2 2
 14130 press attack3 2
@@ -12078,6 +12598,7 @@
 14139 press attack6 2
 14139 press attack7 2
 14139 press attack8 2
+14146 release up6
 14148 press attack1 2
 14148 press attack2 2
 14148 press attack3 2
@@ -12094,6 +12615,7 @@
 14157 press attack6 2
 14157 press attack7 2
 14157 press attack8 2
+14159 hold up7
 14166 press attack1 2
 14166 press attack2 2
 14166 press attack3 2
@@ -12110,6 +12632,7 @@
 14175 press attack6 2
 14175 press attack7 2
 14175 press attack8 2
+14183 release up7
 14184 press attack1 2
 14184 press attack2 2
 14184 press attack3 2
@@ -12126,6 +12649,7 @@
 14193 press attack6 2
 14193 press attack7 2
 14193 press attack8 2
+14196 hold up8
 14202 press attack1 2
 14202 press attack2 2
 14202 press attack3 2
@@ -12150,6 +12674,7 @@
 14220 press attack6 2
 14220 press attack7 2
 14220 press attack8 2
+14220 release up8
 14229 press attack1 2
 14229 press attack2 2
 14229 press attack3 2
@@ -12174,6 +12699,7 @@
 14247 press attack6 2
 14247 press attack7 2
 14247 press attack8 2
+14250 press jump1 3
 14256 press attack1 2
 14256 press attack2 2
 14256 press attack3 2
@@ -12294,6 +12820,7 @@
 14382 press attack6 2
 14382 press attack7 2
 14382 press attack8 2
+14385 hold down5
 14391 press attack1 2
 14391 press attack2 2
 14391 press attack3 2
@@ -12310,6 +12837,15 @@
 14400 press attack6 2
 14400 press attack7 2
 14400 press attack8 2
+14400 poke 060107 02
+14400 poke 06010F 02
+14400 poke 060117 02
+14400 poke 06011F 02
+14400 poke 064107 02
+14400 poke 06410F 02
+14400 poke 064117 02
+14400 poke 06411F 02
+14400 press jump1 3
 14409 press attack1 2
 14409 press attack2 2
 14409 press attack3 2
@@ -12318,6 +12854,7 @@
 14409 press attack6 2
 14409 press attack7 2
 14409 press attack8 2
+14409 release down5
 14418 press attack1 2
 14418 press attack2 2
 14418 press attack3 2
@@ -12326,6 +12863,7 @@
 14418 press attack6 2
 14418 press attack7 2
 14418 press attack8 2
+14422 hold down6
 14427 press attack1 2
 14427 press attack2 2
 14427 press attack3 2
@@ -12350,6 +12888,7 @@
 14445 press attack6 2
 14445 press attack7 2
 14445 press attack8 2
+14446 release down6
 14454 press attack1 2
 14454 press attack2 2
 14454 press attack3 2
@@ -12358,6 +12897,7 @@
 14454 press attack6 2
 14454 press attack7 2
 14454 press attack8 2
+14459 hold down7
 14463 press attack1 2
 14463 press attack2 2
 14463 press attack3 2
@@ -12382,6 +12922,7 @@
 14481 press attack6 2
 14481 press attack7 2
 14481 press attack8 2
+14483 release down7
 14490 press attack1 2
 14490 press attack2 2
 14490 press attack3 2
@@ -12390,6 +12931,7 @@
 14490 press attack6 2
 14490 press attack7 2
 14490 press attack8 2
+14496 hold down8
 14499 press attack1 2
 14499 press attack2 2
 14499 press attack3 2
@@ -12414,6 +12956,7 @@
 14517 press attack6 2
 14517 press attack7 2
 14517 press attack8 2
+14520 release down8
 14526 press attack1 2
 14526 press attack2 2
 14526 press attack3 2
@@ -12438,6 +12981,7 @@
 14544 press attack6 2
 14544 press attack7 2
 14544 press attack8 2
+14550 press jump1 3
 14553 press attack1 2
 14553 press attack2 2
 14553 press attack3 2
@@ -12558,6 +13102,7 @@
 14679 press attack6 2
 14679 press attack7 2
 14679 press attack8 2
+14685 hold up5
 14688 press attack1 2
 14688 press attack2 2
 14688 press attack3 2
@@ -12574,6 +13119,15 @@
 14697 press attack6 2
 14697 press attack7 2
 14697 press attack8 2
+14700 poke 060107 02
+14700 poke 06010F 02
+14700 poke 060117 02
+14700 poke 06011F 02
+14700 poke 064107 02
+14700 poke 06410F 02
+14700 poke 064117 02
+14700 poke 06411F 02
+14700 press jump1 3
 14706 press attack1 2
 14706 press attack2 2
 14706 press attack3 2
@@ -12582,6 +13136,7 @@
 14706 press attack6 2
 14706 press attack7 2
 14706 press attack8 2
+14709 release up5
 14715 press attack1 2
 14715 press attack2 2
 14715 press attack3 2
@@ -12590,6 +13145,7 @@
 14715 press attack6 2
 14715 press attack7 2
 14715 press attack8 2
+14722 hold up6
 14724 press attack1 2
 14724 press attack2 2
 14724 press attack3 2
@@ -12614,6 +13170,7 @@
 14742 press attack6 2
 14742 press attack7 2
 14742 press attack8 2
+14746 release up6
 14751 press attack1 2
 14751 press attack2 2
 14751 press attack3 2
@@ -12622,6 +13179,7 @@
 14751 press attack6 2
 14751 press attack7 2
 14751 press attack8 2
+14759 hold up7
 14760 press attack1 2
 14760 press attack2 2
 14760 press attack3 2
@@ -12646,6 +13204,7 @@
 14778 press attack6 2
 14778 press attack7 2
 14778 press attack8 2
+14783 release up7
 14787 press attack1 2
 14787 press attack2 2
 14787 press attack3 2
@@ -12662,6 +13221,7 @@
 14796 press attack6 2
 14796 press attack7 2
 14796 press attack8 2
+14796 hold up8
 14805 press attack1 2
 14805 press attack2 2
 14805 press attack3 2
@@ -12678,6 +13238,7 @@
 14814 press attack6 2
 14814 press attack7 2
 14814 press attack8 2
+14820 release up8
 14823 press attack1 2
 14823 press attack2 2
 14823 press attack3 2
@@ -12710,6 +13271,7 @@
 14850 press attack6 2
 14850 press attack7 2
 14850 press attack8 2
+14850 press jump1 3
 14859 press attack1 2
 14859 press attack2 2
 14859 press attack3 2
@@ -12830,6 +13392,7 @@
 14985 press attack6 2
 14985 press attack7 2
 14985 press attack8 2
+14985 hold down5
 14994 press attack1 2
 14994 press attack2 2
 14994 press attack3 2
@@ -12838,6 +13401,15 @@
 14994 press attack6 2
 14994 press attack7 2
 14994 press attack8 2
+15000 poke 060107 02
+15000 poke 06010F 02
+15000 poke 060117 02
+15000 poke 06011F 02
+15000 poke 064107 02
+15000 poke 06410F 02
+15000 poke 064117 02
+15000 poke 06411F 02
+15000 press jump1 3
 15003 press attack1 2
 15003 press attack2 2
 15003 press attack3 2
@@ -12846,6 +13418,7 @@
 15003 press attack6 2
 15003 press attack7 2
 15003 press attack8 2
+15009 release down5
 15012 press attack1 2
 15012 press attack2 2
 15012 press attack3 2
@@ -12862,6 +13435,7 @@
 15021 press attack6 2
 15021 press attack7 2
 15021 press attack8 2
+15022 hold down6
 15030 press attack1 2
 15030 press attack2 2
 15030 press attack3 2
@@ -12878,6 +13452,7 @@
 15039 press attack6 2
 15039 press attack7 2
 15039 press attack8 2
+15046 release down6
 15048 press attack1 2
 15048 press attack2 2
 15048 press attack3 2
@@ -12894,6 +13469,7 @@
 15057 press attack6 2
 15057 press attack7 2
 15057 press attack8 2
+15059 hold down7
 15066 press attack1 2
 15066 press attack2 2
 15066 press attack3 2
@@ -12910,6 +13486,7 @@
 15075 press attack6 2
 15075 press attack7 2
 15075 press attack8 2
+15083 release down7
 15084 press attack1 2
 15084 press attack2 2
 15084 press attack3 2
@@ -12926,6 +13503,7 @@
 15093 press attack6 2
 15093 press attack7 2
 15093 press attack8 2
+15096 hold down8
 15102 press attack1 2
 15102 press attack2 2
 15102 press attack3 2
@@ -12950,6 +13528,7 @@
 15120 press attack6 2
 15120 press attack7 2
 15120 press attack8 2
+15120 release down8
 15129 press attack1 2
 15129 press attack2 2
 15129 press attack3 2
@@ -12974,6 +13553,7 @@
 15147 press attack6 2
 15147 press attack7 2
 15147 press attack8 2
+15150 press jump1 3
 15156 press attack1 2
 15156 press attack2 2
 15156 press attack3 2
@@ -13094,6 +13674,7 @@
 15282 press attack6 2
 15282 press attack7 2
 15282 press attack8 2
+15285 hold up5
 15291 press attack1 2
 15291 press attack2 2
 15291 press attack3 2
@@ -13110,6 +13691,15 @@
 15300 press attack6 2
 15300 press attack7 2
 15300 press attack8 2
+15300 poke 060107 02
+15300 poke 06010F 02
+15300 poke 060117 02
+15300 poke 06011F 02
+15300 poke 064107 02
+15300 poke 06410F 02
+15300 poke 064117 02
+15300 poke 06411F 02
+15300 press jump1 3
 15309 press attack1 2
 15309 press attack2 2
 15309 press attack3 2
@@ -13118,6 +13708,7 @@
 15309 press attack6 2
 15309 press attack7 2
 15309 press attack8 2
+15309 release up5
 15318 press attack1 2
 15318 press attack2 2
 15318 press attack3 2
@@ -13126,6 +13717,7 @@
 15318 press attack6 2
 15318 press attack7 2
 15318 press attack8 2
+15322 hold up6
 15327 press attack1 2
 15327 press attack2 2
 15327 press attack3 2
@@ -13150,6 +13742,7 @@
 15345 press attack6 2
 15345 press attack7 2
 15345 press attack8 2
+15346 release up6
 15354 press attack1 2
 15354 press attack2 2
 15354 press attack3 2
@@ -13158,6 +13751,7 @@
 15354 press attack6 2
 15354 press attack7 2
 15354 press attack8 2
+15359 hold up7
 15363 press attack1 2
 15363 press attack2 2
 15363 press attack3 2
@@ -13182,6 +13776,7 @@
 15381 press attack6 2
 15381 press attack7 2
 15381 press attack8 2
+15383 release up7
 15390 press attack1 2
 15390 press attack2 2
 15390 press attack3 2
@@ -13190,6 +13785,7 @@
 15390 press attack6 2
 15390 press attack7 2
 15390 press attack8 2
+15396 hold up8
 15399 press attack1 2
 15399 press attack2 2
 15399 press attack3 2
@@ -13214,6 +13810,7 @@
 15417 press attack6 2
 15417 press attack7 2
 15417 press attack8 2
+15420 release up8
 15426 press attack1 2
 15426 press attack2 2
 15426 press attack3 2
@@ -13238,6 +13835,7 @@
 15444 press attack6 2
 15444 press attack7 2
 15444 press attack8 2
+15450 press jump1 3
 15453 press attack1 2
 15453 press attack2 2
 15453 press attack3 2
@@ -13358,6 +13956,7 @@
 15579 press attack6 2
 15579 press attack7 2
 15579 press attack8 2
+15585 hold down5
 15588 press attack1 2
 15588 press attack2 2
 15588 press attack3 2
@@ -13374,6 +13973,15 @@
 15597 press attack6 2
 15597 press attack7 2
 15597 press attack8 2
+15600 poke 060107 02
+15600 poke 06010F 02
+15600 poke 060117 02
+15600 poke 06011F 02
+15600 poke 064107 02
+15600 poke 06410F 02
+15600 poke 064117 02
+15600 poke 06411F 02
+15600 press jump1 3
 15606 press attack1 2
 15606 press attack2 2
 15606 press attack3 2
@@ -13382,6 +13990,7 @@
 15606 press attack6 2
 15606 press attack7 2
 15606 press attack8 2
+15609 release down5
 15615 press attack1 2
 15615 press attack2 2
 15615 press attack3 2
@@ -13390,6 +13999,7 @@
 15615 press attack6 2
 15615 press attack7 2
 15615 press attack8 2
+15622 hold down6
 15624 press attack1 2
 15624 press attack2 2
 15624 press attack3 2
@@ -13414,6 +14024,7 @@
 15642 press attack6 2
 15642 press attack7 2
 15642 press attack8 2
+15646 release down6
 15651 press attack1 2
 15651 press attack2 2
 15651 press attack3 2
@@ -13422,6 +14033,7 @@
 15651 press attack6 2
 15651 press attack7 2
 15651 press attack8 2
+15659 hold down7
 15660 press attack1 2
 15660 press attack2 2
 15660 press attack3 2
@@ -13446,6 +14058,7 @@
 15678 press attack6 2
 15678 press attack7 2
 15678 press attack8 2
+15683 release down7
 15687 press attack1 2
 15687 press attack2 2
 15687 press attack3 2
@@ -13462,6 +14075,7 @@
 15696 press attack6 2
 15696 press attack7 2
 15696 press attack8 2
+15696 hold down8
 15705 press attack1 2
 15705 press attack2 2
 15705 press attack3 2
@@ -13478,6 +14092,7 @@
 15714 press attack6 2
 15714 press attack7 2
 15714 press attack8 2
+15720 release down8
 15723 press attack1 2
 15723 press attack2 2
 15723 press attack3 2
@@ -13510,6 +14125,7 @@
 15750 press attack6 2
 15750 press attack7 2
 15750 press attack8 2
+15750 press jump1 3
 15759 press attack1 2
 15759 press attack2 2
 15759 press attack3 2
@@ -13630,6 +14246,7 @@
 15885 press attack6 2
 15885 press attack7 2
 15885 press attack8 2
+15885 hold up5
 15894 press attack1 2
 15894 press attack2 2
 15894 press attack3 2
@@ -13638,6 +14255,15 @@
 15894 press attack6 2
 15894 press attack7 2
 15894 press attack8 2
+15900 poke 060107 02
+15900 poke 06010F 02
+15900 poke 060117 02
+15900 poke 06011F 02
+15900 poke 064107 02
+15900 poke 06410F 02
+15900 poke 064117 02
+15900 poke 06411F 02
+15900 press jump1 3
 15903 press attack1 2
 15903 press attack2 2
 15903 press attack3 2
@@ -13646,6 +14272,7 @@
 15903 press attack6 2
 15903 press attack7 2
 15903 press attack8 2
+15909 release up5
 15912 press attack1 2
 15912 press attack2 2
 15912 press attack3 2
@@ -13662,6 +14289,7 @@
 15921 press attack6 2
 15921 press attack7 2
 15921 press attack8 2
+15922 hold up6
 15930 press attack1 2
 15930 press attack2 2
 15930 press attack3 2
@@ -13678,6 +14306,7 @@
 15939 press attack6 2
 15939 press attack7 2
 15939 press attack8 2
+15946 release up6
 15948 press attack1 2
 15948 press attack2 2
 15948 press attack3 2
@@ -13694,6 +14323,7 @@
 15957 press attack6 2
 15957 press attack7 2
 15957 press attack8 2
+15959 hold up7
 15966 press attack1 2
 15966 press attack2 2
 15966 press attack3 2
@@ -13710,6 +14340,7 @@
 15975 press attack6 2
 15975 press attack7 2
 15975 press attack8 2
+15983 release up7
 15984 press attack1 2
 15984 press attack2 2
 15984 press attack3 2
@@ -13726,245 +14357,7 @@
 15993 press attack6 2
 15993 press attack7 2
 15993 press attack8 2
-9000 poke 060107 02
-9000 poke 06010F 02
-9000 poke 060117 02
-9000 poke 06011F 02
-9000 poke 064107 02
-9000 poke 06410F 02
-9000 poke 064117 02
-9000 poke 06411F 02
-9300 poke 060107 02
-9300 poke 06010F 02
-9300 poke 060117 02
-9300 poke 06011F 02
-9300 poke 064107 02
-9300 poke 06410F 02
-9300 poke 064117 02
-9300 poke 06411F 02
-9600 poke 060107 02
-9600 poke 06010F 02
-9600 poke 060117 02
-9600 poke 06011F 02
-9600 poke 064107 02
-9600 poke 06410F 02
-9600 poke 064117 02
-9600 poke 06411F 02
-9900 poke 060107 02
-9900 poke 06010F 02
-9900 poke 060117 02
-9900 poke 06011F 02
-9900 poke 064107 02
-9900 poke 06410F 02
-9900 poke 064117 02
-9900 poke 06411F 02
-10200 poke 060107 02
-10200 poke 06010F 02
-10200 poke 060117 02
-10200 poke 06011F 02
-10200 poke 064107 02
-10200 poke 06410F 02
-10200 poke 064117 02
-10200 poke 06411F 02
-10500 poke 060107 02
-10500 poke 06010F 02
-10500 poke 060117 02
-10500 poke 06011F 02
-10500 poke 064107 02
-10500 poke 06410F 02
-10500 poke 064117 02
-10500 poke 06411F 02
-10800 poke 060107 02
-10800 poke 06010F 02
-10800 poke 060117 02
-10800 poke 06011F 02
-10800 poke 064107 02
-10800 poke 06410F 02
-10800 poke 064117 02
-10800 poke 06411F 02
-11100 poke 060107 02
-11100 poke 06010F 02
-11100 poke 060117 02
-11100 poke 06011F 02
-11100 poke 064107 02
-11100 poke 06410F 02
-11100 poke 064117 02
-11100 poke 06411F 02
-11400 poke 060107 02
-11400 poke 06010F 02
-11400 poke 060117 02
-11400 poke 06011F 02
-11400 poke 064107 02
-11400 poke 06410F 02
-11400 poke 064117 02
-11400 poke 06411F 02
-11700 poke 060107 02
-11700 poke 06010F 02
-11700 poke 060117 02
-11700 poke 06011F 02
-11700 poke 064107 02
-11700 poke 06410F 02
-11700 poke 064117 02
-11700 poke 06411F 02
-12000 poke 060107 02
-12000 poke 06010F 02
-12000 poke 060117 02
-12000 poke 06011F 02
-12000 poke 064107 02
-12000 poke 06410F 02
-12000 poke 064117 02
-12000 poke 06411F 02
-12300 poke 060107 02
-12300 poke 06010F 02
-12300 poke 060117 02
-12300 poke 06011F 02
-12300 poke 064107 02
-12300 poke 06410F 02
-12300 poke 064117 02
-12300 poke 06411F 02
-12600 poke 060107 02
-12600 poke 06010F 02
-12600 poke 060117 02
-12600 poke 06011F 02
-12600 poke 064107 02
-12600 poke 06410F 02
-12600 poke 064117 02
-12600 poke 06411F 02
-12900 poke 060107 02
-12900 poke 06010F 02
-12900 poke 060117 02
-12900 poke 06011F 02
-12900 poke 064107 02
-12900 poke 06410F 02
-12900 poke 064117 02
-12900 poke 06411F 02
-13200 poke 060107 02
-13200 poke 06010F 02
-13200 poke 060117 02
-13200 poke 06011F 02
-13200 poke 064107 02
-13200 poke 06410F 02
-13200 poke 064117 02
-13200 poke 06411F 02
-13500 poke 060107 02
-13500 poke 06010F 02
-13500 poke 060117 02
-13500 poke 06011F 02
-13500 poke 064107 02
-13500 poke 06410F 02
-13500 poke 064117 02
-13500 poke 06411F 02
-13800 poke 060107 02
-13800 poke 06010F 02
-13800 poke 060117 02
-13800 poke 06011F 02
-13800 poke 064107 02
-13800 poke 06410F 02
-13800 poke 064117 02
-13800 poke 06411F 02
-14100 poke 060107 02
-14100 poke 06010F 02
-14100 poke 060117 02
-14100 poke 06011F 02
-14100 poke 064107 02
-14100 poke 06410F 02
-14100 poke 064117 02
-14100 poke 06411F 02
-14400 poke 060107 02
-14400 poke 06010F 02
-14400 poke 060117 02
-14400 poke 06011F 02
-14400 poke 064107 02
-14400 poke 06410F 02
-14400 poke 064117 02
-14400 poke 06411F 02
-14700 poke 060107 02
-14700 poke 06010F 02
-14700 poke 060117 02
-14700 poke 06011F 02
-14700 poke 064107 02
-14700 poke 06410F 02
-14700 poke 064117 02
-14700 poke 06411F 02
-15000 poke 060107 02
-15000 poke 06010F 02
-15000 poke 060117 02
-15000 poke 06011F 02
-15000 poke 064107 02
-15000 poke 06410F 02
-15000 poke 064117 02
-15000 poke 06411F 02
-15300 poke 060107 02
-15300 poke 06010F 02
-15300 poke 060117 02
-15300 poke 06011F 02
-15300 poke 064107 02
-15300 poke 06410F 02
-15300 poke 064117 02
-15300 poke 06411F 02
-15600 poke 060107 02
-15600 poke 06010F 02
-15600 poke 060117 02
-15600 poke 06011F 02
-15600 poke 064107 02
-15600 poke 06410F 02
-15600 poke 064117 02
-15600 poke 06411F 02
-15900 poke 060107 02
-15900 poke 06010F 02
-15900 poke 060117 02
-15900 poke 06011F 02
-15900 poke 064107 02
-15900 poke 06410F 02
-15900 poke 064117 02
-15900 poke 06411F 02
-9000 press jump1 3
-9150 press jump1 3
-9300 press jump1 3
-9450 press jump1 3
-9600 press jump1 3
-9750 press jump1 3
-9900 press jump1 3
-10050 press jump1 3
-10200 press jump1 3
-10350 press jump1 3
-10500 press jump1 3
-10650 press jump1 3
-10800 press jump1 3
-10950 press jump1 3
-11100 press jump1 3
-11250 press jump1 3
-11400 press jump1 3
-11550 press jump1 3
-11700 press jump1 3
-11850 press jump1 3
-12000 press jump1 3
-12150 press jump1 3
-12300 press jump1 3
-12450 press jump1 3
-12600 press jump1 3
-12750 press jump1 3
-12900 press jump1 3
-13050 press jump1 3
-13200 press jump1 3
-13350 press jump1 3
-13500 press jump1 3
-13650 press jump1 3
-13800 press jump1 3
-13950 press jump1 3
-14100 press jump1 3
-14250 press jump1 3
-14400 press jump1 3
-14550 press jump1 3
-14700 press jump1 3
-14850 press jump1 3
-15000 press jump1 3
-15150 press jump1 3
-15300 press jump1 3
-15450 press jump1 3
-15600 press jump1 3
-15750 press jump1 3
-15900 press jump1 3
+15996 hold up8
 16002 press attack1 2
 16002 press attack2 2
 16002 press attack3 2
@@ -13989,6 +14382,7 @@
 16020 press attack6 2
 16020 press attack7 2
 16020 press attack8 2
+16020 release up8
 16029 press attack1 2
 16029 press attack2 2
 16029 press attack3 2

@@ -926,9 +926,23 @@ behaviours and the one with a hat with another, and the robot.
   turtle's colours (`mod/build/turtle_carry/pens_*.npy`, 96 by 96 pens of the turtles' sixteen, the object's
   point at 40, 88; not in the repository, as they are made from the game's pictures). The converter makes each
   turtle a copy of its set with them (`turtle_carry_block`), shown while it carries (`mod_animation`), the thing
-  61 up and 4 ahead the way it faces, on its hands, and in its throw 34 up and 28 ahead, in its hands out in front. Without them it walks as it always does with the thing 52 up. Of the weapons it takes only the slingshot, which shows nothing in its hand: its attack
-  is its own, and a pellet leaves it besides, 20 times. It has no pictures with the mop or the hammer, and
-  leaves those lying. With turtles alone in the game the slingshot is the one weapon enemies leave.
+  61 up and 4 ahead the way it faces, on its hands, and in its throw 34 up and 28 ahead, in its hands out in front. Without them it walks as it always does with the thing 52 up.
+- **Turtles with the mop and the slingshot** hold them as the extra characters do, with the other game's own
+  mop and slingshot in their hands: Marge's (`build_simpsons.py`, `WEAPON_PIECES`), the mop's held piece and its
+  four of the swing as they are, the slingshot cut out of her frames held and aimed, and its own piece letting go.
+  The turtles' pictures are the mod's, if they are there: standing, four of walking and the use's (the swing four,
+  the shot three), redrawn from Leonardo's own with PixelLab with empty fists, in the pens the four share
+  (`mod/build/turtle_weapons/pens_remove_*.npy`, 128 by 112, the turtle's point at 48, 100; not in the
+  repository) and `weapons.json` there, which says which weapon piece goes in each and where (fitted where
+  PixelLab's own weapon had been, then by eye). The weapon is drawn behind the turtle, its fists over the handle,
+  in that game's colours. The converter makes each turtle a copy of its set with each (`turtle_weapon_block`):
+  standing, walking and jumping with it, and every attack but the throw of a held enemy the weapon's use, at that
+  game's pace (`mod_animation` puts the use in place of the attack as it starts). The mop's strikes from its last
+  frame, from just before the turtle out to where the mop reaches; the slingshot strikes nobody and its pellet leaves from the fork, 44 up, as its
+  shot comes. Without the pictures a turtle takes only the slingshot, which shows nothing in its hand: its attack
+  is its own, a pellet leaving it besides, 20 times, from 32 up. It never takes the hammer, having no pictures
+  with it, and drops a weapon with jump and attack together, having no throw of one. With turtles alone in the
+  game the weapons they take are the ones enemies leave.
 - **Sizes:** the other game's board draws a sprite bigger or smaller by a zoom (40 is its own size, 20 twice,
   80 half), and its program moves a zoomed object's sprites nearer to or further from the object's place by a
   table of its own. Both are here as there: the runtime draws the extra sprites as that board's sprite chip
@@ -1050,8 +1064,9 @@ in hand and throwing one away, the slingshot's 20 shots and its pellet, the mop'
 - Taking a thing, an extra character stops and shows that it has it, as there.
 - **Food** is eaten by the player that walks onto it, a turtle as well: a burger, a hot dog, a roast and the
   like give 3 of the 10 bars, an apple or an orange that jumps out gives 1 and is gone after a moment.
-- **The mop, the hammer and the slingshot** are for the extra characters only (a turtle has no pictures holding
-  one), so they come only while one of those is in the game. Stand on one and press attack to take it. Every
+- **The mop, the hammer and the slingshot** are the extra characters', and the turtles' where their pictures with
+  them are there (the mop and the slingshot: above, *Turtles with the mop and the slingshot*; the hammer never), so
+  the others come only while an extra character is in the game. Stand on one and press attack to take it. Every
   attack is then the weapon's swing (a blow twice as hard on the other game's stages; on the turtle game's as
   hard as a turtle's), or the slingshot's shot. As in that game the slingshot
   has 20 shots, and the mop and the hammer last, through blows too, until you throw them away: jump and attack
@@ -1134,6 +1149,8 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
+- A turtle with the mop or the slingshot jumps in its picture of standing with it (it has none of jumping), and
+  shows its own when it is hit or knocked down.
 - The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but
   a third of that is the cells each sprite's alignment leaves unused between the others': about 16,000, room for
   some 2,800 sprites of two by two cells (the converter says how much is left as it ends). More pictures go there,
