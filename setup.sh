@@ -1,7 +1,8 @@
 #!/bin/sh
 # Sets the game up on a new machine (macOS or Linux) from your own ROM sets, and builds it.
 #
-#   1. Put MAME's tmnt.zip and simpsons.zip in roms/ beside this script.
+#   1. Put MAME's tmnt.zip and simpsons.zip in roms/ beside this script (and, for the turtles' NES look, the NES
+#      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with fceux and xorg-server-xvfb installed).
 #   2. Have git, cmake, ninja, SDL3 and python3 with NumPy:
 #        macOS:  xcode-select --install;  brew install cmake ninja sdl3 numpy
 #        Arch:   pacman -S cmake ninja sdl3 python-numpy
@@ -55,6 +56,7 @@ fetch simpsons-decomp "$SIMPSONS_COMMIT"
 mkdir -p tmnt-port/rom simpsons-decomp/rom
 cp roms/tmnt.zip tmnt-port/rom/
 cp roms/simpsons.zip simpsons-decomp/rom/
+if [ -f roms/tmnt2.nes ]; then cp roms/tmnt2.nes tmnt-port/rom/; fi    # (the turtles' NES look: mod/build.sh)
 (cd tmnt-port && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
 (cd simpsons-decomp && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
 

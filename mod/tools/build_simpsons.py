@@ -1496,6 +1496,146 @@ def turtle_weapon_block(p, bank, base, pictures, tmnt_rom):
     return bytes(out + body)
 
 
+# The turtles' NES look: the NES game TMNT II's pictures of them (mod/tools/nes_turtles.py takes them from that game
+# as it plays, into mod/build/nes_turtles; not in the repository), for a player who holds START on a turtle on the
+# choice (runtime/src/mod_characters.c, mod_set_player_nes). Their own pixels, as large as there (the NES game's
+# turtles a little smaller than these), in the NES game's colours: a row each in the pictures' page (PICTURE_PAGE),
+# rows NES_ROW on. A turtle's set is copied (turtle_set_copy) with each slot's frames shown with a NES animation
+# (NES_SLOTS: its pictures spread over the slot's frames by how long the NES game shows each); those that show
+# another besides the turtle (KEEP_OTHERS: the enemy held overhead, the Foot soldier holding it) keep that one, and
+# the manhole's (4, 32), which shows it sinking out of sight, stays the turtle game's
+NES_TURTLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'nes_turtles')
+NES_ROW = 4
+NES_KEEP = {(4, 32)}
+
+
+def nes_slot(slot):
+    """the NES animation a slot shows, and which of its pictures ((first, last) of the list; None all)"""
+    r, s = slot
+    if r == 0 or r == 5 or (r == 4 and 20 <= s <= 23):
+        return 'stand', None
+    if r == 1:
+        return 'walk', None
+    if r == 2:
+        return 'jump', ((0, 1), (0, 1), (1, 4), (4, None), (1, None), (1, None))[s] if s < 6 else None
+    if r == 3:
+        if s >= 8:
+            return 'kick', None
+        return ('attack_0', 'attack_1', 'attack_0', 'attack_1', 'attack_0', 'attack_1', 'attack_1', 'attack_1')[s], None
+    if r == 6:
+        return 'attack_1', None
+    if r == 4:
+        if s in (4, 10):
+            return 'knocked', None
+        if s in (5, 12, 14, 19, 37, 42, 43):
+            return 'down', (-1, None)
+        if s in (6, 9, 18, 24, 25, 26, 40):
+            return 'crouch', (-1, None)
+        if s in (7, 8, 41):
+            return 'jump', (1, None)
+        if s == 27:
+            return 'crouch', (-1, None)
+        return 'hurt', None
+    return 'stand', None
+
+
+def nes_spread(animation, count):
+    """'count' frames' pictures of an animation [(picture, frames)]: each frame the picture shown at that point of it"""
+    total = sum(frames for _, frames in animation)
+    out = []
+    for i in range(count):
+        at, t = 0, (i + 0.5) * total / count
+        for picture, frames in animation:
+            at += frames
+            if t < at:
+                out.append(picture)
+                break
+        else:
+            out.append(animation[-1][0])
+    return out
+
+
+def nes_list(bank, pens, point, pen_of, row):
+    """a NES picture as a sprite list from its point: two by two cells each, in its row of the pictures' page"""
+    mapped = np.vectorize(lambda v: pen_of.get(int(v), 0), otypes=[np.uint8])(pens)
+    ys, xs = np.nonzero(mapped)
+    entries = []
+    for y in range(ys.min(), ys.max() + 1, 32):
+        for x in range(xs.min(), xs.max() + 1, 32):
+            sub = np.zeros((32, 32), dtype=np.uint8)
+            piece = mapped[y:y + 32, x:x + 32]
+            sub[:piece.shape[0], :piece.shape[1]] = piece
+            if not sub.any():
+                continue
+            code = CELL_BASE + bank.place(sub, PICTURE_PAGE)
+            colour = 0x80 | (row & 15) | ((code >> 13) & 7) << 4
+            entries.append(struct.pack('>BBBBhh', SIZE_CODE[(2, 2)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour, 0,
+                                       x - point[0], point[1] - y))
+    return entries
+
+
+def nes_colours(turtles):
+    """each turtle's NES colours (0x40 + the NES's number) in its pens 1 on: {colour: pen}"""
+    out = []
+    for pictures, _ in turtles:
+        colours = sorted({int(v) for pens, _ in pictures for v in np.unique(pens) if v})
+        if len(colours) > 15:
+            raise SystemExit(f"nes_turtles: {len(colours)} colours for a turtle: more than a row's 15")
+        out.append({c: i + 1 for i, c in enumerate(colours)})
+    return out
+
+
+def nes_rows(turtles):
+    """the rows of NES_ROW on: each turtle's NES colours, as the palette's 16-bit words"""
+    import nes_turtles
+    out = bytearray()
+    for pen_of in nes_colours(turtles):
+        row = [(0, 0, 0)] * 16
+        for colour, pen in pen_of.items():
+            row[pen] = nes_turtles.PALETTE[colour - 0x40]
+        out += b''.join(struct.pack('>H', (r >> 3) | (g >> 3) << 5 | (b >> 3) << 10) for r, g, b in row)
+    return bytes(out)
+
+
+def nes_turtle_block(p, bank, base, turtles):
+    """The turtles' NES look (runtime/src/mod_characters.c, mod_animation), at 'base': for each turtle in turn its
+    set's start and end in the program and its copy's address, then the copies, each with its pictures' lists"""
+    head = 12 * 4
+    out, body = bytearray(head), bytearray()
+    bank.gaps = True
+    for turtle, pen_of in enumerate(nes_colours(turtles)):
+        pictures, animations = turtles[turtle]
+        where = base + head + len(body)
+        copy, start, end, slots, runs, reach, row = turtle_set_copy(p, turtle, where)
+        lists, tail = {}, bytearray()
+        for a, frames in sorted(runs.items()):
+            slot = reach.get(a)
+            if slot is None or slot in NES_KEEP:
+                continue
+            name, part = nes_slot(slot)
+            animation = animations[name]
+            if part is not None:
+                animation = animation[part[0]:part[1]] or animation[-1:]
+            chosen = nes_spread(animation, len(frames))
+            for i, frame in enumerate(frames):
+                front, back = others(p, frame, row, 0) if slot in KEEP_OTHERS else (b'', b'')
+                key = (chosen[i], front, back)
+                if key not in lists:
+                    pens, point = pictures[chosen[i]]
+                    entries = nes_list(bank, pens, point, pen_of, NES_ROW + turtle)
+                    lists[key] = (end - start + len(tail), len(entries) + (len(front) + len(back)) // 8)
+                    tail += front + b''.join(entries) + back
+                offset, count = lists[key]
+                copy[frame - start + 1] = count - 1
+                struct.pack_into('>I', copy, frame - start + 2, where + offset)
+        struct.pack_into('>III', out, 12 * turtle, start, end, where)
+        body += copy + tail
+        if len(body) & 1:
+            body += b'\0'
+    bank.gaps = False
+    return bytes(out + body)
+
+
 def team_block(p, sp, cells, bank, base):
     global g_own
     bank.fill_from = bank.next          # (packed among themselves after the rest: Bank)
@@ -1688,7 +1828,7 @@ def main():
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
     # other goons' blocks (MORE_GOONS), and that of the players' blows
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4 + 4)
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4 + 4 + 4)
     profiles = []
     report = []
     global g_own
@@ -1837,6 +1977,19 @@ def main():
     report.append("turtles with weapons: " + (', '.join({6: 'mop', 7: 'hammer', 8: 'slingshot'}[k] for k in sorted(armed_pictures))
                                               + f", {sum(bank.taken)} cells taken" if armed_pictures else
                                               "no pictures (mod/build/turtle_weapons): the slingshot alone, unseen"))
+    # ... and, its address after that, the turtles' NES look (nes_turtle_block); 0 without their pictures
+    import nes_turtles
+    nes = nes_turtles.load_turtles(NES_TURTLES)
+    if nes:
+        if len(blob) & 1:
+            blob += b'\0'
+        struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 16,
+                         DATA_BASE + len(blob))
+        before = sum(bank.taken)
+        blob += nes_turtle_block(p, bank, DATA_BASE + len(blob), nes)
+    report.append("the turtles' NES look: " + (f"{sum(len(pictures) for pictures, _ in nes)} pictures, "
+                                                f"{sum(bank.taken) - before} cells" if nes else
+                                                "no pictures (mod/build/nes_turtles: mod/tools/nes_turtles.py)"))
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
@@ -1893,7 +2046,9 @@ def main():
             struct.pack_into('>H', palette, (16 * page + row) * 32 + 2 * pen,
                              int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)
     # ... and the turtles' pictures' page (PICTURE_PAGE): the choice screen's rows for them (PICTURE_ROWS)
-    palette += bytes(PICTURE_PAGE * 16 * 32 - len(palette)) + b''.join(p[at:at + 32] for at in PICTURE_ROWS) + bytes(12 * 32)
+    palette += bytes(PICTURE_PAGE * 16 * 32 - len(palette)) + b''.join(p[at:at + 32] for at in PICTURE_ROWS)
+    nes_palette = nes_rows(nes) if nes else b''     # (... and the turtles' NES colours, rows NES_ROW on)
+    palette += bytes((NES_ROW - len(PICTURE_ROWS)) * 32) + nes_palette + bytes((16 - NES_ROW) * 32 - len(nes_palette))
     # ... and the scenes' pages past it (MORE_PAGES)
     for page, request in sorted(MORE_PAGES.items()):
         palette += bytes(page * 16 * 32 - len(palette)) + rows_of_set(request)
@@ -1949,6 +2104,14 @@ def main():
             if w.getsampwidth() != 1 or w.getnchannels() != 1:
                 raise SystemExit('a sound effect is not 8 bits mono')
             voices.append((w.getframerate(), w.readframes(w.getnframes())))
+    # ... and after them the turtles' NES look's sounds, if made (mod/tools/nes_turtles.py: the swing, a blow landing,
+    # an enemy beaten, hurt, knocked down; runtime MOD_NES_SWING on, right after the one effect sample)
+    nes_sounds = nes_turtles.load_sounds(NES_TURTLES)
+    if nes_sounds:
+        if len(voices) != 4 * len(VOICE_SAMPLES) + 1:
+            raise SystemExit("the NES look's sounds go after the voices and the one effect sample (MOD_NES_SWING)")
+        voices += nes_sounds
+    report.append("the NES look's sounds: " + (f"{len(nes_sounds)}" if nes_sounds else "none"))
     sounds = bytearray(struct.pack('>I', len(voices)))
     offset = 4 + 12 * len(voices)
     for rate, data in voices:

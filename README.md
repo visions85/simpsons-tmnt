@@ -18,7 +18,9 @@ extraction tools and the converter here.
 
 ## Setting up (macOS or Linux)
 
-1. Put your `tmnt.zip` and `simpsons.zip` in a `roms/` folder beside `setup.sh`.
+1. Put your `tmnt.zip` and `simpsons.zip` in a `roms/` folder beside `setup.sh`. For the turtles' NES look (below),
+   also your dump of the NES game *Teenage Mutant Ninja Turtles II: The Arcade Game* (USA) there as `tmnt2.nes`, and
+   install FCEUX and Xvfb (Arch: `pacman -S fceux xorg-server-xvfb`); without them the turtles have only their own look.
 2. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
@@ -39,6 +41,41 @@ picked, each player on a seat of their own: players 5 to 8 play in the mod's sec
 row of eight boxes. In a game, START brings in another player at once, on their last character or the next free
 one; a player out of lives who presses START chooses again ("1P < LISA >", left and right, attack or START), as
 the console's continue does with turtles. Without the other game's data, the choice is the four turtles as ever.
+
+**The turtles' NES look**: a player who **holds START** on a turtle on the choice (two thirds of a second; KEEP
+HOLDING START: NES LOOK shows meanwhile) plays it with the NES game TMNT II's pictures of it, in that game's colours;
+a press of START or attack picks the turtle as ever. Its tag under the turtle is N and the player's number (N2). Only
+the pictures change: the turtle moves, strikes and is hit as the turtle game's does (its own frames' times, its
+boxes), its NES pictures standing in for its own by what each shows (standing, walking, the jump, the two swings of
+the NES combo, the flying kick in the air, flinching for every blow, dazed, burnt or held state, knocked back,
+sitting down for lying), and it makes the NES game's sounds (below). They are the NES game's own pixels, as large as there: a little smaller than the turtle
+game's turtles. RESTART keeps the look; the next choice starts without it. With a weapon or a thing in hand an NES
+turtle shows none (the thing it carries is above it still). `TMNT_NES=1,3` (seats) gives it in TMNT Arcade and the
+tests.
+
+An NES turtle also sounds as there (`src/system/mod_nes.c`): the NES game's swing as it attacks, its hurt as it is hit
+or stunned, its fall as it is knocked flying or beaten, and, as its blow lands on an enemy, the NES game's sound of a
+blow landing, or of an enemy beaten when it beats it (with the enemy's own sound, as ever), in place of the turtle
+game's sounds and voices; eating sounds as ever. They are samples (`sounds.bin`, after the other game's mop: 25 to 29)
+taken from the NES game's sound chip (`mod/tools/nes_apu.py`, a model of it enough to play one channel's writes back).
+Its music plays all along, so each sound is found by what differs: the NES game's sound engine is asked for each
+sound at its entry (803B, the sound's number in A: 03 the swing, 2B a blow landing, 2A an enemy beaten, 3B hurt, 3E
+knocked down); from the save state the turtle stands while the Foot soldiers hit it every 54 frames, and in a run for
+each sound the first of those requests is changed to it, while the same run with the turtle invincible (no request)
+has the music alone. The channels whose writes differ (the noise channel for the swing, the first square and the
+noise for the rest), and only while they do, are the sound's.
+
+There is no disassembly of the NES game, so the pictures are taken from it as it plays (`mod/tools/nes_turtles.py`,
+`nes_moves.lua`): FCEUX runs it headless under Xvfb, each turtle to its first stage, keeps a save state there, and
+from it plays each move alone (standing, walking, an attack, the combo, the jump, the jump's attack, and 15 seconds
+standing among the Foot soldiers for the blows), logging every frame's sprite table, sprite palettes, RAM and the
+cartridge's (MMC3) bank switches with the cycle of each. Each frame's sprites are then drawn again from the ROM's
+CHR with the banks in effect on their lines (the status bar's split switches them partway down the screen), the
+turtle's being its palette's (0) and its weapon's (2) about it, less its shadow; its place is RAM 047E (across) and
+046C (drawn; 04A2 its ground). The pictures and their animations go to `mod/build/nes_turtles` (not in the
+repository), which `mod/build.sh` makes once when the ROM is in `tmnt-port/rom/tmnt2.nes` (or `NES_ROM`); the
+converter (`build_simpsons.py`, `nes_turtle_block`) gives each turtle a copy of its set with them, in 624 cells of
+the sprite bank's gaps, and their colours in rows 4 to 7 of the pictures' palette page.
 
 **CPU players** (`src/system/mod_cpu.c`) are seats the game plays itself, each at a level from 1 (it does not help
 much) to 8 (it does all the work). On the choice, a player who has not picked yet presses **down**: a CPU player comes
@@ -1152,6 +1189,9 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
                               20:9 (console_four.txt, stages_wide.txt), and the menu's title switched between the
                               two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
                               attract switched between the two games' (title_arcade.txt)
+mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
+                              (console_nes.txt); the first stage played with and without it, its pictures other, its
+                              game the same, and its NES sounds played (skipped without mod/build/nes_turtles)
 mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8 (cpu_alone.txt; 8 scores more), one
                               out of lives coming back (cpu_beside.txt), and two set up on TMNT's choice
                               (console_cpu.txt) in the game at their levels
@@ -1182,6 +1222,10 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
+- The NES look has no pictures of the NES turtle getting up, holding an enemy overhead, held, burnt or dazed: it
+  shows what is nearest (flinching, sitting, a swing). The NES combo has two swings, so a turtle's three ground
+  attacks show those two. No CPU player has the look. Its sounds are five; the NES game's others (its jump has none)
+  and its music are not taken, and an enemy hit by an NES turtle sounds the turtle game's way too.
 - CPU players do not jump (over things or to strike), take or throw weapons or things, team up, or go for the turtle
   game's pizza; they come back from game over free, past SPLINTER WAY's limit on continues; a seat of theirs is
   theirs for the game (its controller takes it over only on the choice).

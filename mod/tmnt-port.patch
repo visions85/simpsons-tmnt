@@ -62,7 +62,7 @@ index e8698cf..df3d149 100644
  # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
 diff --git a/console/console.c b/console/console.c
-index 0149c2b..37d72d6 100644
+index 0149c2b..a4f7c45 100644
 --- a/console/console.c
 +++ b/console/console.c
 @@ -26,6 +26,7 @@
@@ -425,7 +425,7 @@ index 0149c2b..37d72d6 100644
  	back_to_attract();
  }
  
-@@ -833,7 +863,8 @@ void console_restart_game(void)
+@@ -833,13 +863,20 @@ void console_restart_game(void)
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
@@ -433,9 +433,21 @@ index 0149c2b..37d72d6 100644
 +		/* (MOD: the character he plays) */
 +		console.choice_turtle[player] = console_slot_of[player] >= 0 ? (int)mod_player_character[console_slot_of[player]] : -1;
  		console.choice_picked[player] = console_slot_of[player] >= 0;
++		console.choice_nes[player] = console_slot_of[player] >= 0 && mod_player_nes((unsigned)console_slot_of[player]);
  	}
  	console_quit_game();
-@@ -849,7 +880,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+ 	console.restarting = true;
+ }
+ 
++void console_starts_held(uint8_t held)
++{
++	console.starts_held = held;
++}
++
+ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+ {
+ 	for (int player = 0; player < CONSOLE_PLAYERS; player++)
+@@ -849,7 +886,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  void console_describe(char *text, size_t size)
  {
  	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
@@ -446,18 +458,24 @@ index 0149c2b..37d72d6 100644
  
  	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
  		pages[console.page],
-@@ -859,4 +892,9 @@ void console_describe(char *text, size_t size)
+@@ -859,4 +898,15 @@ void console_describe(char *text, size_t size)
  		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
  		console.level_select && console.infinite_health ? ", infinite health" : "",
  		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
 +	length = strlen(text);
 +	if (length < size)    /* (MOD: its settings, and players 5 to 8's slots) */
-+		snprintf(text + length, size - length, ", slots 5-8 %d %d %d %d, stage %u, cross-game enemies %s", console_slot_of[4],
-+			console_slot_of[5], console_slot_of[6], console_slot_of[7], mod_stage_chosen(), mod_goons_wanted() ? "on"
-+			: mod_foot_wanted() ? "foot only" : "off");
++	{
++		unsigned nes = 0;    /* (the seats whose turtle has its NES look) */
++
++		for (unsigned seat = 0; seat < 8u; seat++)
++			nes |= (mod_player_nes(seat) ? 1u : 0u) << seat;
++		snprintf(text + length, size - length, ", slots 5-8 %d %d %d %d, stage %u, cross-game enemies %s, NES looks %02X",
++			console_slot_of[4], console_slot_of[5], console_slot_of[6], console_slot_of[7], mod_stage_chosen(),
++			mod_goons_wanted() ? "on" : mod_foot_wanted() ? "foot only" : "off", nes);
++	}
  }
 diff --git a/console/console.h b/console/console.h
-index 74eaa9c..383db96 100644
+index 74eaa9c..f4a5866 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -472,7 +490,17 @@ index 74eaa9c..383db96 100644
  
  /* Sets the console up, after game_reset and before the program runs: the DIP switches of the settings on the
     board, and the overlay's letters (Kenney Mini, font.bmp in 'folder', with its separator; NULL: the current
-@@ -151,7 +154,7 @@ enum
+@@ -56,6 +59,9 @@ void console_actions(uint32_t pressed);
+    the slot's coin and attack (the board's inputs for the next frame). Out of a game, what a player newly presses
+    is also a menu action (the stick's directions, attack ACCEPT, jump BACK) */
+ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts);
++/* MOD: each player's START held this frame (bit n: player n's), from the port before console_controls: a START held
++   on a turtle on the choice picks its NES look */
++void console_starts_held(uint8_t held);
+ 
+ /* The picture the console draws over: the frame the video drew, with WIDE's columns more at its sides ('left' and
+    'right': tmnt_video_wide_frame's, 0 without WIDE), its rows 'stride' pixels apart, the board's column 0 of each at
+@@ -151,7 +157,7 @@ enum
  	CONTROL_START,
  	CONTROLS
  };
@@ -481,7 +509,7 @@ index 74eaa9c..383db96 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +215,17 @@ typedef struct
+@@ -212,6 +218,17 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
@@ -499,7 +527,7 @@ index 74eaa9c..383db96 100644
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +243,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +246,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -510,7 +538,7 @@ index 74eaa9c..383db96 100644
  extern const char *const console_pixel_names[PIXELS_KINDS];
  extern const char *const console_wide_names[WIDE_KINDS];
 diff --git a/console/console_internal.h b/console/console_internal.h
-index 6132a82..8b707c0 100644
+index 6132a82..4372419 100644
 --- a/console/console_internal.h
 +++ b/console/console_internal.h
 @@ -38,6 +38,7 @@ enum
@@ -521,17 +549,21 @@ index 6132a82..8b707c0 100644
  	PAGE_SOUND_TEST,       /* OPTIONS > SOUND TEST: the songs by name, the effects, the voices */
  	PAGE_CONTROLS,         /* OPTIONS > CONTROLS: each player's keys and game controller buttons */
  	PAGE_LAN,              /* the menu's LAN (guideline 20, lan.c): HOST, JOIN, NAME, BACK, over the same picture */
-@@ -95,6 +96,9 @@ typedef struct
+@@ -95,6 +96,13 @@ typedef struct
  	bool level_pending;        /* and its area not yet set in the game started */
  	int choice_turtle[CONSOLE_PLAYERS];    /* the turtle choice: each player's turtle there (-1: not in it), */
  	bool choice_picked[CONSOLE_PLAYERS];   /* and whether he picked it (kept for the pause's RESTART) */
 +	int choice_cpu[CONSOLE_PLAYERS];       /* MOD: a seat the game plays itself, its level 1-8 (0: a player's; kept
 +	                                          for RESTART), src/system/mod_cpu.c */
 +	int choice_editing[CONSOLE_PLAYERS];   /* MOD: the CPU seat each player is setting up on the choice (-1: none) */
++	bool choice_nes[CONSOLE_PLAYERS];      /* MOD: a turtle picked with its NES look (START held on it; kept for
++	                                          RESTART) */
++	int choice_start_frames[CONSOLE_PLAYERS];    /* MOD: frames START has been held on the choice (0: not) */
++	uint8_t starts_held;                   /* MOD: each player's START held (console_starts_held) */
  	int turtle_change[CONSOLE_PLAYERS];    /* a continue's turtle change: the turtle each player has on it, plus 1
  	                                          (0: none; console.c's start_pressed, turtle_change_frame) */
  } console_state;
-@@ -224,6 +228,9 @@ int draw_text_width(const char *text, int scale);
+@@ -224,6 +232,9 @@ int draw_text_width(const char *text, int scale);
  void draw_game_letters(console_picture *frame, int x, int y, int scale, uint32_t colour, const char *text);
  void draw_game_letters_centred(console_picture *frame, int y, int scale, uint32_t colour, const char *text);
  int draw_game_letters_width(const char *text, int scale);
@@ -709,7 +741,7 @@ index 460c9cd..954e07f 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..ab3b526 100644
+index 99fde07..b38ef5c 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -795,7 +827,7 @@ index 99fde07..ab3b526 100644
  	if (after_presentation)
  		show_step(ATTRACT_OPENING);    /* (from the menu: on from its title, no longer held there) */
  }
-@@ -308,11 +326,21 @@ static int change(uint32_t pressed)
+@@ -308,11 +326,23 @@ static int change(uint32_t pressed)
  	return (pressed & ACTION_BIT(ACTION_LEFT)) ? -1 : ((pressed & ACTION_BIT(ACTION_RIGHT)) ? 1 : 0);
  }
  
@@ -808,6 +840,8 @@ index 99fde07..ab3b526 100644
  	return (pressed & (ACTION_BIT(ACTION_ACCEPT) | ACTION_BIT(ACTION_START))) != 0;
  }
  
++#define NES_HOLD    40    /* MOD: the frames START is held on a turtle on the choice for its NES look */
++
 +/* MOD: whether the choice can have CPU players (src/system/mod_cpu.c): not RONIN's one player, not a LAN game */
 +static bool cpu_players_allowed(void)
 +{
@@ -817,7 +851,7 @@ index 99fde07..ab3b526 100644
  /* The turtle choice opened by the player who picked the mode: Leonardo his first; the others come in with START */
  static void choose_turtle(int mode)
  {
-@@ -320,15 +348,38 @@ static void choose_turtle(int mode)
+@@ -320,15 +350,40 @@ static void choose_turtle(int mode)
  	console.turtle = 0;
  	console.chooser = console.last_presser;
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
@@ -830,6 +864,8 @@ index 99fde07..ab3b526 100644
 +			: -1;    /* (MOD: the character he played last) */
 +		console.choice_cpu[player] = 0;
 +		console.choice_editing[player] = -1;
++		console.choice_nes[player] = false;
++		console.choice_start_frames[player] = 0;
  	}
 +	/* (MOD: the last choice's CPU players again, on their seats, picked; the chooser's seat his own) */
 +	for (int seat = 0; seat < CONSOLE_PLAYERS && cpu_players_allowed(); seat++)
@@ -858,7 +894,7 @@ index 99fde07..ab3b526 100644
  	if (!picked(pressed))
  		return;
  	switch (console.choice)
-@@ -579,6 +630,31 @@ static bool konami_code_entered(uint32_t pressed)
+@@ -579,6 +634,31 @@ static bool konami_code_entered(uint32_t pressed)
  	return true;
  }
  
@@ -890,7 +926,7 @@ index 99fde07..ab3b526 100644
  /* The Konami code's level select: LEFT and RIGHT choose the area, the lives and the health, START or attack on START
     opens the turtle choice; Splinter Way's game (5 lives a coin, 3 continues), started in that area, its lives kept
     up when they are infinite, its turtles' health full when it is */
-@@ -657,6 +733,9 @@ static void options_page(uint32_t pressed)
+@@ -657,6 +737,9 @@ static void options_page(uint32_t pressed)
  			case OPTION_VIDEO:
  				open_page(PAGE_VIDEO, 0);
  				return;
@@ -900,7 +936,7 @@ index 99fde07..ab3b526 100644
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +826,48 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +830,48 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -949,7 +985,7 @@ index 99fde07..ab3b526 100644
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +1033,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +1037,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -988,7 +1024,7 @@ index 99fde07..ab3b526 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1076,25 @@ static void draw_pictures(void)
+@@ -923,13 +1080,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -1016,7 +1052,7 @@ index 99fde07..ab3b526 100644
  	{
  		bool taken = false;
  
-@@ -941,25 +1106,49 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,25 +1110,53 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -1034,7 +1070,10 @@ index 99fde07..ab3b526 100644
  		console_coins_put[player] = 0;
  	}
 +	for (int seat = 0; seat < CONSOLE_PLAYERS; seat++)
++	{
 +		mod_cpu_set((unsigned)seat, 0u);    /* (MOD: the seats a player's, but those the choice gives the game) */
++		mod_set_player_nes((unsigned)seat, 0);    /* (MOD: and their turtles' own look, but the NES picks') */
++	}
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  		{
@@ -1043,6 +1082,7 @@ index 99fde07..ab3b526 100644
 +			const int slot = console.ronin ? 0 : player;    /* (RONIN: its one player on the first seat, its box) */
 +
 +			mod_set_player_character((unsigned)slot, (unsigned)console.choice_turtle[player]);
++			mod_set_player_nes((unsigned)slot, console.choice_nes[player] && console.choice_turtle[player] < 4);
 +			console_slot_of[player] = slot;
 +			if (console.choice_cpu[player] && cpu_players_allowed())
 +				mod_cpu_set((unsigned)slot, (unsigned)console.choice_cpu[player]);    /* (MOD: the game brings it in) */
@@ -1070,7 +1110,7 @@ index 99fde07..ab3b526 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -967,10 +1156,110 @@ static void start_chosen_game(void)
+@@ -967,10 +1164,110 @@ static void start_chosen_game(void)
     attack, on a turtle none has picked; LEFT and RIGHT move among those, attack or START picks (a turtle one picks
     is none other's), jump takes back the pick, or leaves (the one who opened it: back to the menu). The game starts
     when every player in has picked; the pause's RESTART picks again at once what each picked */
@@ -1182,7 +1222,7 @@ index 99fde07..ab3b526 100644
  
  	if (console.restarting)
  	{
-@@ -984,11 +1273,27 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -984,16 +1281,33 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		int *turtle = &console.choice_turtle[player];
  		bool *chosen = &console.choice_picked[player];
  
@@ -1211,7 +1251,13 @@ index 99fde07..ab3b526 100644
  				queue_sound_command(MOVE_SOUND);
  			continue;
  		}
-@@ -1013,9 +1318,13 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+ 		if (pressed & ACTION_BIT(ACTION_BACK))
+ 		{
++			console.choice_start_frames[player] = 0;    /* (MOD: a START held let go of) */
+ 			if (*chosen)
+ 				*chosen = false;
+ 			else if (player != console.chooser)
+@@ -1013,16 +1327,40 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		}
  		if (*chosen)
  			continue;
@@ -1219,6 +1265,23 @@ index 99fde07..ab3b526 100644
 +			continue;    /* (MOD: a CPU player added, set up by him) */
 +		if (shown && cpu_players_allowed() && (pressed & ACTION_BIT(ACTION_UP)) && edit_cpu(player))
 +			continue;
++		bool pick = false, nes = false;
++
++		if (console.choice_start_frames[player] > 0)
++		{
++			/* (MOD: START held on a turtle: its NES look, once held NES_HOLD frames; let go before, the turtle) */
++			if ((console.starts_held & (1u << player)) && ++console.choice_start_frames[player] < NES_HOLD)
++				continue;
++			nes = (console.starts_held & (1u << player)) != 0;
++			pick = true;
++			console.choice_start_frames[player] = 0;
++		}
++		else if (shown && !console_coins_on() && (pressed & ACTION_BIT(ACTION_START)) && *turtle < 4 && mod_nes_available()
++			&& free_turtle(player, *turtle, 1) == *turtle)
++		{
++			console.choice_start_frames[player] = 1;    /* (MOD: START on a turtle: held, its NES look) */
++			continue;
++		}
  		if (change(pressed))
  		{
 -			const int other = free_turtle(player, (*turtle + change(pressed) + 4) % 4, change(pressed));
@@ -1226,7 +1289,18 @@ index 99fde07..ab3b526 100644
  
  			*turtle = other >= 0 ? other : *turtle;
  		}
-@@ -1032,10 +1341,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+-		if (shown && (console_coins_on() ? console.player_coined[player] : picked(pressed))
++		if (shown && (pick || (console_coins_on() ? console.player_coined[player] : picked(pressed)))
+ 			&& free_turtle(player, *turtle, 1) == *turtle)    /* (COINS: his coin picks it, its credit) */
+ 		{
+ 			*chosen = true;
++			console.choice_nes[player] = nes;    /* (MOD) */
++			if (nes)
++				queue_sound_command(MOVE_SOUND);
+ 			for (int other = 0; other < CONSOLE_PLAYERS; other++)
+ 				if (other != player && console.choice_turtle[other] == *turtle && !console.choice_picked[other])
+ 					console.choice_turtle[other] = free_turtle(other, *turtle, 1);    /* (off the picked one) */
+@@ -1032,10 +1370,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  	{
  		in += console.choice_turtle[player] >= 0;
  		picked_count += console.choice_turtle[player] >= 0 && console.choice_picked[player];
@@ -1239,7 +1313,7 @@ index 99fde07..ab3b526 100644
  		start_chosen_game();
  }
  
-@@ -1118,6 +1428,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1118,6 +1457,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
@@ -1247,7 +1321,7 @@ index 99fde07..ab3b526 100644
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1443,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1472,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
@@ -1257,7 +1331,7 @@ index 99fde07..ab3b526 100644
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1474,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1503,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
@@ -1267,7 +1341,7 @@ index 99fde07..ab3b526 100644
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1511,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1540,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
@@ -1275,7 +1349,7 @@ index 99fde07..ab3b526 100644
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1217,6 +1533,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1217,6 +1562,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  	console_wide_menus();
  	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
  		draw_pictures();
@@ -1296,7 +1370,7 @@ index 99fde07..ab3b526 100644
  	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
  	   song again after it) */
  	if (console.page == PAGE_SOUND_TEST)
-@@ -1301,6 +1631,7 @@ static void options_overlay(void)
+@@ -1301,6 +1660,7 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -1304,7 +1378,7 @@ index 99fde07..ab3b526 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1663,27 @@ static void video_overlay(void)
+@@ -1332,6 +1692,27 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -1332,7 +1406,7 @@ index 99fde07..ab3b526 100644
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1793,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1822,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -1341,7 +1415,7 @@ index 99fde07..ab3b526 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1811,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1840,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -1352,7 +1426,7 @@ index 99fde07..ab3b526 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1844,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1873,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -1364,7 +1438,7 @@ index 99fde07..ab3b526 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1878,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1907,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -1390,7 +1464,7 @@ index 99fde07..ab3b526 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1907,37 @@ static void choice_overlay(void)
+@@ -1551,15 +1936,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -1431,7 +1505,7 @@ index 99fde07..ab3b526 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,18 +1945,43 @@ static void choice_overlay(void)
+@@ -1567,18 +1974,53 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -1451,7 +1525,9 @@ index 99fde07..ab3b526 100644
 -				colour, tags[player]);
 +		{
 +			char cpu_tag[3] = { 'C', (char)('0' + console.choice_cpu[player]), 0 };    /* (MOD: a CPU player, its level) */
-+			const char *tag = console.choice_cpu[player] ? cpu_tag : tags[player];
++			char nes_tag[3] = { 'N', (char)('1' + player), 0 };    /* (MOD: a turtle with its NES look) */
++			const char *tag = console.choice_cpu[player] ? cpu_tag
++				: console.choice_nes[player] && console.choice_picked[player] ? nes_tag : tags[player];
 +
 +			if (!eight)
 +				draw_game_letters(target, x + (PICTURE_WIDTH - on[turtle] * 24) / 2 + drawn[turtle] * 24 + 4, CHOICE_NAME_Y,
@@ -1473,14 +1549,22 @@ index 99fde07..ab3b526 100644
 +			draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], line);
 +			return;
 +		}
-+	if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 64) >= 32
++	for (int player = 0; player < CONSOLE_PLAYERS && console.page == PAGE_CHOICE; player++)
++		if (console.choice_start_frames[player] > 0)    /* (a START held: the NES look coming) */
++		{
++			draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, player_colours[player], "KEEP HOLDING START: NES LOOK");
++			return;
++		}
++	if (console.page == PAGE_CHOICE && !console.ronin && mod_nes_available() && (console.page_frames / 32) % 3 == 2)
++		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN, "HOLD START FOR THE NES LOOK");
++	else if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames / 32) % 3 == 1
 +		&& cpu_players_allowed())
 +		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN, "DOWN ADDS A CPU PLAYER");
-+	else if (console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin && (console.page_frames & 32) == 0)
++	else if ((console.page_frames / 32) % 3 == 0 && console.page == PAGE_CHOICE && in < CONSOLE_PLAYERS && !console.ronin)
  		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN,
  			console_coins_on() ? "INSERT COIN TO PLAY" : "PRESS START TO JOIN");    /* (COINS: a coin picks) */
  }
-@@ -1606,11 +2009,22 @@ void console_pause_overlay(console_picture *frame, int choice)
+@@ -1606,11 +2048,22 @@ void console_pause_overlay(console_picture *frame, int choice)
  			item == choice ? CHOSEN_COLOUR : GAME_LETTERS_OWN, items[item]);
  }
  
@@ -1503,7 +1587,7 @@ index 99fde07..ab3b526 100644
  	switch (console.page)
  	{
  		case PAGE_MENU:
-@@ -1635,6 +2049,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +2088,9 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
@@ -1836,10 +1920,64 @@ index 717085f..e3172a8 100644
  		scroll_segment += 4u;
  		object_loop_slot = inputs;
 diff --git a/ports/headless/main.c b/ports/headless/main.c
-index fd8782a..77856b6 100644
+index fd8782a..cf301ce 100644
 --- a/ports/headless/main.c
 +++ b/ports/headless/main.c
-@@ -341,7 +341,7 @@ static void dump_video(void)
+@@ -121,6 +121,7 @@ static struct
+ 	uint32_t action;
+ 	int player;
+ 	bool own;    /* (a PLAYER given: up ... back are that player's stick and buttons, not the menus' keys) */
++	int held;    /* (MOD: start's frames held, a fourth number: the choice's NES look) */
+ } actions[MAX_ACTIONS];
+ static size_t action_count;
+ 
+@@ -141,7 +142,7 @@ static const char *load_actions(const char *path)
+ 	static const char *const names[ACTIONS] = { "up", "down", "left", "right", "accept", "back", "start" };
+ 	char line[256], name[32];
+ 	unsigned long long frame;
+-	int player;
++	int player, held;
+ 	FILE *input = fopen(path, "r");
+ 
+ 	if (!input)
+@@ -150,8 +151,11 @@ static const char *load_actions(const char *path)
+ 	{
+ 		int action, read;
+ 
+-		if (line[0] == '#' || (read = sscanf(line, "%llu %31s %d", &frame, name, &player)) < 2)
++		held = 0;
++		if (line[0] == '#' || (read = sscanf(line, "%llu %31s %d %d", &frame, name, &player, &held)) < 2)
+ 			continue;
++		if (read == 4)
++			read = 3;
+ 		for (action = 0; action < ACTIONS && strcmp(name, names[action]) != 0; action++)
+ 			;
+ 		actions[action_count].frame = frame;
+@@ -168,6 +172,7 @@ static const char *load_actions(const char *path)
+ 			actions[action_count].action = ACTION_BIT(action);
+ 		actions[action_count].player = read == 3 && player >= 1 && player <= CONSOLE_PLAYERS ? player - 1 : 0;
+ 		actions[action_count].own = read == 3;
++		actions[action_count].held = held > 0 ? held : 1;
+ 		action_count++;
+ 	}
+ 	fclose(input);
+@@ -250,6 +255,15 @@ static void console_inputs(void)
+ 		return;
+ 	}
+ 	console_actions(menu_actions);
++	{
++		uint8_t held = 0;    /* (MOD: the STARTs held this frame: a start's frames from its own on) */
++
++		for (size_t index = 0; index < action_count; index++)
++			if (actions[index].action == ACTION_BIT(ACTION_START) && FRAMES_RUN >= actions[index].frame
++				&& FRAMES_RUN < actions[index].frame + (uint64_t)actions[index].held)
++				held |= (uint8_t)(1u << actions[index].player);
++		console_starts_held(held);
++	}
+ 	console_controls(pressed, starts);
+ }
+ #endif
+@@ -341,7 +355,7 @@ static void dump_video(void)
  /* The board's memories into dump_dir, a file each, as kref --dump writes them */
  static void dump_memories(void)
  {
@@ -1848,7 +1986,7 @@ index fd8782a..77856b6 100644
  	const struct { const char *name; const uint8_t *data; size_t size; } memories[] = {
  		{ "work_ram", work_ram, sizeof(work_ram) },
  		{ "palette", tmnt_board.palette, sizeof(tmnt_board.palette) },
-@@ -349,7 +349,7 @@ static void dump_memories(void)
+@@ -349,7 +363,7 @@ static void dump_memories(void)
  		{ "sprite_ram", tmnt_board.sprite_ram, sizeof(tmnt_board.sprite_ram) },
  	};
  
@@ -1872,7 +2010,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..d98f922 100644
+index a549029..c41157d 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -1904,7 +2042,21 @@ index a549029..d98f922 100644
  			|| (pad && !is_remote(pad) && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK));
  
  		if (coin && !held[player] && console_coins_on())
-@@ -1455,7 +1455,7 @@ static bool button(SDL_Gamepad *pad, SDL_GamepadButton which)
+@@ -1279,6 +1279,13 @@ static void read_controls(void)
+ 			pause_requested = true;    /* (START of a player in the game: the pause, as a console's) */
+ 		}
+ 	console_actions(console_controls_waiting() >= 0 ? 0 : actions_pressed);
++	{
++		uint8_t held = 0;    /* (MOD: each player's START held: the choice's NES look) */
++
++		for (int player = 0; player < PLAYERS && player < 8; player++)
++			held |= (uint8_t)((starts_held[player] ? 1u : 0u) << player);
++		console_starts_held(held);
++	}
+ 	console_controls(players, starts);
+ 	actions_pressed = 0;
+ }
+@@ -1455,7 +1462,7 @@ static bool button(SDL_Gamepad *pad, SDL_GamepadButton which)
  static void read_controls(void)
  {
  	const bool *keys = SDL_GetKeyboardState(NULL);
@@ -1913,7 +2065,7 @@ index a549029..d98f922 100644
  
  	for (int player = 0; player < PLAYERS; player++)
  	{
-@@ -1493,8 +1493,10 @@ static void read_controls(void)
+@@ -1493,8 +1500,10 @@ static void read_controls(void)
  			pressed |= touch_controls();
  #endif
  		tmnt_board.players[player] = (uint8_t)~pressed;
@@ -1925,7 +2077,7 @@ index a549029..d98f922 100644
  #ifdef TMNT_TOUCH
  		if (player == 0 && touch_start())
  			coins &= (uint8_t)~TMNT_COIN1;    /* (TMNT Arcade's touch screen: COIN) */
-@@ -1503,6 +1505,7 @@ static void read_controls(void)
+@@ -1503,6 +1512,7 @@ static void read_controls(void)
  	if (keys[SDL_SCANCODE_9])
  		coins &= (uint8_t)~TMNT_SERVICE1;
  	tmnt_board.coins = coins;
@@ -1933,7 +2085,7 @@ index a549029..d98f922 100644
  }
  #endif
  
-@@ -1524,6 +1527,16 @@ static void save_settings(void)
+@@ -1524,6 +1534,16 @@ static void save_settings(void)
  		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
  		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
  		settings->dsw[1], settings->dsw[2], settings->name);
@@ -1950,7 +2102,7 @@ index a549029..d98f922 100644
  	fclose(output);
  }
  
-@@ -1553,6 +1566,38 @@ static void load_settings(void)
+@@ -1553,6 +1573,38 @@ static void load_settings(void)
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
@@ -1990,7 +2142,7 @@ index a549029..d98f922 100644
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..a826fbd 100644
+index a0895c2..dc030fa 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -2001,7 +2153,7 @@ index a0895c2..a826fbd 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,374 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,382 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -2027,6 +2179,10 @@ index a0895c2..a826fbd 100644
 +int mod_characters_available(void);
 +int mod_character_count(void);
 +void mod_set_player_character(unsigned player, unsigned character);
++/* the turtles' NES look, a seat's (the choice: START held on a turtle; TMNT_NES=1,3 for tests), and whether it was made */
++void mod_set_player_nes(unsigned player, int on);
++int mod_player_nes(unsigned player);
++int mod_nes_available(void);
 +uint32_t mod_turtle_of(uint32_t player);
 +uint32_t mod_animation(uint32_t player, uint32_t animation);
 +uint32_t mod_portrait(unsigned character, unsigned *count);
@@ -2361,6 +2517,10 @@ index a0895c2..a826fbd 100644
 +	MOD_VOICES };
 +/* ... and the other game's sound effects that are one sample, after the four characters' voices: the mop's swing */
 +enum { MOD_EFFECT_MOP = 4 * MOD_VOICES };
++/* ... and after it the turtles' NES look's (src/system/mod_nes.c): the swing, a blow landing, an enemy beaten, hurt,
++   knocked down */
++enum { MOD_NES_SWING = MOD_EFFECT_MOP + 1, MOD_NES_HIT, MOD_NES_DEFEAT, MOD_NES_HURT, MOD_NES_KNOCKED, MOD_NES_SOUNDS };
++int mod_nes_sounds(void);
 +/* ... and those its sound program makes on its chips, by the word that game's program queues for its sound board
 +   (runtime/src/mod_simpsons_board.c runs it): a jump in, a landing, an enemy hit; the mop's swing, the hammer's
 +   blow, and the slingshot's shot or a weapon thrown away */
@@ -2767,10 +2927,10 @@ index 0000000..1939437
 +}
 diff --git a/runtime/src/mod_characters.c b/runtime/src/mod_characters.c
 new file mode 100644
-index 0000000..66c7025
+index 0000000..c02be3e
 --- /dev/null
 +++ b/runtime/src/mod_characters.c
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,684 @@
 +/**
 + *    Name:        mod_characters.c
 + *    Description: MOD: eight characters to choose from. Each player's character, and the extra characters'
@@ -2881,6 +3041,32 @@ index 0000000..66c7025
 +	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_GOON_TYPES + 8u) : 0u;
 +}
 +
++/* the turtles' NES look (the NES game TMNT II's pictures of them): its address after the weapons' (mod/tools/
++   build_simpsons.py, nes_turtle_block; each turtle's set's start and end and its copy); 0 without, where their
++   pictures were not made (mod/tools/nes_turtles.py) */
++static uint32_t nes_block(void)
++{
++	return mod_characters_available() ? read32(PROFILES + 4u + 8u * 8u + 8u + 4u * MOD_GOON_TYPES + 12u) : 0u;
++}
++
++static bool g_nes[8];   /* the seats whose turtle has its NES look (the choice: START held on it) */
++
++void mod_set_player_nes(unsigned player, int on)
++{
++	g_nes[player & 7u] = on != 0;
++}
++
++int mod_player_nes(unsigned player)
++{
++	return g_nes[player & 7u];
++}
++
++/* whether the turtles' NES look was made */
++int mod_nes_available(void)
++{
++	return nes_block() != 0u;
++}
++
 +/* a turtle's record with the weapon (6 to 8): its set's start and end, its copy, how long into the weapon's use it
 +   strikes or shoots, its attacks' table (12 of: its attack animation in the program, the use shown in its place);
 +   0 for a weapon it has no pictures with */
@@ -2969,6 +3155,19 @@ index 0000000..66c7025
 +{
 +	const unsigned character = mod_player_character[player & 7u];
 +	uint32_t record, copy, start, end, armed;
++
++	/* a turtle with its NES look: its own set's copy with the NES game's pictures (mod/tools/build_simpsons.py,
++	   nes_turtle_block), whatever it holds; held by one of the goons, its flinch, (4, 0), with nothing else drawn */
++	if (character < 4u && g_nes[player & 7u] && nes_block() != 0u)
++	{
++		const uint32_t own = nes_block() + 12u * character;
++
++		start = read32(own);
++		end = read32(own + 4u);
++		if (held_by_goon(player) && mod_goon_block() != 0u)
++			animation = read32(read32(start + 16u));
++		return animation >= start && animation < end ? animation - start + read32(own + 8u) : animation;
++	}
 +
 +	/* a player the goon holds: for the turtle's animation held by a Foot soldier, who is drawn in it, a turtle shows
 +	   it without him, and an extra character, whom the goon's own animation shows held, one with nothing to see
@@ -3403,6 +3602,17 @@ index 0000000..66c7025
 +		mod_set_player_character(player, (unsigned)strtoul(text, (char **)&text, 10));
 +		if (*text == ',')
 +			text++;
++	}
++	/* (... and the seats whose turtle has its NES look, TMNT_NES=1,3: seats 1 to 8) */
++	for (text = getenv("TMNT_NES"); text && *text; )
++	{
++		const unsigned long seat = strtoul(text, (char **)&text, 10);
++
++		if (seat >= 1u && seat <= 8u)
++			g_nes[seat - 1u] = true;
++		if (*text != ',')
++			break;
++		text++;
 +	}
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
@@ -3921,10 +4131,10 @@ index 0000000..92289bb
 +}
 diff --git a/runtime/src/mod_sound.c b/runtime/src/mod_sound.c
 new file mode 100644
-index 0000000..961e232
+index 0000000..46d8765
 --- /dev/null
 +++ b/runtime/src/mod_sound.c
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,255 @@
 +/**
 + *    Name:        mod_sound.c
 + *    Description: MOD: the extra characters' voices, samples of their own mixed into the board's sound
@@ -4062,6 +4272,12 @@ index 0000000..961e232
 +}
 +
 +/* A sample starts: again from its start when it is playing, else in a free place or the oldest one's */
++/* whether the sounds file has the turtles' NES look's (src/system/mod_nes.c) */
++int mod_nes_sounds(void)
++{
++	return g_count >= MOD_NES_SOUNDS;
++}
++
 +void mod_sound_play(unsigned sample)
 +{
 +	playing *chosen = &g_playing[0];
@@ -6470,7 +6686,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index bc4a98e..e1e890d 100644
+index bc4a98e..cb9fc8c 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -6716,7 +6932,7 @@ index bc4a98e..e1e890d 100644
  						{
  							box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(object_2)->frame)->body_box;
  							attack_x = (uint16_t)ATTACK_FRAME(attack)->attack_x;
-@@ -339,19 +409,24 @@ void check_attacks(void)
+@@ -339,24 +409,30 @@ void check_attacks(void)
  										OBJECT(object_2)->flags &= ~2u;
  										OBJECT(object_2)->hit = OBJECT(turtle)->attack;
  										health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
@@ -6746,7 +6962,13 @@ index bc4a98e..e1e890d 100644
  												health_bars = 0u;
  											}
  										}
-@@ -370,19 +445,24 @@ void check_attacks(void)
+ 										OBJECT(object_2)->health_bars = (uint8_t)(health_bars >> 8u);
+ 										OBJECT(object_2)->health = (uint8_t)health_bars;
++										mod_nes_blow(turtle, health_bars == 0u);    /* MOD: (an NES look's sound of it) */
+ 									}
+ 								}
+ 								else if ((int16_t)(height_distance + ATTACK_FRAME(attack)->attack_height) >= 0)
+@@ -370,24 +446,30 @@ void check_attacks(void)
  									OBJECT(object_2)->flags &= ~2u;
  									OBJECT(object_2)->hit = OBJECT(turtle)->attack;
  									health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
@@ -6776,7 +6998,13 @@ index bc4a98e..e1e890d 100644
  											health_bars = 0u;
  										}
  									}
-@@ -401,6 +481,8 @@ void check_attacks(void)
+ 									OBJECT(object_2)->health_bars = (uint8_t)(health_bars >> 8u);
+ 									OBJECT(object_2)->health = (uint8_t)health_bars;
++									mod_nes_blow(turtle, health_bars == 0u);    /* MOD: (an NES look's sound of it) */
+ 								}
+ 							}
+ 						}
+@@ -401,6 +483,8 @@ void check_attacks(void)
  		t8 = count - 1u;
  		count = t8;
  		turtle += 0x50u;
@@ -6785,7 +7013,7 @@ index bc4a98e..e1e890d 100644
  	} while (t8 != 0xFFFFu);
  	object = first_enemy;
  	count = 0x11u;
-@@ -412,7 +494,7 @@ void check_attacks(void)
+@@ -412,7 +496,7 @@ void check_attacks(void)
  			if (ATTACK_FRAME(attack)->attack_depth >= 0)
  			{
  				turtle_2 = OBJECT_ADDRESS(0);
@@ -6794,7 +7022,7 @@ index bc4a98e..e1e890d 100644
  				do
  				{
  					if ((OBJECT(turtle_2)->flags & 2u) != 0u)
-@@ -498,6 +580,8 @@ void check_attacks(void)
+@@ -498,6 +582,8 @@ void check_attacks(void)
  					t15 = count_2 - 1u;
  					count_2 = t15;
  					turtle_2 += 0x50u;
@@ -6803,7 +7031,7 @@ index bc4a98e..e1e890d 100644
  				} while (t15 != 0xFFFFu);
  			}
  		}
-@@ -902,6 +986,18 @@ void start_player_slots(void)
+@@ -902,6 +988,18 @@ void start_player_slots(void)
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->mouser_sides = 0u;
  	AT32(PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->grab_time, -3) = 0u;
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->unused = 0u;
@@ -6822,7 +7050,7 @@ index bc4a98e..e1e890d 100644
  	nearest_slot = PLAYER_SLOT_ADDRESS(0);
  	nearest_turtle = OBJECT_ADDRESS(0);
  	stairs_top_height = area_stairs_top_heights[area & 0xFu];
-@@ -921,8 +1017,12 @@ void run_objects(void)
+@@ -921,8 +1019,12 @@ void run_objects(void)
  	{
  		if (OBJECT(object)->flags != 0u)
  		{
@@ -6837,7 +7065,7 @@ index bc4a98e..e1e890d 100644
  			switch (routine_entry)
  			{
  			case krang_appear_ADDRESS:
-@@ -2102,10 +2202,27 @@ void update_player_slots(void)
+@@ -2102,10 +2204,27 @@ void update_player_slots(void)
  	uint32_t per_turtle = 0, player_slot = 0, turtle = 0;
  	uint16_t t1 = 0;
  
@@ -6867,7 +7095,7 @@ index bc4a98e..e1e890d 100644
  	do
  	{
  		turtle = PLAYER_SLOT(player_slot)->turtle;
-@@ -2126,7 +2243,7 @@ void update_player_slots(void)
+@@ -2126,7 +2245,7 @@ void update_player_slots(void)
  		player_slot += 0x10u;
  	} while (t1 != 0xFFFFu);
  	per_turtle = 0u;
@@ -6876,7 +7104,7 @@ index bc4a98e..e1e890d 100644
  	if ((uint8_t)turtle_count == 0u)
  	{
  		enemies_per_turtle = per_turtle;
-@@ -2157,7 +2274,8 @@ void update_object_screen_place(uint32_t object)
+@@ -2157,7 +2276,8 @@ void update_object_screen_place(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -6886,7 +7114,7 @@ index bc4a98e..e1e890d 100644
  		edge_x = (uint16_t)screen_x;
  		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= PAST_RIGHT(0x20) || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < PAST_LEFT(0x20) || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2289,9 @@ void update_object_screen_place(uint32_t object)
+@@ -2171,6 +2291,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {
@@ -6897,10 +7125,10 @@ index bc4a98e..e1e890d 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 76cab4e..d906c1e 100644
+index 76cab4e..e007c1e 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,132 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,135 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -6980,6 +7208,9 @@ index 76cab4e..d906c1e 100644
 +uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage);
 +int mod_object_in_front(uint32_t object);
 +int mod_blow_depth(uint32_t object);
++/* MOD: system/mod_nes.c, the turtles' NES look's sounds */
++void mod_turtle_sound(uint32_t object, uint8_t sound, unsigned voice);
++void mod_nes_blow(uint32_t turtle, bool beaten);
 +int mod_cpu_target(uint32_t object);
 +uint32_t mod_pickup_food_lying(uint32_t turtle);
 +/* MOD: system/mod_cpu.c, the players the game plays itself */
@@ -31510,7 +31741,7 @@ index bcdd069..fc9b6da 100644
  	OBJECT(object)->flags &= ~6u;
  	animation = enemy_die_animation_ADDRESS;
 diff --git a/src/objects/turtles.c b/src/objects/turtles.c
-index 1ffdfc9..d4911cc 100644
+index 1ffdfc9..f2afd13 100644
 --- a/src/objects/turtles.c
 +++ b/src/objects/turtles.c
 @@ -11,6 +11,9 @@
@@ -31980,23 +32211,25 @@ index 1ffdfc9..d4911cc 100644
  	if ((OBJECT(object)->flags & 0x40u) != 0u)
  		attack = attack | 0x80u;
  	if (move == 3u)
-@@ -2208,6 +2345,7 @@ void CONSOLE_ORIGINAL(turtle_set_attack)(uint16_t move, uint16_t attack, uint32_
+@@ -2207,7 +2344,7 @@ void CONSOLE_ORIGINAL(turtle_set_attack)(uint16_t move, uint16_t attack, uint32_
+ 	OBJECT(object)->attack = (uint8_t)attack;
  	attack &= 0x7Fu;
  	sound = turtle_attack_sounds_by_move[attack];
- 	queue_sound(sound);
-+	mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-	queue_sound(sound);
++	mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  	OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
  	move = (uint16_t)((move & 0x7Fu) + 0x300u);
  	turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2225,6 +2363,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2224,7 +2361,7 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+ 	if (routine_state == 0x411u)
  	{
  		sound = 0x26u;
- 		queue_sound(sound);
-+		mod_voice(OBJECT(object)->kind, MOD_VOICE_DEFEATED);    /* MOD */
+-		queue_sound(sound);
++		mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_DEFEATED);    /* MOD: (an NES look's own sound) */
  		player_offset = (player_offset & ~0xFFFFu) | OBJECT(object)->kind;
  		player = (uint16_t)player_offset;
  		player_offset = (player_offset & ~0xFFFFu) | (uint16_t)(player_offset << 3);
-@@ -2242,6 +2381,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
+@@ -2242,6 +2379,9 @@ void turtle_set_state(uint16_t routine_state, uint32_t object, uint32_t *p_playe
  		}
  	}
  	OBJECT(object)->turtle.idle_time = 0u;
@@ -32006,7 +32239,7 @@ index 1ffdfc9..d4911cc 100644
  	OBJECT(object)->routine = (uint8_t)(routine_state >> 8u);
  	OBJECT(object)->state = (uint8_t)routine_state;
  	player_offset = turtle_set_animation(player_offset, object);
-@@ -2255,7 +2397,7 @@ uint32_t CONSOLE_ORIGINAL(turtle_set_animation)(uint32_t held, uint32_t object)
+@@ -2255,7 +2395,7 @@ uint32_t CONSOLE_ORIGINAL(turtle_set_animation)(uint32_t held, uint32_t object)
  	uint16_t table_offset = 0;
  	uint32_t animation_entry = 0, animation_set = 0;
  
@@ -32015,7 +32248,7 @@ index 1ffdfc9..d4911cc 100644
  	animation_set = turtle_animation_sets[table_offset / 4u];
  	table_offset = (uint16_t)(IN_PAGE(table_offset, OBJECT(object)->routine) << 2);
  	animation_entry = ANIMATION_ENTRY(ANIMATION_TABLE_ENTRY(animation_set + (table_offset / 4u) * 0x4u) + (IN_PAGE(table_offset, OBJECT(object)->state) & 0x3FFFu) * 0x4u);
-@@ -2273,6 +2415,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
+@@ -2273,6 +2413,8 @@ void turtle_stand(uint8_t held, uint8_t pressed, uint32_t object, uint32_t input
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -32024,7 +32257,7 @@ index 1ffdfc9..d4911cc 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2321,6 +2465,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
+@@ -2321,6 +2463,8 @@ void turtle_walk(uint8_t held, uint8_t pressed, uint32_t object, uint32_t inputs
  	buttons_pressed = (uint8_t)pressed;
  	if (area_beaten == 0u)
  	{
@@ -32033,7 +32266,7 @@ index 1ffdfc9..d4911cc 100644
  		if ((OBJECT(object)->contacts & 1u) != 0u && (pressed & 0x10u) != 0u)
  		{
  			turtle_start_jump(object, inputs, presses);
-@@ -2377,10 +2523,30 @@ void CONSOLE_ORIGINAL(turtle_jump)(uint8_t held, uint32_t object, uint32_t input
+@@ -2377,10 +2521,30 @@ void CONSOLE_ORIGINAL(turtle_jump)(uint8_t held, uint32_t object, uint32_t input
  	if ((PLAYER_INPUT(presses)->bits & 0x20u) != 0u)
  	{
  		attack_height = 0x38u;
@@ -32065,7 +32298,7 @@ index 1ffdfc9..d4911cc 100644
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.jump_speed = 0x500u;
  		move = 0xAu;
-@@ -2425,14 +2591,14 @@ void turtle_jump_rise(uint32_t object, uint32_t inputs)
+@@ -2425,14 +2589,14 @@ void turtle_jump_rise(uint32_t object, uint32_t inputs)
  	uint8_t move_timer = 0;
  
  	if (OBJECT(object)->turtle.move_timer == 0u)
@@ -32082,7 +32315,7 @@ index 1ffdfc9..d4911cc 100644
  			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  			if (OBJECT(object)->turtle.jump_speed >= 0x400u)
  				return;
-@@ -2500,9 +2666,9 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+@@ -2500,9 +2664,9 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
  			turtle_land(object);
  			return;
  		}
@@ -32095,7 +32328,7 @@ index 1ffdfc9..d4911cc 100644
  		jump_speed = OBJECT(object)->turtle.jump_speed;
  		height = OBJECT(object)->height;
  		OBJECT(object)->height = height - jump_speed;
-@@ -2544,8 +2710,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+@@ -2544,8 +2708,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
  	if (OBJECT(object)->turtle.move_timer == 0u)
  	{
  		jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -32106,7 +32339,7 @@ index 1ffdfc9..d4911cc 100644
  		{
  			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  			if (OBJECT(object)->turtle.jump_speed >= 0x380u || OBJECT(object)->turtle.jump_flip != 0u)
-@@ -2565,8 +2731,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
+@@ -2565,8 +2729,8 @@ void turtle_jump_top(uint32_t held, uint32_t object, uint32_t inputs)
  	if (move_timer == 1u)
  	{
  		jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -32117,7 +32350,7 @@ index 1ffdfc9..d4911cc 100644
  		{
  			OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  			if (OBJECT(object)->turtle.jump_speed >= 0x380u || OBJECT(object)->turtle.jump_flip != 0u)
-@@ -2615,9 +2781,9 @@ void turtle_jump_fall(uint32_t object)
+@@ -2615,9 +2779,9 @@ void turtle_jump_fall(uint32_t object)
  		turtle_land(object);
  		return;
  	}
@@ -32130,7 +32363,7 @@ index 1ffdfc9..d4911cc 100644
  	jump_speed = OBJECT(object)->turtle.jump_speed;
  	height = OBJECT(object)->height;
  	OBJECT(object)->height = height - jump_speed;
-@@ -2700,6 +2866,9 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2700,6 +2864,9 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  	turtles_busy--;
  	if (OBJECT(object)->state >= 8u)
  	{
@@ -32140,7 +32373,7 @@ index 1ffdfc9..d4911cc 100644
  		PLAYER_INPUT(inputs)->bits &= 0x10u;
  		x_step = 0x400u;
  		if (OBJECT(object)->state != 9u)
-@@ -2712,6 +2881,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2712,6 +2879,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  					x_step = 0u;
  			}
  		}
@@ -32149,7 +32382,7 @@ index 1ffdfc9..d4911cc 100644
  		wall_bit = 3u;
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  		{
-@@ -2729,7 +2900,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2729,7 +2898,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  				turtle_land(object);
  				return;
  			}
@@ -32158,7 +32391,7 @@ index 1ffdfc9..d4911cc 100644
  			if (OBJECT(object)->turtle.jump_speed >= 0x500u)
  				OBJECT(object)->turtle.jump_speed = 0x500u;
  			jump_speed = OBJECT(object)->turtle.jump_speed;
-@@ -2745,8 +2916,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2745,8 +2914,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		if (OBJECT(object)->turtle.move_timer == 0u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -32169,7 +32402,7 @@ index 1ffdfc9..d4911cc 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2760,8 +2931,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2760,8 +2929,8 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		if (move_timer == 1u)
  		{
  			jump_speed_2 = OBJECT(object)->turtle.jump_speed;
@@ -32180,7 +32413,7 @@ index 1ffdfc9..d4911cc 100644
  			{
  				OBJECT(object)->height += OBJECT(object)->turtle.jump_speed;
  				return;
-@@ -2791,7 +2962,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
+@@ -2791,7 +2960,7 @@ void CONSOLE_ORIGINAL(turtle_attack)(uint8_t held, uint8_t pressed, uint32_t obj
  		PLAYER_INPUT(inputs)->bits &= 0xCu;
  		return;
  	}
@@ -32189,7 +32422,7 @@ index 1ffdfc9..d4911cc 100644
  	{
  		x_step = 0x40u;
  		input_bit = 1u;
-@@ -2847,14 +3018,14 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2847,14 +3016,14 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  	{
  		OBJECT(object)->flags |= 8u;
  		job = 0x401u;
@@ -32207,7 +32440,7 @@ index 1ffdfc9..d4911cc 100644
  					job += 2u;
  			}
  		}
-@@ -2890,6 +3061,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2890,6 +3059,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			}
  			if ((pressed & 0x20u) != 0u)
  			{
@@ -32215,7 +32448,7 @@ index 1ffdfc9..d4911cc 100644
  				turtle_start_combo(object, inputs);
  				return;
  			}
-@@ -2916,13 +3088,13 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2916,13 +3086,13 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  		if (OBJECT(object)->turtle.combo_step == 0u)
  		{
  			OBJECT(object)->turtle.combo_step++;
@@ -32231,15 +32464,16 @@ index 1ffdfc9..d4911cc 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2931,6 +3103,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2930,7 +3100,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+ 				OBJECT(object)->attack = (uint8_t)attack_2;
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
- 				queue_sound(sound);
-+				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-				queue_sound(sound);
++				mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -2939,7 +3112,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2939,7 +3109,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			target = OBJECT(object)->turtle.hit_target;
  			if ((int8_t)OBJECT(target)->throw < 0 && OBJECT(target)->health != 0u && OBJECT(target)->height_whole == OBJECT(target)->floor_height)
  			{
@@ -32248,7 +32482,7 @@ index 1ffdfc9..d4911cc 100644
  				kind_offset += (uint32_t)kind_offset << 1;
  				throw_move = turtle_throw_moves[kind_offset / 2u];
  				throw_counter = TABLE32(turtle_throw_counters, kind_offset);
-@@ -2959,18 +3132,19 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2959,18 +3129,18 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  					attack = 5u;
  					OBJECT(object)->routine = 3u;
  					OBJECT(object)->state = 5u;
@@ -32262,8 +32496,8 @@ index 1ffdfc9..d4911cc 100644
  					OBJECT(object)->attack = attack;
  					attack = attack & 0x7Fu;
  					sound = turtle_attack_sounds_by_move[attack];
- 					queue_sound(sound);
-+					mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-					queue_sound(sound);
++					mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  					OBJECT(object)->damage = turtle_attack_damages[attack & 0x7FFFu];
  					thrown_enemy = OBJECT(object)->turtle.hit_target;
 -					animation_entry = ANIMATION_ENTRY(turtle_hit_animation_tables[OBJECT(object)->kind] + ((int32_t)(OBJECT(thrown_enemy)->throw & 7u - 4u)) * 0x4u);
@@ -32271,7 +32505,7 @@ index 1ffdfc9..d4911cc 100644
  					set_animation(attack, object, animation_entry);
  					return;
  				}
-@@ -2981,7 +3155,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2981,7 +3151,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			{
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -32280,15 +32514,16 @@ index 1ffdfc9..d4911cc 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -2990,6 +3164,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -2989,7 +3159,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+ 				OBJECT(object)->attack = (uint8_t)attack_2;
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
- 				queue_sound(sound);
-+				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-				queue_sound(sound);
++				mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3000,7 +3175,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3000,7 +3170,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  				OBJECT(object)->flags |= 0x40u;
  				PLAYER_INPUT(inputs)->bits = 0u;
  				move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -32297,15 +32532,16 @@ index 1ffdfc9..d4911cc 100644
  				if ((OBJECT(object)->flags & 0x40u) != 0u)
  					attack_2 = attack_2 | 0x80u;
  				if (move == 3u)
-@@ -3009,6 +3184,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3008,7 +3178,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+ 				OBJECT(object)->attack = (uint8_t)attack_2;
  				attack_2 &= 0x7Fu;
  				sound = turtle_attack_sounds_by_move[attack_2];
- 				queue_sound(sound);
-+				mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-				queue_sound(sound);
++				mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  				OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  				move = (uint16_t)((move & 7u) + 0x300u);
  				turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3017,7 +3193,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3017,7 +3187,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  			OBJECT(object)->flags &= 0xBFu;
  			PLAYER_INPUT(inputs)->bits = 0u;
  			move = COMBO_STEP(combo_table + ((int16_t)OBJECT(object)->turtle.combo + 1u));
@@ -32314,15 +32550,16 @@ index 1ffdfc9..d4911cc 100644
  			if ((OBJECT(object)->flags & 0x40u) != 0u)
  				attack_2 = attack_2 | 0x80u;
  			if (move == 3u)
-@@ -3026,6 +3202,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3025,7 +3195,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+ 			OBJECT(object)->attack = (uint8_t)attack_2;
  			attack_2 &= 0x7Fu;
  			sound = turtle_attack_sounds_by_move[attack_2];
- 			queue_sound(sound);
-+			mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-			queue_sound(sound);
++			mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  			OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  			move = (uint16_t)((move & 7u) + 0x300u);
  			turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3050,8 +3227,8 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3050,8 +3220,8 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
  		}
  		PLAYER_INPUT(inputs)->bits = 0u;
  		OBJECT(object)->turtle.combo_step++;
@@ -32333,26 +32570,27 @@ index 1ffdfc9..d4911cc 100644
  		if ((OBJECT(object)->flags & 0x40u) != 0u)
  			attack_2 = attack_2 | 0x80u;
  		if (move == 3u)
-@@ -3060,6 +3237,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+@@ -3059,7 +3229,7 @@ void CONSOLE_ORIGINAL(turtle_attack_over)(uint8_t held, uint8_t pressed, uint32_
+ 		OBJECT(object)->attack = (uint8_t)attack_2;
  		attack_2 &= 0x7Fu;
  		sound = turtle_attack_sounds_by_move[attack_2];
- 		queue_sound(sound);
-+		mod_voice(OBJECT(object)->kind, MOD_VOICE_ATTACK);    /* MOD */
+-		queue_sound(sound);
++		mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_ATTACK);    /* MOD: (an NES look's own sound) */
  		OBJECT(object)->damage = turtle_attack_damages[attack_2 & 0x7FFFu];
  		move = (uint16_t)((move & 7u) + 0x300u);
  		turtle_set_state(move, object, &ignored, &ignored_2, &ignored_3);
-@@ -3108,7 +3286,10 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
+@@ -3108,7 +3278,9 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
  		hit_by = OBJECT(object)->turtle.hit_by;
  		x = turtle_hit_sounds[OBJECT(hit_by)->hit_sound >> 2];
  		if (x != 0xFFu)
+-			queue_sound((uint8_t)x);
 +		{
- 			queue_sound((uint8_t)x);
-+			mod_voice(OBJECT(object)->kind, MOD_VOICE_HURT);    /* MOD */
++			mod_turtle_sound(object, (uint8_t)x, MOD_VOICE_HURT);    /* MOD: (an NES look's own sound) */
 +		}
  		OBJECT(object)->turtle.falling = 0u;
  		OBJECT(object)->turtle.hit_reaction = 0u;
  		OBJECT(object)->turtle.reaction_step = 0u;
-@@ -3153,7 +3334,7 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
+@@ -3153,7 +3325,7 @@ void CONSOLE_ORIGINAL(turtle_hit)(uint32_t object, uint32_t inputs, uint32_t pre
  				{
  					OBJECT(target)->routine = 5u;
  					OBJECT(target)->state = 0u;
@@ -32361,11 +32599,12 @@ index 1ffdfc9..d4911cc 100644
  				}
  			}
  			hit_reaction = OBJECT(object)->hit & 0x7Fu;
-@@ -3751,6 +3932,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+@@ -3750,7 +3922,7 @@ void turtle_knocked_flying_fly(uint32_t object)
+ 	if ((OBJECT(object)->contacts & shl32(1u, (int)(wall_bit))) != 0u)
  	{
  		sound = 0x89u;
- 		queue_sound(sound);
-+		mod_voice(OBJECT(object)->kind, MOD_VOICE_SCREAM);    /* MOD */
+-		queue_sound(sound);
++		mod_turtle_sound(object, (uint8_t)sound, MOD_VOICE_SCREAM);    /* MOD: (an NES look's own sound) */
  		reaction_variant = 2u;
  		if (OBJECT(object)->health_bars == 0u)
  			reaction_variant = 4u;
@@ -33870,6 +34109,52 @@ index 0000000..9fc3726
 +		RAM8(player_presses_ADDRESS + bank + (seat & 3u)) =
 +			made & (uint8_t)~RAM8(player_inputs_last_frame_ADDRESS + bank + (seat & 3u));
 +	}
++}
+diff --git a/src/system/mod_nes.c b/src/system/mod_nes.c
+new file mode 100644
+index 0000000..642607d
+--- /dev/null
++++ b/src/system/mod_nes.c
+@@ -0,0 +1,40 @@
++/* MOD: the turtles' NES look's sounds: the NES game TMNT II's own (mod/tools/nes_turtles.py takes them from its sound
++   chip as it plays, build_simpsons.py puts them in assets/simpsons/sounds.bin after the other game's: MOD_NES_SWING
++   on). A turtle with its NES look (runtime/src/mod_characters.c, mod_player_nes) makes them in place of the turtle
++   game's sounds and the voices: its swing as it attacks, its hurt as it is hit or stunned, its fall knocked flying or
++   beaten; and its blow landing on an enemy, or beating it, the NES game's sounds of those (with the enemy's own, as
++   ever). Eating, and anything without them made, the turtle game's own. */
++#include "game.h"
++
++/* whether a player's object's turtle has its NES look */
++static bool nes_turtle(uint32_t object)
++{
++	const unsigned seat = OBJECT(object)->kind & 7u;
++
++	return is_seat_object(object) && mod_player_character[seat] < 4u && mod_player_nes(seat) && mod_nes_sounds();
++}
++
++/* a turtle's sound and its character's voice (objects/turtles.c): an NES look's own sound in their place */
++void mod_turtle_sound(uint32_t object, uint8_t sound, unsigned voice)
++{
++	static const uint8_t k_nes[MOD_VOICES] = { MOD_NES_SWING - MOD_NES_SWING, MOD_NES_HURT - MOD_NES_SWING,
++		MOD_NES_KNOCKED - MOD_NES_SWING, MOD_NES_KNOCKED - MOD_NES_SWING, MOD_NES_HURT - MOD_NES_SWING,
++		MOD_NES_HURT - MOD_NES_SWING };
++
++	if (nes_turtle(object) && voice < MOD_VOICES && voice != MOD_VOICE_EATING)    /* (eating: the turtle game's, as the
++		                                                                            NES game's is not taken) */
++	{
++		mod_sound_play(MOD_NES_SWING + k_nes[voice]);
++		return;
++	}
++	queue_sound(sound);
++	mod_voice(OBJECT(object)->kind, voice);
++}
++
++/* a player's blow landing on an enemy (engine/sprites.c, check_attacks), 'beaten' when it beat it: an NES look's sound
++   of it */
++void mod_nes_blow(uint32_t turtle, bool beaten)
++{
++	if (nes_turtle(turtle))
++		mod_sound_play(beaten ? MOD_NES_DEFEAT : MOD_NES_HIT);
 +}
 diff --git a/src/system/mod_ranking.c b/src/system/mod_ranking.c
 new file mode 100644

@@ -1,0 +1,8 @@
+# tmnt_console_headless --actions (mod/tests/check_nes.sh): ARCADE by player 1; player 2 in with START, on the next
+# character (Donatello), then holding START 50 frames on him: his NES look; player 1 taps START on Leonardo: his own
+200 accept
+520 accept
+560 start 2
+580 right 2
+620 start 2 50
+720 start 1
