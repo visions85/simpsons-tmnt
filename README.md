@@ -547,7 +547,9 @@ of the platform, and somersaulting up onto it. Its locks; the turtle game's Foot
 Its **things** (`src/objects/mod_goon.c`, Channel 6's things, from that game's `objects/doors.c`, `goon_lift.c`,
 `kent_brockman.c`, `stage_props.c`, `shaking_scenery.c`):
 - the **big screen's pictures**, MISSING and Mr. Burns by turns, and the three **monitors'**; **Kent Brockman** at his
-  desk, reading: a blow makes him look up, the next four startle him, and the sixth knocks his papers over for good;
+  desk, reading: a blow makes him look up, the next four startle him, and the sixth knocks his papers over for good
+  (he sits further back than a player can walk; as there, a blow reaches him 64 deep, his box's depth, from in front
+  of the desk: `mod_blow_depth`);
 - four **studio doors**, two on the floor and two on the balcony: each swings open once the screen brings it under
   its place, knocking down a player it hits, and lets out its enemy (a goon with a hat, a goon or a fat goon; with
   three players or more two), which stands in the doorway and steps out; then it closes;

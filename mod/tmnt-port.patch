@@ -6189,7 +6189,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index bc4a98e..59cc01c 100644
+index bc4a98e..e1e890d 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -6426,6 +6426,15 @@ index bc4a98e..59cc01c 100644
  	do
  	{
  		if ((OBJECT(turtle)->flags & 4u) != 0u)
+@@ -312,7 +382,7 @@ void check_attacks(void)
+ 						y_distance = t1;
+ 						if ((int16_t)t1 >= 0)
+ 							y_distance = (uint16_t)(0u - y_distance);
+-						if ((int16_t)(y_distance + ATTACK_FRAME(attack)->attack_depth + OBJECT(object_2)->depth) >= 0)
++						if ((int16_t)(y_distance + ATTACK_FRAME(attack)->attack_depth + mod_blow_depth(object_2)) >= 0)    /* MOD: (its depth for a blow) */
+ 						{
+ 							box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(object_2)->frame)->body_box;
+ 							attack_x = (uint16_t)ATTACK_FRAME(attack)->attack_x;
 @@ -339,19 +409,24 @@ void check_attacks(void)
  										OBJECT(object_2)->flags &= ~2u;
  										OBJECT(object_2)->hit = OBJECT(turtle)->attack;
@@ -6607,10 +6616,10 @@ index bc4a98e..59cc01c 100644
  	kept_bits = (kept_bits & ~0xFFu) | (uint8_t)(kept_bits + OBJECT(object)->animation_delay);
  	OBJECT(object)->frame_time = kept_bits;
 diff --git a/src/game.h b/src/game.h
-index 76cab4e..165d3d7 100644
+index 76cab4e..92318d6 100644
 --- a/src/game.h
 +++ b/src/game.h
-@@ -2852,6 +2852,124 @@ void queue_jobs(uint32_t jobs);
+@@ -2852,6 +2852,125 @@ void queue_jobs(uint32_t jobs);
  void irq6_interrupt(void);
  void check_starts(void);
  void check_joins(void);
@@ -6689,6 +6698,7 @@ index 76cab4e..165d3d7 100644
 +uint32_t mod_object_zoom_y(uint32_t object);
 +uint32_t mod_player_damage(uint32_t player, uint32_t enemy, uint32_t damage);
 +int mod_object_in_front(uint32_t object);
++int mod_blow_depth(uint32_t object);
 +/* MOD: objects/mod_pickups.c */
 +uint32_t mod_pickup_run(uint32_t object);
 +void mod_enemy_beaten(uint32_t object);
@@ -6737,10 +6747,10 @@ index 76cab4e..165d3d7 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..ac8d85d
+index 0000000..34731cd
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,23352 @@
+@@ -0,0 +1,23364 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -20117,6 +20127,18 @@ index 0000000..ac8d85d
 +		break;
 +	}
 +	kt_passed(object, t, 0x20);
++}
++
++/* The depth a player's blow reaches an object by (engine/sprites.c, check_attacks): its own, but Kent Brockman's
++   that game's box's, 64 deep (02FC87): he sits behind his desk, further back than a player can walk, and there a
++   blow from in front of the desk reaches him. His depth stays 4 for the rest (drawn in front of the big screen's
++   pictures behind him, and the players' bodies not stopped by him). */
++int mod_blow_depth(uint32_t object)
++{
++	if (object >= OBJECT_ADDRESS(0) && (OBJECT(object)->kind & 0x7Fu) == GOON_KIND && goon_of(object)->hat == KT_HAT
++		&& goon_of(object)->type == C6_TYPE && goon_of(object)->variant == C6_KENT)
++		return 64;
++	return OBJECT(object)->depth;
 +}
 +
 +static void channel6_thing_run(uint32_t object, goon *t)
