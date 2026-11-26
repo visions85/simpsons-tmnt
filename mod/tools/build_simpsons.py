@@ -1305,11 +1305,87 @@ def turtle_weapon_pictures(sp, cells):
             continue
         pictures = [(np.load(path).astype(np.uint8), weapon_piece(sp, cells, piece), (x, y))
                     for path, (_, piece, x, y) in zip(paths, frames)]
-        made[int(kind)] = (pictures[:len(how['held'])], pictures[len(how['held']):], tuple(how['times']), how['strike'])
+        jumps = {tuple(slot): (weapon_piece(sp, cells, piece), (x, y)) for slot, piece, x, y in how.get('jump', ())}
+        made[int(kind)] = (pictures[:len(how['held'])], pictures[len(how['held']):], tuple(how['times']), how['strike'],
+                           jumps)
     return made
 
 
-def turtle_weapon_block(p, bank, base, pictures):
+class Unarmed:
+    """Leonardo's own frames with his swords taken out (unarm.py), as sprite lists in another turtle's colours (its
+    palette row): his sprites that no sword is in as they are, in that row; those a sword is in, drawn again without
+    it in cells of the bank's gaps (BOARD_PAGE, each turtle's own colours), two by two cells each; those all sword,
+    left out. Another's sprites in his frames (an enemy he holds) as they are. The four turtles' sets with a weapon in
+    hand show his, their colours swapped in, as their pictures with it are one set for the four"""
+
+    def __init__(self, p, tmnt_rom, bank):
+        import tmntgfx as TG
+        from unarm import weapon_of
+        longs, _ = TG.unscramble(TG.load_sprite_region(tmnt_rom), open(os.path.join(tmnt_rom, '963a30.g7'), 'rb').read())
+        self.tiles = TG.tiles16(longs)
+        self.p, self.bank, self.weapon_of = p, bank, weapon_of
+        _, self.slots, runs, _ = walk_set(p, SET_STARTS[0], 0)
+        self.row = p[T.u32(p, runs[self.slots[(0, 0)]][0] + 2) + 2] & 0x0F
+        self.made = {}
+
+    def frames(self, slot):
+        """his frames of a slot, as its animation goes (from his set: walk_anim), or none"""
+        return T.walk_anim(self.p, self.slots[slot], set()) if slot in self.slots else []
+
+    def sprite(self, s):
+        w, h = T.SIZES[s['size']]
+        code = s['code']
+        for bit, need in ((1, w >= 2), (2, h >= 2), (4, w >= 4), (8, h >= 4), (16, w >= 8), (32, h >= 8)):
+            if need:
+                code &= ~bit
+        im = np.zeros((h * 16, w * 16), dtype=np.uint8)
+        fx, fy = bool(s['flips'] & 0x80), bool(s['flips'] & 0x40)
+        for y in range(h):
+            for x in range(w):
+                c = self.tiles[(code + XO[w - 1 - x if fx else x] + YO[h - 1 - y if fy else y]) % len(self.tiles)]
+                im[y * 16:y * 16 + 16, x * 16:x * 16 + 16] = c[::-1 if fy else 1, ::-1 if fx else 1]
+        return im
+
+    def entries(self, frame, row):
+        """his frame (walk_anim's) without his swords, in the colours of the turtle whose palette row is 'row'"""
+        key = (frame['addr'], row)
+        if key in self.made:
+            return self.made[key]
+        raw = [bytes(self.p[frame['sl'] + 8 * j:frame['sl'] + 8 * j + 8]) for j in range(frame['n'])]
+        sprites = T.sprites(self.p, frame['sl'], frame['n'])
+        ims = [self.sprite(s) for s in sprites]
+        x0 = min(s['x'] for s in sprites); y0 = min(-s['y'] for s in sprites)
+        x1 = max(s['x'] + im.shape[1] for s, im in zip(sprites, ims)); y1 = max(-s['y'] + im.shape[0] for s, im in zip(sprites, ims))
+        pens = np.zeros((y1 - y0, x1 - x0), dtype=np.uint8)
+        for s, im in reversed(list(zip(sprites, ims))):         # (the first on top)
+            part = pens[-s['y'] - y0:-s['y'] - y0 + im.shape[0], s['x'] - x0:s['x'] - x0 + im.shape[1]]
+            part[im != 0] = im[im != 0]
+        gone = self.weapon_of(pens.astype(int), 0)
+        out = []
+        for b, s, im in zip(raw, sprites, ims):
+            if (s['col'] & 0x0F) != self.row:   # (not his: as it is)
+                out.append(b)
+                continue
+            cut = gone[-s['y'] - y0:-s['y'] - y0 + im.shape[0], s['x'] - x0:s['x'] - x0 + im.shape[1]] & (im != 0)
+            if not cut.any():
+                out.append(b[:2] + bytes(((b[2] & 0xF0) | (row & 0x0F),)) + b[3:])
+                continue
+            im = np.where(cut, 0, im)
+            for by in range(0, im.shape[0], 32):
+                for bx in range(0, im.shape[1], 32):
+                    sub = np.zeros((32, 32), dtype=np.uint8)
+                    part = im[by:by + 32, bx:bx + 32]
+                    sub[:part.shape[0], :part.shape[1]] = part
+                    if not sub.any():
+                        continue
+                    code = CELL_BASE + self.bank.place(sub, BOARD_PAGE)
+                    out.append(struct.pack('>BBBBhh', SIZE_CODE[(2, 2)] << 5 | (code >> 8) & 0x1F, code & 0xFF,
+                                           0x80 | (row & 15) | ((code >> 13) & 7) << 4, 0, s['x'] + bx, s['y'] - by))
+        self.made[key] = out
+        return out
+
+
+def turtle_weapon_block(p, bank, base, pictures, tmnt_rom):
     """The turtles' sets with a weapon in hand (objects/mod_pickups.c), at 'base': for each of the three weapons
     (6 to 8) and each turtle in turn its set's start and end in the program, its copy's address, how long into the
     weapon's use it strikes or shoots, and its attacks' table (20 bytes; all 0 for a weapon without pictures), then
@@ -1323,10 +1399,11 @@ def turtle_weapon_block(p, bank, base, pictures):
     head = 20 * 4 * 3
     out, body = bytearray(head), bytearray()
     bank.gaps = True
+    unarmed = Unarmed(p, tmnt_rom, bank)
     for kind in (6, 7, 8):
         if kind not in pictures:
             continue
-        held, use, times, strike = pictures[kind]
+        held, use, times, strike, jumps = pictures[kind]
         turtle_pens, (pens, _, ox, _), at = use[strike]
         reach = max(int(np.nonzero(turtle_pens)[1].max()) - WEAPON_POINT[0], int(np.nonzero(pens)[1].max()) - ox + at[0])
         # (from just before the turtle as far as the strike reaches: the turtle's own swing's reach is short, the mop's
@@ -1346,14 +1423,44 @@ def turtle_weapon_block(p, bank, base, pictures):
                     lists[picture] = (end - start + len(tail), len(entries))
                     tail.extend(b''.join(entries))
                 return lists[picture]
+            def his(frame, slot):
+                """Leonardo's frame without his swords in this turtle's colours, and the weapon in his fist in a jump
+                where weapons.json places it"""
+                key = ('his', frame['addr'], slot in jumps)
+                if key not in lists:
+                    entries = unarmed.entries(frame, row)
+                    if slot in jumps:
+                        (pens, rows, ox, oy), at = jumps[slot]
+                        entries = entries + piece_list(bank, pens, rows, ox, oy, at)
+                    lists[key] = (end - start + len(tail), len(entries))
+                    tail.extend(b''.join(entries))
+                return lists[key]
+            anim_of = {frame: a for a, frames in runs.items() for frame in frames}
             for a, frames in sorted(runs.items()):
                 slot = reach.get(a)
-                if slot is None or slot[0] not in (0, 1, 2):
+                if slot is None or slot[0] not in (0, 1) and not (slot[0] == 2 and not jumps):
                     continue
                 for i, frame in enumerate(frames):
                     offset, count = listed(1 + i * 4 // len(frames) if slot[0] == 1 else 0)
                     copy[frame - start + 1] = count - 1
                     struct.pack_into('>I', copy, frame - start + 2, where + offset)
+            # (jumping, with the pictures of it: Leonardo's, the weapon in his fist, no weapon in a somersault, as the
+            # other game's characters show none in theirs; hurt, knocked down and the rest, and the throw of an enemy
+            # held: his, no weapon, as theirs show none. Each of this turtle's frames his of the same slot and place)
+            done = set()
+            for slot in sorted(slots):
+                if not ((slot[0] == 2 and jumps) or slot[0] >= 4 or slot == (3, 5)):
+                    continue
+                own = T.walk_anim(p, slots[slot], set())
+                leos = unarmed.frames(slot)
+                for i, f in enumerate(own):
+                    frame = f['addr']
+                    if frame in done or not leos or reach.get(anim_of.get(frame)) != slot:
+                        continue
+                    offset, count = his(leos[min(i, len(leos) - 1)], slot)
+                    copy[frame - start + 1] = count - 1
+                    struct.pack_into('>I', copy, frame - start + 2, where + offset)
+                    done.add(frame)
             attacks_table = T.u32(p, start + 4 * 3)
             body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
             moves = bytearray(8 * 12)
@@ -1726,7 +1833,7 @@ def main():
             blob += b'\0'
         struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 12,
                          DATA_BASE + len(blob))
-        blob += turtle_weapon_block(p, bank, DATA_BASE + len(blob), armed_pictures)
+        blob += turtle_weapon_block(p, bank, DATA_BASE + len(blob), armed_pictures, tmnt_rom)
     report.append("turtles with weapons: " + (', '.join({6: 'mop', 7: 'hammer', 8: 'slingshot'}[k] for k in sorted(armed_pictures))
                                               + f", {sum(bank.taken)} cells taken" if armed_pictures else
                                               "no pictures (mod/build/turtle_weapons): the slingshot alone, unseen"))

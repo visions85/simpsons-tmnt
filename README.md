@@ -938,8 +938,13 @@ behaviours and the one with a hat with another, and the robot.
   repository) and `weapons.json` there, which says which weapon piece goes in each and where (fitted where
   PixelLab's own weapon had been, then by eye). The weapon is drawn behind the turtle, its fists over the handle,
   in that game's colours. The converter makes each turtle a copy of its set with each (`turtle_weapon_block`):
-  standing, walking and jumping with it, and every attack but the throw of a held enemy the weapon's use, at that
-  game's pace (`mod_animation` puts the use in place of the attack as it starts). The mop's strikes from its last
+  standing and walking with it, and every attack but the throw of a held enemy the weapon's use, at that game's
+  pace (`mod_animation` puts the use in place of the attack as it starts). Jumping, hurt, knocked down and getting
+  up, it shows Leonardo's own frames with his swords taken out (`mod/tools/unarm.py`: the long thin strokes of the
+  swords' greys and their outline; `Unarmed`), in its own colours as the pictures are, the sprites no sword is in
+  his own cells with its palette row: its straight jumps with the weapon in his fist (`weapons.json`'s jumps, placed
+  as his grip moves from his standing frame's), its somersaults and the rest without, as the other game's characters
+  show none in theirs, though they keep it. The mop's strikes from its last
   frame, from just before the turtle out to where the mop reaches; the slingshot strikes nobody and its pellet leaves from the fork, 44 up, as its
   shot comes. Without the pictures a turtle takes only the slingshot, which shows nothing in its hand: its attack
   is its own, a pellet leaving it besides, 20 times, from 32 up. It never takes the hammer, having no pictures
@@ -1104,6 +1109,7 @@ mod/tmnt-port.patch           the changes to the port: its runtime, the game's c
                               its SDL front end (ports/sdl/) and its headless tools
 mod/tools/build_simpsons.py   the converter: sprites, palettes and their pages, animation sets, portraits, icons, voices
 mod/tools/mapping.py          which animation of a character each of a turtle's animations shows
+mod/tools/unarm.py            Leonardo's swords taken out of his frames, for the turtles with the other game's weapons
 mod/tools/sheets.py           review sheets of both games' animations (needs Pillow)
 mod/tests/                    control scripts for the headless game
 mod/tests/check_scroll.sh     runs the one whose screen scrolls and counts what the enemies and things do after
@@ -1151,8 +1157,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   ice, a defeated player's greyed icon) are stand-ins.
 - The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
   to carry and throw have not come over.
-- A turtle with the mop or the slingshot jumps in its picture of standing with it (it has none of jumping), and
-  shows its own when it is hit or knocked down.
 - The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but
   a third of that is the cells each sprite's alignment leaves unused between the others': about 16,000, room for
   some 2,800 sprites of two by two cells (the converter says how much is left as it ends). More pictures go there,
