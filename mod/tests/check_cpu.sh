@@ -15,6 +15,10 @@
 #   continues   TMNT's SPLINTER WAY (console_cpu_way.txt) with a level-1 CPU player beside player 1, whose lives are
 #               kept up (cpu_way_lives.txt), its three minutes out 60 frames: it comes back three times (its
 #               continues), and then not, player 1 still playing on
+#   food        in the levels' games and four level-8 CPU players as the other game's characters on Moe's Tavern (their
+#               lives kept up: cpu_four.txt): they go for food only when hurt, never with their health full; and they
+#               play the stage through to its end (going for food they cannot get to, as on top of its bar, they let
+#               it be after a while)
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
 tmnt=$(dirname "$(dirname "$here")")/tmnt-port
@@ -36,6 +40,8 @@ TMNT_STAGE=1 TMNT_CHARACTERS=6,0 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game
 	--frames 9000 2> "$results/turtle_cpu" >/dev/null &
 TMNT_STAGE=1 TMNT_CHARACTERS=0,7 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
 	--frames 9000 2> "$results/turtle_player" >/dev/null &
+TMNT_STAGE=5 TMNT_CHARACTERS=4,5,6,7 TMNT_CPU=1:8,2:8,3:8,4:8 TMNT_CPU_LOG=1 TMNT_STAGE_LOG=1 build/bin/tmnt_game_headless \
+	--script "$here/cpu_four.txt" --frames 14000 2> "$results/moes" >/dev/null &
 TMNT_CPU_COOL=60 TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_way.txt" \
 	--script "$here/cpu_way_lives.txt" --frames 110000 > "$results/way" 2>&1 &
 wait
@@ -89,5 +95,12 @@ set -- $(awk '/^cpu 2 frame [0-9]*: level/ {f = $4 + 0; if (p && (f - p > 60 || 
 	/^cpu 1 frame [0-9]*: level/ {after++} END {printf "%d %d", n, after}' "$results/way")
 if [ "$1" = 3 ] && [ "$2" -ge 50 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "continues: $verdict came back $1 times (3 continues), out for good while player 1 played $2 seconds more"
+hungry=$(cat "$results"/eight? "$results/moes" | grep -c ': goes for food (')
+full=$(cat "$results"/eight? "$results/moes" | grep -c ': goes for food (10 bars)')
+let_be=$(cat "$results"/eight? "$results/moes" | grep -c ': lets food it cannot get to be')
+over=$(grep -c 'the stage is over' "$results/moes")
+if [ "$full" = 0 ] && [ "$hungry" -ge 1 ] && [ "$over" -ge 1 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "food: $verdict went for food $hungry times, $full of them with health full, let $let_be be; four CPU players at" \
+	"Moe's Tavern $([ "$over" -ge 1 ] && echo "to its end" || echo "NOT TO ITS END")"
 [ "$bad" = 0 ] && rm -rf "$results" || echo "(the runs' logs: $results)"
 exit "$bad"

@@ -96,24 +96,29 @@ about, swinging at the air or from too far, never out of a blow's way), to level
 does:
 - it sees an enemy's blow coming, up to 30 frames ahead, by stepping through the enemy's animation as the game will
   (its frames with a blow, and where that blow reaches, `src/engine/sprites.c`'s check_attacks): it gets out of its
-  way, in depth or across, whichever is quicker, or strikes first when its own blow comes out sooner, or jumps over
-  it when that clears it; a gunman or a thrower aiming along its line, it leaves that line;
+  way, in depth or across, whichever is quicker (the other when a wall stops it that way), or strikes first when its
+  own blow comes out sooner, or jumps over it when that clears it; a gunman or a thrower aiming along its line, it
+  leaves that line;
 - it keeps off a Foot soldier's line: a soldier starts an attack only within 4 pixels of its target's depth (its
-  attack records), and a turtle's blow reaches 8, so it comes at one from 6 above or below and strikes from there;
+  attack records), and a turtle's blow reaches 8, so it comes at one from 6 above or below and strikes from there
+  (one on the screen: one waiting off it is let be; and the other way when a wall stops its step);
 - it keeps its special attack (jump and attack together) for a stage's boss, a quarter of its blows there with no
   blow coming at it (the turtle game's bosses known by their life, Rocksteady's 12 bars to a Foot soldier's 3; the
   other game's by their kind), and now and then when enemies are close on both its sides; never with its health at
   3 bars or less. Levels 4 and 5 make one now and then, at anything; below 4, none;
 - it jumps over a danger coming at it across the floor, jump kicks seldom and only with no blow coming (measured, the
-  kicks cost more lives than they save), goes for food or the turtle game's pizza when hurt, takes the weapons lying
-  about and uses them (the slingshot, and a thing or an animal carried, from afar, at the enemy's depth), and, as an
-  extra character, teams up with a player's extra character standing still beside it: only two of the other game's
-  characters, not the same one, team up, so a CPU turtle never goes to team up, nor an extra character to a turtle.
+  kicks cost more lives than they save), goes for food or the turtle game's pizza when hurt (never with its health
+  full; food it has gone for 6 seconds and not got to, out of its reach as on top of Moe's Tavern's bar, it lets be
+  15 seconds), takes the weapons lying about and uses them (the slingshot, and a thing or an animal carried, from
+  afar, at the enemy's depth), and, as an extra character, teams up with a player's extra character standing still
+  beside it: only two of the other game's characters, not the same one, team up, so a CPU turtle never goes to team
+  up, nor an extra character to a turtle.
 
 Levels between see less far ahead, think and strike slower, and take up these one by one. Alone, eight starts each,
-on the turtles' first stage level 1 lasts 6,400 frames and scores 5.5, level 4 6,800 and 18.9, level 8 9,200 and
-37.5 (it reaches Rocksteady and Bebop); on Springfield as Marge 3,800 and 4.9, 8,200 and 26.4, 10,200 and 28.9
-(Marge plays as in her own game, slower than the turtles; before, as Donatello's moves, 20,100 and 120.1 at level 8).
+on the turtles' first stage level 1 lasts 6,300 frames and scores 5.1, level 4 9,400 and 32.2, level 8 12,300 and
+52.1 (it reaches Rocksteady and Bebop); on Springfield as Marge 4,000 and 5.8, 6,400 and 41.4, 8,400 and 44.9
+(Marge plays as in her own game: slower moves than a turtle's and no blinking after a blow, and most of her runs end
+at the wrestler; before, as Donatello's moves, 20,100 and 120.1 at level 8).
 (In this game the special attack costs no health.)
 Out of lives it comes back by itself three minutes later, with a credit's lives, while a player is in the game; its
 box does not ask for START meanwhile. In SPLINTER WAY its coming back is a continue, as a START would be: three, and
@@ -238,8 +243,10 @@ gives (that game counts a frame's time down from the tick after it comes), going
   across as it was with no left or right held; no somersault, no kick off a wall. Attack in the jump (from 24 up
   while it rises): the plain swing's in the air (the same count as on the floor), from 64 up a dive, falling, 4 a
   frame forward and knocking down, lower a hop, 2 forward; its blow strikes on one frame in eight while it is 30 or
-  more over its floor, until one lands. Jump and attack together: the jump kick, up at 6 a frame, 0.75 a frame
-  across by the stick, striking in the one frame its rise passes 2.25 a frame, a blow that sends flying.
+  more over its floor, until one lands. Jump and attack together: the jump kick, up at 6 a frame, slowing by
+  0.375 a frame (45 high, 32 frames in the air), 0.75 a frame across by the stick, striking in the one frame its
+  rise passes 2.25 a frame, a blow that sends flying. Its blows in the air rise and fall by that game's speeds alone
+  (the turtle game pulls its own down 4 a frame more).
 - **Its box**, for its blows and for the blows on it alike, as there: 14 to each side, 6 deep and 48 high from its
   feet; 16 by 8 after standing still for 32 frames; on a frame its blow strikes, the blow's box.
 - **Hit**, it reacts as there to the kind of blow it is: the other game's enemies' their own kind (their hit boxes'
@@ -507,7 +514,10 @@ It is played the same way as Springfield, on that game's stage engine, from its 
   drop what they held (a player struck by it is hurt; a blow pops a balloon). Its colours flash when it is hit and
   pulse, then flicker, as its life goes. Its life is 160 (16 more a player past four); the hit that leaves it at
   64, 32, 16 or 0 or under (for 1 to 4 players) sends it up beaten: it swells to twice its size at the screen's
-  middle, the players stop where they are, and once they all stand still it falls, and the stage is over.
+  middle, the players stop where they are, and once they all stand still it falls, and the stage is over. Its
+  arena, as there, stops a move that would take it out (76F to 8E0 across); a flight up when it is knocked can come
+  down a little out of it at the screen's side, where that stop held it for good, out of the players' reach, so
+  here a move back in goes on.
 
 - **Its things,** that game's, where its list has them and doing what they do there:
   - at the entrance two little heads and the toy train's smoke; newspaper boxes, a ball and a soda can to pick up
@@ -871,8 +881,7 @@ The stage's palette effects (the office's lights, the robot's flash, the picture
 are stepped each frame by `mod_boss_shade(6)`; they hold up to 40 colours each now (8 before).
 
 Its looks' marked frames (a bomb let go, a shot fired, its pieces shed) are found by a box that strikes nobody, which
-the converter puts on them: the turtle game's engine shows a frame a tick less than that game's, so that game's tick
-counts do not fit.
+the converter puts on them.
 
 Smithers also leaves a bomb lying where he stands when all of a throw's are out, which a player can pick up and
 throw back at him (a thing to throw, as Krustyland's ball; it bursts of itself after 256 frames), and in his third
@@ -984,7 +993,11 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   that foot to a player only while the player is as high as it (so the turtle game's collision lets a jump carry
   it over); and after the turtle game has moved a player, undoes a move onto a floor higher than the player was and
   sets its floor to the one it is over (and, where it undoes a step into a raised floor's side, gives the player
-  back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). In Springfield
+  back its footing: the turtle game takes a cell of no floor beside it for a ledge to step off). Where the turtle
+  game finds no floor at all for a player's step up or down (twenty rows of walls), it puts the player at a place
+  of its own, always floor on its own stages; on these it can be behind the scenery for good (Moe's Tavern's bar,
+  from its pool table, where the camera then waited for that player), so there the step is not taken and the move
+  is undone as one into a wall. In Springfield
   Butte and Channel 6, for now their own: as there, a move that a wall stops is tried across alone, then up or down alone (that only
   as the stick pushes), so that a player slides along a ledge or a bank it walks into at a slant; a player the
   turtle game's knock down has landed below the raised floor it was on is back on it; and one inside a wall (where
@@ -1320,13 +1333,16 @@ mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8, fo
                               out of lives coming back (cpu_beside.txt), two set up on TMNT's choice
                               (console_cpu.txt) in the game at their levels; level 8's special attacks at bosses, none
                               at level 1; one teaming up with a player's Marge on Springfield, and none going to team
-                              up as a turtle or with a player's turtle; and one in SPLINTER WAY using its three
-                              continues and no more (console_cpu_way.txt, cpu_way_lives.txt)
+                              up as a turtle or with a player's turtle; one in SPLINTER WAY using its three
+                              continues and no more (console_cpu_way.txt, cpu_way_lives.txt); and four as the other
+                              game's characters playing Moe's Tavern to its end (cpu_four.txt), none of them, nor the
+                              level 8 games' ones, going for food with its health full
 mod/tests/check_moves.sh      the extra characters' own moves (TMNT_MOVES_LOG): Lisa's reactions to Springfield's goons
                               (reeling, on her back, the third blow knocking her down, up again), none a turtle's, and a
                               turtle's first blow there a flinch; her full jump and her shortest (moves_jumps.txt: 60
-                              frames and 116 high, 34 and 60); her attack turning to an enemy beside her and throwing
-                              none, where Leonardo throws one (moves_attack.txt)
+                              frames and 116 high, 34 and 60) and her jump kick (32 frames and 45 high); her attack
+                              turning to an enemy beside her and throwing none, where Leonardo throws one
+                              (moves_attack.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -1354,10 +1370,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   the pizza) are the turtle's, with their pictures paired to its by eye, as are its stages' own entries and exits
   (the manhole, the van, the sewer...) and a defeated player's greyed icon. That game's game over's second sprite is
   not shown, nor its hit's spark and flash.
-- The other game's enemies, things and bosses show each frame of their animations one tick shorter than there: that
-  game shows a frame for its time and one tick more, as the extra characters now do (`mod/tools/build_simpsons.py`,
-  `ticks`), but `goon_block` still makes them a tick short, so they move and strike a little quicker than there.
-  Making them right changes the bosses' fights, whose code here was set to the quicker frames.
 - The NES look has no pictures of the NES turtle getting up, holding an enemy overhead, held, burnt or dazed: it
   shows what is nearest (flinching, sitting, a swing). The NES combo has two swings, so a turtle's three ground
   attacks show those two. Its sounds are five; the NES game's others (its jump has none)
@@ -1367,7 +1379,9 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
   never two CPU players together, and they jump kick seldom, on purpose (measured, the kicks cost more lives than
   they save). Level 8 is no perfect player: alone it still loses its lives on the turtles' first
   stage, mostly to the gunmen's shots (too quick to leave their line once fired), to Foot soldiers it is lined up
-  with as it strikes, and to Rocksteady, whose own attacks it reads no further than their blows' frames. Outside
+  with as it strikes, and to Rocksteady, whose own attacks it reads no further than their blows' frames. As one of
+  the other game's characters on Springfield, most of its runs end at the wrestler, one of whose moves lands three
+  times on end. Outside
   SPLINTER WAY they come back from game over free. A seat of theirs is theirs for the game (its controller takes it
   over only on the choice).
 - The extra cells reach 49,136 of the 49,152 the sprite chip's codes have (`mod/tools/build_simpsons.py`, Bank), but

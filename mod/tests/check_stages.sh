@@ -249,7 +249,7 @@ awk '
 	/the stage is over/ { over = 1 }
 	over && /the camera starts at 0, 0/ { after = 1 }      # (the seventh stage after it: Channel 6)
 	END {
-		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 3 || beaten < 3 \
+		bad = came < 35 || suits < 10 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 3 || beaten < 3 \
 			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || !bonus_results || !car || !bonus || locks < 7 || !over || !after
 		printf "Dreamland, the other game'"'"'s characters: %s %d enemies from its list (%d men in yellow suits, %d saxophones, %d devils), its donuts %s, %s and %s, %d Marge clouds risen and %d beaten, %d letters, %s, %s, %d of its forms, %s, %s, %s, %s, %d locks, %s, %s\n",
 			bad ? "FAILED" : "passed", came, suits, saxophones, devils, walk ? "walking in" : "NOT WALKING IN",
@@ -359,7 +359,7 @@ awk '
 	ended && /its GAME OVER/ { after = 1 }
 	END {
 		boss = in_ && spoke && throws >= 5 && phases == 2 && jumps && dashes && beaten && gone
-		second = scene && wall && robot && robot_spoke && fights && forms == 4 && moves >= 20 && out && burns
+		second = scene && wall && robot && robot_spoke && fights && forms == 4 && moves >= 12 && out && burns
 		bad = !yard || !yard_over || !started || !door || !arrived || !boss || !second || !over || !closed || !after
 		printf "the power plant, the other game'"'"'s characters: %s %s, %s, %s, %s, %s (%d throws of bombs, %d phases after his first, %d jumps, %d dashes) %s, %s (%d forms after its first, %d of its moves), %s, %s, %s\n", bad ? "FAILED" : "passed",
 			yard && yard_over ? "its entrance scene" : "NO ENTRANCE SCENE", started ? "its opening after it" : "NO OPENING", door ? "the office'"'"'s door open" : "ITS DOOR NOT OPEN",

@@ -789,7 +789,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page, shadow) \
                     or convert_sunk(cells, bank, [], 0)
             places.append(len(body))
-            body += struct.pack('>BBIH', max(1, f['time']), len(lists[key]) - 1, 0, (bodies or {}).get(number, body_box))
+            body += struct.pack('>BBIH', ticks(f), len(lists[key]) - 1, 0, (bodies or {}).get(number, body_box))
             if strike is not None and i >= strike and (number not in marked or f['flip']):
                 x, half, low, high = boxes[number][:4]      # (a fifth: its depth, 4 unless given)
                 body += struct.pack('>hhhhh', boxes[number][4] if len(boxes[number]) > 4 else 4, x, low, half, high)
@@ -871,7 +871,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     if len(set_animations) > throw:
         thrown = [f for f in Sp.frames(sp, bank_s, set_animations[throw]) if not f['end']]
         leaves_at = [i for i, f in enumerate(thrown) if f['flip']]
-        leaves = min(255, sum(max(1, f['time']) for f in thrown[:leaves_at[0] if leaves_at else len(thrown) // 2]))
+        leaves = min(255, sum(ticks(f) for f in thrown[:leaves_at[0] if leaves_at else len(thrown) // 2]))
     out += bytes([sp[setup + 4], sp[setup + 5], leaves]) + held
     out += sp[GOON_JUMP_CHANCES:GOON_JUMP_CHANCES + 32] + sp[GOON_RANK_BASE:GOON_RANK_BASE + 1]
     out += sp[GOON_RANK_PLAYERS:GOON_RANK_PLAYERS + 4] + b'\0'
@@ -880,7 +880,7 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     def marked_at(number):
         shown = [f for f in Sp.frames(sp, bank_s, set_animations[number]) if not f['end']]
         first = [i for i, f in enumerate(shown) if f['flip']]
-        return min(255, sum(max(1, f['time']) for f in shown[:first[0] if first else len(shown)]))
+        return min(255, sum(ticks(f) for f in shown[:first[0] if first else len(shown)]))
     # (... or, 'tables': a piece of the program with an enemy's own tables, after everything else; where it is
     # and how long)
     if tables:

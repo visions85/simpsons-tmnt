@@ -1,5 +1,6 @@
 # MOD test (mod/tests/check_moves.sh): a game started by player 1, who then jumps now and then: held 40 frames
-# (its full jump) and pressed one frame (its shortest), in turn, from frame 1560 on, on the turtles' first stage
+# (its full jump) and pressed one frame (its shortest), in turn, from frame 1560 on, on the turtles' first stage; then
+# jump and attack pressed together (its jump kick)
 700 press coin1
 760 press jump1
 1560 press jump1 40
@@ -23,3 +24,5 @@
 2820 press jump1 40
 2890 press jump1 1
 2960 press jump1 40
+3030 press jump1 1
+3030 press attack1 1

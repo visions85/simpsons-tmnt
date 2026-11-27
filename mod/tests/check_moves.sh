@@ -7,7 +7,8 @@
 #   turtle      Leonardo the same: a goon's first blow there makes him flinch, not knocks him down (that game's damage
 #               on every hit, the turtle game's count of three to a knockdown)
 #   jumps       Lisa on the turtles' first stage (moves_jumps.txt): jump held, her full jump (60 frames in the air,
-#               116 high, as there); pressed for a frame, her shortest (34 frames, 60 high)
+#               116 high, as there); pressed for a frame, her shortest (34 frames, 60 high); jump and attack
+#               together, her jump kick (32 frames in the air, 45 high: up at 0x600, 0x60 less a frame, as there)
 #   attacks     Lisa pressing attack among the Foot soldiers (moves_attack.txt): she turns to one beside her for her
 #               combo's move, and never throws one; Leonardo the same throws one
 # Prints one line each and exits 1 if any fails.
@@ -53,6 +54,13 @@ if [ "$full" -ge 1 ] && [ "$short" -ge 1 ]; then
 	echo "jumps: passed $full full (60 frames, 116 high) and $short shortest (34 frames, 60 high)"
 else
 	echo "jumps: FAILED $full full, $short shortest; the landings: $(grep lands "$results/jumps" | sed 's/.*lands: //' | sort | uniq -c | tr '\n' ';')"
+	bad=1
+fi
+kick=$(grep -c "lands from its jump kick: 32 frames in the air, 45 high" "$results/jumps")
+if [ "$kick" -ge 1 ]; then
+	echo "kick: passed her jump kick 32 frames in the air, 45 high"
+else
+	echo "kick: FAILED her jump kick: $(grep -E "jump kick" "$results/jumps" | sed 's/.*: //' | tr '\n' ';')"
 	bad=1
 fi
 

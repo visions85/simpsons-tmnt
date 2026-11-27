@@ -1,8 +1,10 @@
 # MOD test: eight players (mod/tests/check_ranking.sh) come in, their scores set at frame 2000 (players 1 to 4's records at
 # 060100, players 5 to 8's in the second bank at 064100: the score at +4), then stand still until the game is over; on
 # the ranking of eight (src/system/mod_ranking.c) player 8 and player 5 type their initials with their own controls
-# (from 8500 on: the stage is the other game's, whose own GAME OVER, 384 frames, is 144 longer than the turtle game's;
-# when it comes goes by when the last player is out, so the enemies' blows, that game's there, set it)
+# (from 8000 on: the stage is the other game's, whose own GAME OVER, 384 frames, is 144 longer than the turtle game's;
+# when it comes goes by when the last player is out, so the enemies' blows, that game's there, set it: the entry's
+# 1500 frames are from about 7060 to 8560, and these are well within them). Each press is a frame long, so the entry,
+# which takes the controls every 8 frames, sees it once wherever the 8 frames fall: D is three rights, ^ three lefts.
 705 press coin1
 710 press coin2
 715 press coin3
@@ -35,15 +37,18 @@
 2000 poke 064115 50
 2000 poke 06411C 08
 2000 poke 06411D 50
-8500 press right8 2
-8520 press right8 2
-8540 press attack8 2
-8560 press right8 2
-8580 press attack8 2
-8600 press attack8 2
-8500 press right5 2
-8540 press attack5 2
-8560 press left5 2
-8580 press left5 2
-8600 press attack5 2
-8640 press attack5 2
+8000 press right8 1
+8020 press right8 1
+8040 press right8 1
+8060 press attack8 1
+8080 press right8 1
+8100 press right8 1
+8120 press attack8 1
+8140 press attack8 1
+8000 press right5 1
+8020 press attack5 1
+8040 press left5 1
+8060 press left5 1
+8080 press left5 1
+8100 press attack5 1
+8120 press attack5 1
