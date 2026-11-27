@@ -1,0 +1,24 @@
+# tmnt_console_headless --actions (mod/tests/check_simpsons.sh): the other game's title, OPTIONS (its fifth line, past
+# ARCADE, CROSSOVER, SPLINTER WAY and MULTIPLAYER), MOD (OPTIONS' eighth), SIMPSONS SETTINGS (MOD's fifth): its own test
+# mode; simpsons_settings.txt sets its difficulty to EASY there; then the pause's QUIT GAME
+200 accept    # the presentation cut short: the menu at once
+520 right
+560 down
+570 down
+580 down
+590 down
+620 accept
+700 down
+710 down
+720 down
+730 down
+740 down
+750 down
+760 down
+800 accept
+860 down
+870 down
+880 down
+890 down
+920 accept
+2300 quit

@@ -145,6 +145,22 @@ sliding apart a quarter of a pixel a frame and its logo, as that game draws them
 its font), with its theme (that game's opening song, again each time it ends) in place of the menus' song. The
 choice is OPTIONS > MOD > GAME's, kept in `tmnt.ini`; the Konami code's LEFT and RIGHT on the menu switch nothing.
 
+**The Simpsons, as itself.** On the other game's title the menu has one line more: **ARCADE** plays **The Simpsons
+itself**, cheviman's decompilation of it (the engine's submodule `games/simpsons-decomp`, built as it is) running its
+own program as the arcade does, frame for frame (`mod/tests/check_simpsons.sh` compares it with that decompilation's
+own runner on every frame of its scenarios); **CROSSOVER**, after it, is what ARCADE was there: the turtle game on the
+other game's stages, with its characters and the turtles. The choice then offers the family alone, and each player's
+pick is his place at that game's cabinet (Marge, Homer, Bart, Lisa: its four seats); the console brings each in as the
+cabinet's coin and START do, and a player's START in the game brings him in at the first free seat, or back in when
+his character is out (its continue); START of one who plays is the pause, its QUIT GAME back to the menu (RESTART:
+its power-on, the same players). Its game over brings the menu back, the game held in its attract for the next one.
+Its picture is shown whole (its 320 columns) and its sound in stereo, as it makes them. Its settings are its own:
+OPTIONS > MOD > **SIMPSONS SETTINGS** opens its test mode, as its cabinet's switch does (the player who opened it at its
+first seat; its own EXIT, or the pause's QUIT GAME, back to OPTIONS > MOD), and its EEPROM, which its test mode writes,
+is kept beside `tmnt.ini` as `simpsons.eeprom`. CPU players, LAN, the cheats, WIDE and eight players are the turtle
+game's and CROSSOVER's, not yet this one's (`console/simpsons.c`; `runtime/src/mod_simpsons_game.c` is the library's
+side: its controls, its power-on, its EEPROM).
+
 **The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
 place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best
 players), in TMNT's attract (after the presentation, or after a while on the menu with nothing pressed) and in TMNT
@@ -171,6 +187,7 @@ a key are its, as ever.
   `twins.bin`, and each recoloured row's colours; the scenes' pictures their colours, their files' `COR1`).
   `TMNT_COLORS=original` or `improved` forces it, for tests. (That game's own attract, which the mod runs as it is, keeps its
   colours.)
+- **SIMPSONS SETTINGS**: the other game's own settings, its test mode (above, *The Simpsons, as itself*).
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
   compact row of eight (below, *Eight players*). In WIDE, FULL spreads the eight boxes in one row across the whole
   window, each with its character's icon beside its label (the turtle's head in its colours, as the game's box shows
@@ -1337,6 +1354,10 @@ mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEAL
                               there (console_cheats.txt) keeps player 1's health full and his lives at 5 and scores
                               more than one without them (console_no_cheats.txt), where the blows take both; and with
                               TMNT_CHEATS=one_hit the wrestler and the Krusty balloon beaten at one blow (stages.txt)
+mod/tests/check_simpsons.sh   The Simpsons as itself: its own scenarios the same in this game as in its decompilation's
+                              runner on every frame (state, picture, sound; all 25 with ALL=1), and after a power-on; its
+                              ARCADE from the menus with Homer, a second player's START, QUIT GAME; its game over back to
+                              the menus; SIMPSONS SETTINGS' difficulty kept in simpsons.eeprom
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
                               (console_nes.txt), and to a CPU player set up so (console_cpu_nes.txt), its sounds
                               playing; the first stage played with and without it, its pictures other, its

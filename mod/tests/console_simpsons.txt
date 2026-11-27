@@ -1,0 +1,9 @@
+# tmnt_console_headless --actions (mod/tests/check_simpsons.sh): the other game's title (RIGHT on the menu), its
+# ARCADE (The Simpsons itself), Homer on the choice (from Lisa, its first: Bart, Marge, Homer), picked
+200 accept    # the presentation cut short: the menu at once
+520 right
+600 accept
+680 right
+690 right
+700 right
+740 accept

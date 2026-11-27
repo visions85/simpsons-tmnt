@@ -1,0 +1,15 @@
+# tmnt_console_headless --script (mod/tests/check_simpsons.sh): player 1 in the other game's test mode (its MANUAL TEST
+# MENU): down to 8 COIN/GAME OPTIONS, in; down to 8-3 DIFFICULTY, in; down from EXIT to EASY, chosen (its EEPROM written)
+1100 press down1 6
+1160 press down1 6
+1220 press down1 6
+1280 press down1 6
+1340 press down1 6
+1400 press down1 6
+1460 press down1 6
+1520 press attack1 6
+1580 press down1 6
+1640 press down1 6
+1700 press attack1 6
+1760 press down1 6
+1820 press attack1 6

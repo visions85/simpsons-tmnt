@@ -1,0 +1,11 @@
+# tmnt_console_headless --actions (mod/tests/check_simpsons.sh): as console_simpsons.txt, then player 2's START in its
+# game (on the first free seat: Marge's), and the pause's QUIT GAME
+200 accept    # the presentation cut short: the menu at once
+520 right
+600 accept
+680 right
+690 right
+700 right
+740 accept
+2300 start 2
+2600 quit
