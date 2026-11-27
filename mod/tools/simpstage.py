@@ -37,7 +37,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import simpprog as Sp  # noqa: E402  (load_prog, place, r16)
 
-DEFAULT_ROMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'simpsons-decomp', 'rom', 'x')
+DEFAULT_ROMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tmnt-port', 'games', 'simpsons-decomp', 'rom', 'x')
 
 # stage_1_begin (src/stages/stage_1.c)
 MAP_SCENE = 0x82

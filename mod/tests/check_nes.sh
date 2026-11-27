@@ -13,7 +13,7 @@
 #             knocked down) played with it, its swing among them, and none without it
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 if [ ! -f "$here/../build/nes_turtles/turtle3.npz" ]; then
 	echo "the NES look: skipped (not made: mod/build/nes_turtles)"
 	exit 0

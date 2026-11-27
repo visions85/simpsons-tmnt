@@ -8,7 +8,7 @@
 # Springfield is played without its opening (TMNT_NO_OPENING): the script's frames are counted from the stage's start.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 cd "$tmnt" || exit 1
 
 krusty=$(TMNT_STAGE=2 TMNT_STAGE_EMPTY=1 TMNT_STAGE_LOG=1 TMNT_CHARACTERS=4 build/bin/tmnt_game_headless \

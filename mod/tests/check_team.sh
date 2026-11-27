@@ -7,7 +7,7 @@
 # Played without Springfield's opening (TMNT_NO_OPENING): the scripts' frames are counted from the stage's start.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 

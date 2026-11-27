@@ -44,7 +44,7 @@ are let out only when MORE than min_players_over players are in the game ('min_p
 import os
 import sys
 
-DEFAULT_ROMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'simpsons-decomp', 'rom', 'x')
+DEFAULT_ROMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tmnt-port', 'games', 'simpsons-decomp', 'rom', 'x')
 PROGRAM_ROMS = ('072-g02.16c', '072-g01.17c', '072-j13.13c', '072-j12.15c')
 
 # ---- places in the program (flat ROM addresses as in the decomp's ram.h comments) ---------------------------

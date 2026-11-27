@@ -6,8 +6,8 @@ import build_simpsons as B
 from mapping import MAPPING, CHARACTERS
 
 TR = '../../tmnt-port/rom/x'
-SR = '../../simpsons-decomp/rom/x'
-SA = '../../simpsons-decomp/assets'
+SR = '../../tmnt-port/games/simpsons-decomp/rom/x'
+SA = '../../tmnt-port/games/simpsons-decomp/assets'
 BG = (40, 40, 60)
 XO = (0, 1, 4, 5, 16, 17, 20, 21); YO = (0, 2, 8, 10, 32, 34, 40, 42)
 RAMP = np.array([BG] + [(int(60 + 195 * ((i * 7) % 15) / 15), int(80 + 175 * ((i * 4) % 15) / 15),

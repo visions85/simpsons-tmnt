@@ -6,7 +6,7 @@
 # it is over, and one must come after it.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 printf '700 press coin1\n710 press coin2\n720 press coin3\n730 press coin4\n760 press jump1\n770 press jump2\n780 press jump3\n790 press jump4\n' \

@@ -24,12 +24,26 @@ extraction tools and the converter here.
 2. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
-3. Run `./setup.sh`. It clones tmnt-port (release 1.1.2) and the Simpsons decompilation at the commits this mod was
-   made against, applies `mod/tmnt-port.patch`, extracts both games' assets, converts the extra characters and the
-   stages, and builds both games.
+3. Run `./setup.sh`. It clones the engine (`visions85/tmnt-port`, private: tmnt-port with this mod's changes as its
+   commits) at the commit this mod pins, with its submodules, cheviman's Simpsons decompilation among them
+   (`tmnt-port/games/simpsons-decomp`), extracts both games' assets, converts the extra characters and the stages,
+   and builds both games.
 4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
 
 The macOS build has not been tried yet. After changing the mod, `mod/build.sh` converts the assets and builds again.
+
+**Changing the engine.** The port's code is the engine's repository, `tmnt-port/`: a private copy of cheviman's
+[tmnt-port](https://github.com/cheviman/tmnt-port) with this mod's changes as its commits, on its branch `mod`; his
+repository is its remote `upstream`. Commit there with git and push, then `mod/pin.sh` pins that commit in
+`setup.sh`; commit that here. His updates come in with `git fetch upstream && git merge upstream/main` in
+`tmnt-port/`. The Simpsons' own code is cheviman's [simpsons-decomp](https://github.com/cheviman/simpsons-decomp),
+the engine's submodule `games/simpsons-decomp`, built as it is (its sound board and the game itself, each in a library
+of its own beside the turtle game's); a newer commit of his comes in as the submodule's (`git -C
+games/simpsons-decomp checkout ...`, committed in the engine). Until 2026-11-26 the changes were kept here as one
+patch, `mod/tmnt-port.patch`, over his tmnt-port, with his simpsons-decomp cloned beside it; the engine's history has
+each version of the patch as a commit, which names the commit here it comes from (`simpsons-tmnt: ...`; the last is
+tagged `patch-history-end`). The checks take `TMNT_PORT=` to test another checkout of the engine, such as a worktree
+of it (its `assets/` and `rom/` linked to the main one's).
 
 ## Playing TMNT
 
@@ -1293,8 +1307,7 @@ terminal.
 ```
 setup.sh                      a new machine, from the ROM sets to the built game
 mod/build.sh                  the extra characters' assets and the game again, after a change
-mod/tmnt-port.patch           the changes to the port: its runtime, the game's code, the console version (console/),
-                              its SDL front end (ports/sdl/) and its headless tools
+mod/pin.sh                    pins the engine's commit (tmnt-port's HEAD, pushed) in setup.sh
 mod/tools/build_simpsons.py   the converter: sprites, palettes and their pages, animation sets, portraits, icons, voices
 mod/tools/mapping.py          which animation of a character each of a turtle's animations shows
 mod/tools/unarm.py            Leonardo's swords taken out of his frames, for the turtles with the other game's weapons
@@ -1402,6 +1415,6 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 
 ## Legal
 
-The port and the decompilations are their authors' (BSD-3-Clause); the patch here changes files of theirs under
+The port and the decompilations are their authors' (BSD-3-Clause); the engine's repository changes files of theirs under
 the same terms. The games, their characters and their data belong to their owners. Not affiliated with Konami or with
 either game's licensors.

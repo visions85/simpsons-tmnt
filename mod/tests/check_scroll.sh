@@ -7,7 +7,7 @@
 #
 #   mod/tests/check_scroll.sh [frames, 9000 unless given]
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 frames=${1:-9000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1

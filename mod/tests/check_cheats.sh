@@ -14,7 +14,7 @@
 #             beaten by the first blow that lands on them (they take 48 and 40 blows without it)
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
-tmnt=$(dirname "$(dirname "$here")")/tmnt-port
+tmnt=${TMNT_PORT:-$(dirname "$(dirname "$here")")/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
