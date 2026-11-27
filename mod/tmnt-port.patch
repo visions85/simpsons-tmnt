@@ -1,12 +1,13 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e8698cf..df3d149 100644
+index e8698cf..95f53a1 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -79,9 +79,58 @@ add_library(tmnt_runtime STATIC
+@@ -79,9 +79,59 @@ add_library(tmnt_runtime STATIC
  	runtime/src/assets.c
  	runtime/src/music.c
  	runtime/src/png.c
 +	runtime/src/mod_characters.c
++	runtime/src/mod_cheats.c
 +	runtime/src/mod_sound.c
 +	runtime/src/mod_stage.c
 +	runtime/src/mod_hud.c
@@ -62,7 +63,7 @@ index e8698cf..df3d149 100644
  # which takes the assets out of it once (the game never runs on it)
  add_library(tmnt_rom_set STATIC runtime/src/rom_set.c)
 diff --git a/console/console.c b/console/console.c
-index 0149c2b..fea5462 100644
+index 0149c2b..48a0be1 100644
 --- a/console/console.c
 +++ b/console/console.c
 @@ -26,6 +26,7 @@
@@ -232,7 +233,7 @@ index 0149c2b..fea5462 100644
  
  	if (fresh & TMNT_JUMP)
  	{
-@@ -252,65 +284,56 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
+@@ -252,78 +284,72 @@ static void turtle_change_frame(int player, uint8_t fresh, bool start)
  	{
  		const int by = (fresh & TMNT_LEFT) ? -1 : 1;
  
@@ -318,8 +319,11 @@ index 0149c2b..fea5462 100644
  	}
  	if ((players_in_play & (1u << slot)) != 0u || (players_joining & (1u << slot)) != 0u)
  		return;
-@@ -319,8 +342,8 @@ static void start_pressed(int player)
+ 	console_join(slot);
+ }
  
++static void cheats_frame(void);    /* (MOD: OPTIONS > CHEATS, below) */
++
  void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  {
 -	uint8_t slots[CONSOLE_PLAYERS] = { 0, 0, 0, 0 };
@@ -329,7 +333,11 @@ index 0149c2b..fea5462 100644
  
  	console_keep_sprites();
  	level_select_frame();
-@@ -387,7 +410,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
++	cheats_frame();    /* (MOD) */
+ 	ronin_frame();
+ 	if (arcade_test)
+ 	{
+@@ -387,7 +413,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (frame < 0)
  			continue;
  		if (joins[slot].coin && frame < JOIN_COIN_FRAMES)
@@ -338,7 +346,7 @@ index 0149c2b..fea5462 100644
  		if (frame < JOIN_ATTACK_FROM)
  			slots[slot] &= (uint8_t)~(TMNT_ATTACK | TMNT_JUMP);    /* (let go, for the attack's press to be new) */
  		else if (frame < JOIN_ATTACK_FROM + JOIN_ATTACK_FRAMES)
-@@ -400,7 +423,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -400,7 +426,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  		if (coin_frames[slot] < 0)
  			continue;
  		if (coin_frames[slot] < JOIN_COIN_FRAMES)
@@ -347,7 +355,7 @@ index 0149c2b..fea5462 100644
  		if (++coin_frames[slot] >= JOIN_FRAMES)
  			coin_frames[slot] = -1;
  	}
-@@ -408,6 +431,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
+@@ -408,6 +434,7 @@ void console_controls(const uint8_t pressed[CONSOLE_PLAYERS], uint8_t starts)
  	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
  		tmnt_board.players[slot] = (uint8_t)~slots[slot];
  	tmnt_board.coins = (uint8_t)~coins;
@@ -355,7 +363,7 @@ index 0149c2b..fea5462 100644
  	boss_rush_frame();    /* (BOSS RUSH's crossing: its turtles' controls over the players') */
  }
  
-@@ -435,6 +459,7 @@ void console_back_to_lan_page(void)
+@@ -435,6 +462,7 @@ void console_back_to_lan_page(void)
  		console.player_pressed[slot] = 0;
  	}
  	tmnt_board.coins = 0xFFu;
@@ -363,7 +371,7 @@ index 0149c2b..fea5462 100644
  	console.pressed = 0;
  	if (console.page == PAGE_GAME)
  	{
-@@ -449,6 +474,7 @@ static void slots_game_over(void)
+@@ -449,6 +477,7 @@ static void slots_game_over(void)
  {
  	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
  	{
@@ -371,7 +379,7 @@ index 0149c2b..fea5462 100644
  		console_slot_of[slot] = -1;
  		console_coins_put[slot] = 0;
  		joins[slot].frames = -1;
-@@ -536,9 +562,9 @@ static void level_select_frame(void)
+@@ -536,9 +565,9 @@ static void level_select_frame(void)
  		console.level_pending = false;
  	}
  	for (int slot = 0; slot < CONSOLE_PLAYERS && console.infinite_lives && console.level_select; slot++)
@@ -383,7 +391,43 @@ index 0149c2b..fea5462 100644
  			players_credited |= (uint8_t)(1u << slot);
  		}
  	/* HEALTH INFINITE: each turtle in play with its health full before every frame, as turtle_refill_health leaves it.
-@@ -594,6 +620,17 @@ void run_attract(void)
+@@ -557,6 +586,35 @@ static void level_select_frame(void)
+ 	}
+ }
+ 
++/* MOD: OPTIONS > CHEATS, in any game (not a LAN game's, whose devices must play the same): LIVES INFINITE and HEALTH
++   INFINITE as the level select's above, for every seat in play; ONE-HIT KILLS by the game's code (mod_cheats) */
++static void cheats_frame(void)
++{
++	const bool on = !console_lan_playing() && game_state == GAME_STATE_GAME;
++
++	mod_set_cheats(on && console_settings.cheat_one_hit ? MOD_CHEAT_ONE_HIT : 0u);
++	if (!on)
++		return;
++	for (int slot = 0; slot < CONSOLE_PLAYERS; slot++)
++	{
++		const uint32_t turtle = SEAT_OBJECT(slot);
++
++		if ((players_in_play & (1u << slot)) == 0u)
++			continue;
++		if (console_settings.cheat_lives && PLAYER(SEAT_RECORD(slot))->lives < SPLINTER_WAY_LIVES)
++		{
++			PLAYER(SEAT_RECORD(slot))->lives = SPLINTER_WAY_LIVES;
++			players_credited |= (uint8_t)(1u << slot);
++		}
++		if (console_settings.cheat_health && OBJECT(turtle)->flags != 0u
++			&& (OBJECT(turtle)->health_bars != FULL_HEALTH_BARS || OBJECT(turtle)->health != FULL_HEALTH))
++		{
++			OBJECT(turtle)->health_bars = FULL_HEALTH_BARS;
++			OBJECT(turtle)->health = FULL_HEALTH;
++		}
++	}
++}
++
+ /* ---- the game's functions in the console's versions ---- */
+ 
+ /* The attract mode's frame: the presentation at power-on, then the menus over the attract's screens they hold;
+@@ -594,6 +652,17 @@ void run_attract(void)
  		pressed = 0;
  		memset(player_pressed, 0, sizeof(player_pressed));
  	}
@@ -401,7 +445,7 @@ index 0149c2b..fea5462 100644
  	if (!console.powered_on)
  	{
  		if (presentation_frame(pressed))
-@@ -610,6 +647,9 @@ void run_attract(void)
+@@ -610,6 +679,9 @@ void run_attract(void)
  		if (!presentation_skipped())
  			console_attract_open(true);
  	}
@@ -411,7 +455,7 @@ index 0149c2b..fea5462 100644
  	if (console.page == PAGE_ATTRACT)
  	{
  		console_attract_frame(pressed, player_pressed);
-@@ -712,7 +752,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
+@@ -712,7 +784,8 @@ static void press_start_still(uint8_t player_message, uint32_t player, uint32_t
     game's play as OPTIONS > VIDEO > PRESS START says (a LAN game's, the game's own: the devices' boards the same) */
  void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_colour, uint32_t *p_text_number)
  {
@@ -421,7 +465,7 @@ index 0149c2b..fea5462 100644
  	const int kind = console.page != PAGE_GAME || scene == SCENE_CONTINUE || console_lan_playing()
  		? PRESS_START_BLINK : console_settings.press_start;
  
-@@ -722,7 +763,8 @@ void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_co
+@@ -722,7 +795,8 @@ void message_insert_coin(uint8_t player_message, uint32_t player, uint32_t *p_co
  		original_message_insert_coin(player_message, player, p_colour, p_text_number);    /* (COINS: the cabinet's) */
  		return;
  	}
@@ -431,7 +475,7 @@ index 0149c2b..fea5462 100644
  	{
  		if (kind == PRESS_START_BLINK)
  			message_press_start(player_message, player, p_colour, p_text_number);
-@@ -825,6 +867,7 @@ void console_quit_game(void)
+@@ -825,6 +899,7 @@ void console_quit_game(void)
  	players_joining = 0u;
  	queue_sound_command(TITLE_MUSIC_STOP);
  	queue_sound_command(SOUND_SILENCE);
@@ -439,7 +483,7 @@ index 0149c2b..fea5462 100644
  	back_to_attract();
  }
  
-@@ -833,13 +876,20 @@ void console_restart_game(void)
+@@ -833,13 +908,20 @@ void console_restart_game(void)
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  	{
@@ -461,18 +505,20 @@ index 0149c2b..fea5462 100644
  void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  {
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
-@@ -849,7 +899,9 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
+@@ -849,7 +931,11 @@ void console_controls_held(const uint8_t pressed[CONSOLE_PLAYERS])
  void console_describe(char *text, size_t size)
  {
  	static const char *const pages[] = { "presentation", "attract", "menu", "splinter way", "level select", "options",
 -		"video", "sound test", "controls", "lan", "lan name", "lan rooms", "lan room", "choice", "starting", "game" };
-+		"video", "mod", "sound test", "controls", "lan", "lan name", "lan rooms", "lan room", "choice", "starting", "game" };
++		"video", "mod", "cheats", "sound test", "controls", "lan", "lan name", "lan rooms", "lan room", "choice", "starting",
++		"game" };    /* (MOD: by the pages' order, console_internal.h: CHEATS after MOD) */
++	_Static_assert(sizeof(pages) / sizeof(pages[0]) == PAGE_GAME + 1, "a name for each page, in its order");
 +
 +	size_t length;
  
  	snprintf(text, size, "page %s, mode %s, turtle %d, slots %d %d %d %d, coins %d %d %d %d, lives %X, area %u, difficulty %u%s%s%s%s%s",
  		pages[console.page],
-@@ -859,4 +911,15 @@ void console_describe(char *text, size_t size)
+@@ -859,4 +945,17 @@ void console_describe(char *text, size_t size)
  		console.level_select ? (console.infinite_lives ? ", level select, infinite lives" : ", level select") : "",
  		console.level_select && console.infinite_health ? ", infinite health" : "",
  		console.level_select && console.original_turtles ? ", original turtles" : "", console_same_turtle >= 0 ? ", same turtle" : "", console.ronin ? ", ronin" : console.boss_rush ? (console.rush_crossing ? ", boss rush, crossing" : ", boss rush") : "");
@@ -483,13 +529,15 @@ index 0149c2b..fea5462 100644
 +
 +		for (unsigned seat = 0; seat < 8u; seat++)
 +			nes |= (mod_player_nes(seat) ? 1u : 0u) << seat;
-+		snprintf(text + length, size - length, ", slots 5-8 %d %d %d %d, stage %u, cross-game enemies %s, NES looks %02X",
++		snprintf(text + length, size - length, ", slots 5-8 %d %d %d %d, stage %u, cross-game enemies %s, NES looks %02X, cheats%s%s%s",
 +			console_slot_of[4], console_slot_of[5], console_slot_of[6], console_slot_of[7], mod_stage_chosen(),
-+			mod_goons_wanted() ? "on" : mod_foot_wanted() ? "foot only" : "off", nes);
++			mod_goons_wanted() ? "on" : mod_foot_wanted() ? "foot only" : "off", nes,
++			console_settings.cheat_lives ? " lives" : "", console_settings.cheat_health ? " health" : "",
++			console_settings.cheat_one_hit ? " one-hit" : console_settings.cheat_lives || console_settings.cheat_health ? "" : " none");
 +	}
  }
 diff --git a/console/console.h b/console/console.h
-index 74eaa9c..175eb78 100644
+index 74eaa9c..318f601 100644
 --- a/console/console.h
 +++ b/console/console.h
 @@ -26,7 +26,10 @@
@@ -523,7 +571,7 @@ index 74eaa9c..175eb78 100644
  
  /* CONTROLS on screen: where, in the picture's pixels, the pictures of 'control''s keys and button go (their top
     left; false when the page is not shown): the first key's there, the second's and the game controller button's
-@@ -212,6 +218,18 @@ typedef struct
+@@ -212,6 +218,21 @@ typedef struct
  	bool coins;            /* OPTIONS > COINS: the ARCADE game with coins (console_coins_on); off, free play */
  	uint8_t dsw[3];        /* the DIP switches as the board has them (active low), tmnt/machine.h */
  	char name[CONSOLE_NAME_LENGTH + 1];    /* LAN > NAME: this device's player's, as the rooms show it */
@@ -535,6 +583,9 @@ index 74eaa9c..175eb78 100644
 +	                          them (ORIGINAL: in the other game's own) */
 +	bool minimal_hud;      /* MOD: OPTIONS > MOD > HUD MINIMAL: eight players' boxes the compact row in WIDE too (FULL:
 +	                          the compact row in 4:3 alone; in WIDE one row across the window, with their icons) */
++	bool cheat_lives;      /* MOD: OPTIONS > CHEATS: LIVES INFINITE (every game: each player's lives kept up), */
++	bool cheat_health;     /* HEALTH INFINITE (its health kept full), */
++	bool cheat_one_hit;    /* ONE-HIT KILLS (a player's blow takes all an enemy's life: runtime/src/mod_cheats.c) */
 +	uint8_t cpu_level[8];  /* MOD: the CPU players set up on the last choice, by seat: each one's level (0: none) */
 +	uint8_t cpu_character[8];    /* and character; the next choice starts with them */
 +	bool cpu_nes[8];       /* and whether its turtle has the NES look */
@@ -542,7 +593,7 @@ index 74eaa9c..175eb78 100644
  	bool changed;
  } console_settings_t;
  
-@@ -229,6 +247,9 @@ int console_wide_hidden_right(void);
+@@ -229,6 +250,9 @@ int console_wide_hidden_right(void);
  /* The port calls it before each frame: WIDE's sides and the layers' maps' ends onto the video */
  void console_wide_frame(void);
  
@@ -553,18 +604,19 @@ index 74eaa9c..175eb78 100644
  extern const char *const console_pixel_names[PIXELS_KINDS];
  extern const char *const console_wide_names[WIDE_KINDS];
 diff --git a/console/console_internal.h b/console/console_internal.h
-index 6132a82..6c6fd00 100644
+index 6132a82..38e3f9d 100644
 --- a/console/console_internal.h
 +++ b/console/console_internal.h
-@@ -38,6 +38,7 @@ enum
+@@ -38,6 +38,8 @@ enum
  	                          the area to start in, infinite lives */
  	PAGE_OPTIONS,          /* over BEST 10 PLAYERS' picture: the DIP switches, the region, the volume, its pages */
  	PAGE_VIDEO,            /* OPTIONS > VIDEO: the window's size, full screen, the pixels, WIDE */
 +	PAGE_MOD,              /* MOD: OPTIONS > MOD: the stage, the cross-game enemies */
++	PAGE_CHEATS,           /* MOD: OPTIONS > CHEATS: infinite lives, infinite health, one-hit kills */
  	PAGE_SOUND_TEST,       /* OPTIONS > SOUND TEST: the songs by name, the effects, the voices */
  	PAGE_CONTROLS,         /* OPTIONS > CONTROLS: each player's keys and game controller buttons */
  	PAGE_LAN,              /* the menu's LAN (guideline 20, lan.c): HOST, JOIN, NAME, BACK, over the same picture */
-@@ -95,6 +96,13 @@ typedef struct
+@@ -95,6 +97,13 @@ typedef struct
  	bool level_pending;        /* and its area not yet set in the game started */
  	int choice_turtle[CONSOLE_PLAYERS];    /* the turtle choice: each player's turtle there (-1: not in it), */
  	bool choice_picked[CONSOLE_PLAYERS];   /* and whether he picked it (kept for the pause's RESTART) */
@@ -578,7 +630,7 @@ index 6132a82..6c6fd00 100644
  	int turtle_change[CONSOLE_PLAYERS];    /* a continue's turtle change: the turtle each player has on it, plus 1
  	                                          (0: none; console.c's start_pressed, turtle_change_frame) */
  } console_state;
-@@ -110,6 +118,7 @@ extern int console_same_turtle;
+@@ -110,6 +119,7 @@ extern int console_same_turtle;
  /* Each player's slot (0-3, the cabinet's: its turtle), -1 for none; and the coins put in on each slot this game */
  extern int console_slot_of[CONSOLE_PLAYERS];
  extern int console_coins_put[CONSOLE_PLAYERS];
@@ -586,7 +638,7 @@ index 6132a82..6c6fd00 100644
  
  /* A player starts on 'slot' (with a coin when he has no lives): the coin's and attack's frames on the board */
  void console_join(int slot);
-@@ -224,6 +233,9 @@ int draw_text_width(const char *text, int scale);
+@@ -224,6 +234,9 @@ int draw_text_width(const char *text, int scale);
  void draw_game_letters(console_picture *frame, int x, int y, int scale, uint32_t colour, const char *text);
  void draw_game_letters_centred(console_picture *frame, int y, int scale, uint32_t colour, const char *text);
  int draw_game_letters_width(const char *text, int scale);
@@ -764,7 +816,7 @@ index 460c9cd..954e07f 100644
  		players[slot] = all[slot * LAN_BYTES];
  		if (all[slot * LAN_BYTES + 1])
 diff --git a/console/menu.c b/console/menu.c
-index 99fde07..7e7f1a7 100644
+index 99fde07..d4064e9 100644
 --- a/console/menu.c
 +++ b/console/menu.c
 @@ -25,6 +25,7 @@
@@ -794,43 +846,44 @@ index 99fde07..7e7f1a7 100644
  #define PAUSE_Y             76           /* the pause's PAUSE, and its lines under it */
  #define PAUSE_LINES_Y       108
  #define PAUSE_LINE_STEP     14
-@@ -99,17 +112,18 @@ enum { MENU_ARCADE, MENU_SPLINTER_WAY, MENU_LAN, MENU_OPTIONS, MENU_EXIT, MENU_I
+@@ -99,17 +112,19 @@ enum { MENU_ARCADE, MENU_SPLINTER_WAY, MENU_LAN, MENU_OPTIONS, MENU_EXIT, MENU_I
  enum { WAY_NORMAL, WAY_BOSS_RUSH, WAY_RONIN, WAY_BACK, WAY_ITEMS };
  enum { LEVEL_AREA, LEVEL_LIVES, LEVEL_HEALTH, LEVEL_ORIGINAL, LEVEL_SAME, LEVEL_START, LEVEL_BACK, LEVEL_ITEMS };
  #ifdef TMNT_HANDHELD
 -enum { OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO, OPTION_VOLUME,
 -	OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS, OPTION_CONTROLS = 100 };
 +enum { OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO, OPTION_MOD,
-+	OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS, OPTION_CONTROLS = 100 };
++	OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_CHEATS, OPTION_BACK, OPTION_ITEMS, OPTION_CONTROLS = 100 };
  enum { VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_PRESS_START, VIDEO_FPS, VIDEO_BACK, VIDEO_ITEMS, VIDEO_WINDOW = 100,
  	VIDEO_FULL_SCREEN, VIDEO_WIDE, VIDEO_VSYNC };
  #else
  enum { OPTION_CONTROLS, OPTION_DIFFICULTY, OPTION_LIVES, OPTION_COINS, OPTION_DEMO_SOUND, OPTION_REGION, OPTION_VIDEO,
 -	OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS };
-+	OPTION_MOD, OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_BACK, OPTION_ITEMS };
++	OPTION_MOD, OPTION_VOLUME, OPTION_SOUND_TEST, OPTION_CHEATS, OPTION_BACK, OPTION_ITEMS };
  enum { VIDEO_WINDOW, VIDEO_FULL_SCREEN, VIDEO_PIXELS, VIDEO_INTEGER_SCALE, VIDEO_WIDE, VIDEO_VSYNC, VIDEO_FPS,
  	VIDEO_PRESS_START, VIDEO_BACK, VIDEO_ITEMS };
  #endif
  enum { SOUND_MUSIC, SOUND_EFFECT, SOUND_VOICE, SOUND_STOP, SOUND_BACK, SOUND_ITEMS };
 +enum { MOD_GAME, MOD_CROSS_ENEMIES, MOD_COLOURS, MOD_HUD, MOD_BACK, MOD_ITEMS };    /* (MOD: OPTIONS > MOD) */
++enum { CHEAT_LIVES, CHEAT_HEALTH, CHEAT_ONE_HIT, CHEAT_BACK, CHEAT_ITEMS };      /* (MOD: OPTIONS > CHEATS) */
  
  #ifdef TMNT_SYSTEM_EXIT
  static const char *const menu_items[MENU_ITEMS] = { "ARCADE", "SPLINTER WAY", "MULTIPLAYER", "OPTIONS" };
-@@ -126,11 +140,11 @@ static const char *const area_names[AREAS] = { "BUILDING", "APARTMENT", "STREET"
+@@ -126,11 +141,11 @@ static const char *const area_names[AREAS] = { "BUILDING", "APARTMENT", "STREET"
     no coins at home, so no COIN1 (Sebas): COINS, off by default, the ARCADE game with them (players' issue 17) */
  #ifdef TMNT_HANDHELD
  static const char *const option_items[OPTION_ITEMS] = { "DIFFICULTY", "LIVES", "COINS", "DEMO SOUND", "REGION",
 -	"VIDEO", "VOLUME", "SOUND TEST", "BACK" };
-+	"VIDEO", "MOD", "VOLUME", "SOUND TEST", "BACK" };
++	"VIDEO", "MOD", "VOLUME", "SOUND TEST", "CHEATS", "BACK" };
  static const char *const video_items[VIDEO_ITEMS] = { "PIXELS", "INTEGER SCALE", "PRESS START", "FPS", "BACK" };
  #else
  static const char *const option_items[OPTION_ITEMS] = { "CONTROLS", "DIFFICULTY", "LIVES", "COINS", "DEMO SOUND",
 -	"REGION", "VIDEO", "VOLUME", "SOUND TEST", "BACK" };
-+	"REGION", "VIDEO", "MOD", "VOLUME", "SOUND TEST", "BACK" };
++	"REGION", "VIDEO", "MOD", "VOLUME", "SOUND TEST", "CHEATS", "BACK" };
  static const char *const video_items[VIDEO_ITEMS] = { "WINDOW", "FULL SCREEN", "PIXELS", "INTEGER SCALE", "WIDE",
  	"VSYNC", "FPS", "PRESS START", "BACK" };
  #endif
-@@ -171,7 +185,9 @@ static const char *const press_start_kinds[PRESS_START_KINDS] = { "BLINK", "ON",
+@@ -171,7 +186,9 @@ static const char *const press_start_kinds[PRESS_START_KINDS] = { "BLINK", "ON",
     (the World and US sets'), HERO (the UK's), NINJA with its Japanese subtitle under TURTLES (the Japanese set's,
     the banner a little higher), and HERO with the subtitle (no set's) */
  static const char *const regions[CONSOLE_REGIONS] = { "NINJA", "HERO", "JAPAN", "HERO JAPAN" };
@@ -841,7 +894,7 @@ index 99fde07..7e7f1a7 100644
  
  static uint8_t song;           /* the song the menus asked for, or the coin's screen started (0: none) */
  static int sound_song, sound_effect, sound_voice;    /* SOUND TEST's: a song (songs[]), an effect, a voice */
-@@ -250,6 +266,8 @@ void console_attract_open(bool after_presentation)
+@@ -250,6 +267,8 @@ void console_attract_open(bool after_presentation)
  		song = 0u;
  		queue_sound(0u);    /* (the menus' song stopped: the attract's steps play their own) */
  	}
@@ -850,7 +903,7 @@ index 99fde07..7e7f1a7 100644
  	if (after_presentation)
  		show_step(ATTRACT_OPENING);    /* (from the menu: on from its title, no longer held there) */
  }
-@@ -308,11 +326,23 @@ static int change(uint32_t pressed)
+@@ -308,11 +327,23 @@ static int change(uint32_t pressed)
  	return (pressed & ACTION_BIT(ACTION_LEFT)) ? -1 : ((pressed & ACTION_BIT(ACTION_RIGHT)) ? 1 : 0);
  }
  
@@ -874,7 +927,7 @@ index 99fde07..7e7f1a7 100644
  /* The turtle choice opened by the player who picked the mode: Leonardo his first; the others come in with START */
  static void choose_turtle(int mode)
  {
-@@ -320,15 +350,41 @@ static void choose_turtle(int mode)
+@@ -320,15 +351,41 @@ static void choose_turtle(int mode)
  	console.turtle = 0;
  	console.chooser = console.last_presser;
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
@@ -918,7 +971,7 @@ index 99fde07..7e7f1a7 100644
  	if (!picked(pressed))
  		return;
  	switch (console.choice)
-@@ -579,6 +635,31 @@ static bool konami_code_entered(uint32_t pressed)
+@@ -579,6 +636,31 @@ static bool konami_code_entered(uint32_t pressed)
  	return true;
  }
  
@@ -950,17 +1003,20 @@ index 99fde07..7e7f1a7 100644
  /* The Konami code's level select: LEFT and RIGHT choose the area, the lives and the health, START or attack on START
     opens the turtle choice; Splinter Way's game (5 lives a coin, 3 continues), started in that area, its lives kept
     up when they are infinite, its turtles' health full when it is */
-@@ -657,6 +738,9 @@ static void options_page(uint32_t pressed)
+@@ -657,6 +739,12 @@ static void options_page(uint32_t pressed)
  			case OPTION_VIDEO:
  				open_page(PAGE_VIDEO, 0);
  				return;
 +			case OPTION_MOD:
 +				open_page(PAGE_MOD, 0);
 +				return;
++			case OPTION_CHEATS:
++				open_page(PAGE_CHEATS, 0);
++				return;
  			case OPTION_SOUND_TEST:
  				open_page(PAGE_SOUND_TEST, 0);
  				return;
-@@ -747,6 +831,48 @@ static void video_page(uint32_t pressed)
+@@ -747,6 +835,81 @@ static void video_page(uint32_t pressed)
  	settings->changed = true;
  }
  
@@ -1006,10 +1062,43 @@ index 99fde07..7e7f1a7 100644
 +	console_mod_settings();
 +}
 +
++/* MOD: OPTIONS > CHEATS, each ON or OFF, kept in tmnt.ini, in any game but a LAN game's (console.c's cheats_frame):
++   LIVES INFINITE, HEALTH INFINITE (as the level select's, there for its games alone) and ONE-HIT KILLS */
++static const char *const cheat_items[CHEAT_ITEMS] = { "LIVES INFINITE", "HEALTH INFINITE", "ONE-HIT KILLS", "BACK" };
++
++static void cheats_page(uint32_t pressed)
++{
++	const int by = change(pressed) ? change(pressed) : (picked(pressed) ? 1 : 0);
++	console_settings_t *settings = &console_settings;
++
++	if ((pressed & ACTION_BIT(ACTION_BACK)) || (picked(pressed) && console.choice == CHEAT_BACK))
++	{
++		open_page(PAGE_OPTIONS, OPTION_CHEATS);
++		return;
++	}
++	if (!by)
++		return;
++	switch (console.choice)
++	{
++		case CHEAT_LIVES:
++			settings->cheat_lives = !settings->cheat_lives;
++			break;
++		case CHEAT_HEALTH:
++			settings->cheat_health = !settings->cheat_health;
++			break;
++		case CHEAT_ONE_HIT:
++			settings->cheat_one_hit = !settings->cheat_one_hit;
++			break;
++		default:
++			return;
++	}
++	settings->changed = true;
++}
++
  /* SOUND TEST: LEFT and RIGHT choose a song, an effect or a voice, ACCEPT plays it (a song after silence); STOP
     silences it all; leaving it, the menus' song again if another sounded */
  static void sound_test_options_page(uint32_t pressed)
-@@ -912,6 +1038,38 @@ bool console_controls_defaults(void)
+@@ -912,6 +1075,38 @@ bool console_controls_defaults(void)
  	return chosen;
  }
  
@@ -1048,7 +1137,7 @@ index 99fde07..7e7f1a7 100644
  /* The coin's screen's pictures: the four turtles' while they are chosen (those no player is on darkened over them,
     choice_overlay), then the picked ones' */
  static void draw_pictures(void)
-@@ -923,13 +1081,25 @@ static void draw_pictures(void)
+@@ -923,13 +1118,25 @@ static void draw_pictures(void)
  	for (int player = 0; player < CONSOLE_PLAYERS; player++)
  		if (console.choice_turtle[player] >= 0 && console.choice_picked[player])
  			shown |= 1u << console.choice_turtle[player];
@@ -1076,7 +1165,7 @@ index 99fde07..7e7f1a7 100644
  	{
  		bool taken = false;
  
-@@ -941,25 +1111,57 @@ static int free_turtle(int player, int turtle, int by)
+@@ -941,25 +1148,57 @@ static int free_turtle(int player, int turtle, int by)
  	return -1;
  }
  
@@ -1138,7 +1227,7 @@ index 99fde07..7e7f1a7 100644
  	open_page(PAGE_STARTING, 0);
  }
  
-@@ -967,10 +1169,134 @@ static void start_chosen_game(void)
+@@ -967,10 +1206,134 @@ static void start_chosen_game(void)
     attack, on a turtle none has picked; LEFT and RIGHT move among those, attack or START picks (a turtle one picks
     is none other's), jump takes back the pick, or leaves (the one who opened it: back to the menu). The game starts
     when every player in has picked; the pause's RESTART picks again at once what each picked */
@@ -1274,7 +1363,7 @@ index 99fde07..7e7f1a7 100644
  
  	if (console.restarting)
  	{
-@@ -984,16 +1310,33 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -984,16 +1347,33 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		int *turtle = &console.choice_turtle[player];
  		bool *chosen = &console.choice_picked[player];
  
@@ -1309,7 +1398,7 @@ index 99fde07..7e7f1a7 100644
  			if (*chosen)
  				*chosen = false;
  			else if (player != console.chooser)
-@@ -1013,16 +1356,40 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1013,16 +1393,40 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  		}
  		if (*chosen)
  			continue;
@@ -1352,7 +1441,7 @@ index 99fde07..7e7f1a7 100644
  			for (int other = 0; other < CONSOLE_PLAYERS; other++)
  				if (other != player && console.choice_turtle[other] == *turtle && !console.choice_picked[other])
  					console.choice_turtle[other] = free_turtle(other, *turtle, 1);    /* (off the picked one) */
-@@ -1032,10 +1399,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
+@@ -1032,10 +1436,11 @@ static void choice_page(const uint32_t player_pressed[CONSOLE_PLAYERS])
  	{
  		in += console.choice_turtle[player] >= 0;
  		picked_count += console.choice_turtle[player] >= 0 && console.choice_picked[player];
@@ -1365,43 +1454,48 @@ index 99fde07..7e7f1a7 100644
  		start_chosen_game();
  }
  
-@@ -1118,6 +1486,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1118,6 +1523,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_LEVEL_SELECT: lines = LEVEL_ITEMS; break;
  		case PAGE_OPTIONS: lines = OPTION_ITEMS; break;
  		case PAGE_VIDEO: lines = VIDEO_ITEMS; break;
 +		case PAGE_MOD: lines = MOD_ITEMS; break;
++		case PAGE_CHEATS: lines = CHEAT_ITEMS; break;
  		case PAGE_SOUND_TEST: lines = SOUND_ITEMS; break;
  		case PAGE_LAN: lines = LAN_ITEMS; break;
  		case PAGE_LAN_ROOMS: lines = console_lan_room_count() + 1; break;
-@@ -1132,7 +1501,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1132,7 +1539,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			console.choice = step(console.choice, 1, 0, lines - 1);
  	}
  	if (page != PAGE_SOUND_TEST && ((lines && (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN))))
 -		|| ((page == PAGE_OPTIONS || page == PAGE_VIDEO || page == PAGE_CHOICE || page == PAGE_LEVEL_SELECT)
-+		|| ((page == PAGE_OPTIONS || page == PAGE_VIDEO || page == PAGE_MOD || page == PAGE_CHOICE
++		|| ((page == PAGE_OPTIONS || page == PAGE_VIDEO || page == PAGE_MOD || page == PAGE_CHEATS || page == PAGE_CHOICE
 +			|| page == PAGE_LEVEL_SELECT || (page == PAGE_MENU && mod_stage_choices() > 1u))
  			&& change(pressed))
  		|| (page == PAGE_CONTROLS && controls_waiting < 0 && controls_settle == 0
  			&& (pressed & (ACTION_BIT(ACTION_UP) | ACTION_BIT(ACTION_DOWN) | ACTION_BIT(ACTION_LEFT)
-@@ -1162,6 +1532,9 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1162,6 +1570,12 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  		case PAGE_VIDEO:
  			video_page(pressed);
  			break;
 +		case PAGE_MOD:
 +			mod_page(pressed);
 +			break;
++		case PAGE_CHEATS:
++			cheats_page(pressed);
++			break;
  		case PAGE_SOUND_TEST:
  			sound_test_options_page(pressed);
  			break;
-@@ -1196,6 +1569,7 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1196,6 +1610,8 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  			break;
  		case PAGE_OPTIONS:
  		case PAGE_VIDEO:
 +		case PAGE_MOD:
++		case PAGE_CHEATS:
  		case PAGE_SOUND_TEST:
  		case PAGE_CONTROLS:
  		case PAGE_LAN:
-@@ -1217,6 +1591,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
+@@ -1217,6 +1633,20 @@ void menu_frame(uint32_t pressed, const uint32_t player_pressed[CONSOLE_PLAYERS]
  	console_wide_menus();
  	if (console.page == PAGE_CHOICE || console.page == PAGE_STARTING)
  		draw_pictures();
@@ -1422,7 +1516,7 @@ index 99fde07..7e7f1a7 100644
  	/* the menus' song, but on the coin's screen (its own) and from the game's start (the game's own: the menus'
  	   song again after it) */
  	if (console.page == PAGE_SOUND_TEST)
-@@ -1301,6 +1689,7 @@ static void options_overlay(void)
+@@ -1301,9 +1731,11 @@ static void options_overlay(void)
  	option_line(option_items, OPTION_DEMO_SOUND, demo_sound_on() ? "ON" : "OFF");
  	option_line(option_items, OPTION_REGION, regions[console_settings.region]);
  	option_line(option_items, OPTION_VIDEO, NULL);
@@ -1430,7 +1524,11 @@ index 99fde07..7e7f1a7 100644
  	snprintf(value, sizeof(value), "%d", console_settings.volume);
  	option_line(option_items, OPTION_VOLUME, value);
  	option_line(option_items, OPTION_SOUND_TEST, NULL);
-@@ -1332,6 +1721,27 @@ static void video_overlay(void)
++	option_line(option_items, OPTION_CHEATS, NULL);
+ 	option_line(option_items, OPTION_BACK, NULL);
+ 	draw_game_letters(target, shown_end(target) - VERSION_MARGIN - draw_game_letters_width(VERSION_TEXT, 1), VERSION_Y, 1,
+ 		GAME_LETTERS_OWN, VERSION_TEXT);    /* (of WIDE's wider picture too, as the window shows it) */
+@@ -1332,6 +1764,36 @@ static void video_overlay(void)
  	option_line(video_items, VIDEO_BACK, NULL);
  }
  
@@ -1455,10 +1553,19 @@ index 99fde07..7e7f1a7 100644
 +	option_line(mod_items, MOD_BACK, NULL);
 +}
 +
++static void cheats_overlay(void)
++{
++	page_box("CHEATS", CHEAT_ITEMS);
++	option_line(cheat_items, CHEAT_LIVES, console_settings.cheat_lives ? "ON" : "OFF");
++	option_line(cheat_items, CHEAT_HEALTH, console_settings.cheat_health ? "ON" : "OFF");
++	option_line(cheat_items, CHEAT_ONE_HIT, console_settings.cheat_one_hit ? "ON" : "OFF");
++	option_line(cheat_items, CHEAT_BACK, NULL);
++}
++
  static void sound_test_options_overlay(void)
  {
  	char value[16];
-@@ -1441,7 +1851,7 @@ static void controls_overlay(void)
+@@ -1441,7 +1903,7 @@ static void controls_overlay(void)
  		draw_game_letters_centred(target, CONTROLS_BOTTOM_Y, 1, GAME_LETTERS_OWN, "PRESS A KEY OR BUTTON");
  		return;
  	}
@@ -1467,7 +1574,7 @@ index 99fde07..7e7f1a7 100644
  	draw_game_letters_centred(target, CONTROLS_PLAYER_Y, 1,
  		console.choice == CONTROLS_PLAYER ? CHOSEN_COLOUR : GAME_LETTERS_OWN, value);
  	for (int control = 0; control < CONTROLS; control++)
-@@ -1459,8 +1869,8 @@ static void controls_overlay(void)
+@@ -1459,8 +1921,8 @@ static void controls_overlay(void)
  /* A frame around a turtle's picture, 'out' pixels further out than the first one (inwards when less than 0) */
  static void picture_frame(int x, int out, uint32_t colour)
  {
@@ -1478,7 +1585,7 @@ index 99fde07..7e7f1a7 100644
  
  	draw_fill(target, left, top, width, 1, colour);
  	draw_fill(target, left, top + height - 1, width, 1, colour);
-@@ -1492,8 +1902,9 @@ static void level_select_overlay(void)
+@@ -1492,8 +1954,9 @@ static void level_select_overlay(void)
  }
  
  /* Each player's colour and tag where the menus show whose a choice is */
@@ -1490,7 +1597,7 @@ index 99fde07..7e7f1a7 100644
  
  /* A continue's turtle change (console.c's turtle_change_frame): a line a player, "1P < MICHELANGELO >" in his colour,
     over the game's lower part */
-@@ -1525,18 +1936,21 @@ void turtle_change_overlay(console_picture *frame)
+@@ -1525,18 +1988,21 @@ void turtle_change_overlay(console_picture *frame)
  
  static void choice_overlay(void)
  {
@@ -1516,7 +1623,7 @@ index 99fde07..7e7f1a7 100644
  		heading = level_heading;
  	}
  
-@@ -1551,15 +1965,37 @@ static void choice_overlay(void)
+@@ -1551,15 +2017,37 @@ static void choice_overlay(void)
  	/* the coin's screen's Konami logo and (C) KONAMI 1989 off (Sebas: "es ingame ya") */
  	draw_fill(target, PICTURE_FIRST(target), KONAMI_LINES_TOP, PICTURE_END(target) - PICTURE_FIRST(target),
  		TMNT_VIDEO_HEIGHT - KONAMI_LINES_TOP, 0x000000u);
@@ -1557,7 +1664,7 @@ index 99fde07..7e7f1a7 100644
  		uint32_t colour;
  
  		if (turtle < 0)
-@@ -1567,18 +2003,68 @@ static void choice_overlay(void)
+@@ -1567,18 +2055,68 @@ static void choice_overlay(void)
  		if (in == 1)
  		{
  			picture_frame(x, 0, CHOSEN_COLOUR);
@@ -1631,7 +1738,7 @@ index 99fde07..7e7f1a7 100644
  		draw_game_letters_centred(target, CHOICE_JOIN_Y, 1, GAME_LETTERS_OWN,
  			console_coins_on() ? "INSERT COIN TO PLAY" : "PRESS START TO JOIN");    /* (COINS: a coin picks) */
  }
-@@ -1606,11 +2092,22 @@ void console_pause_overlay(console_picture *frame, int choice)
+@@ -1606,11 +2144,22 @@ void console_pause_overlay(console_picture *frame, int choice)
  			item == choice ? CHOSEN_COLOUR : GAME_LETTERS_OWN, items[item]);
  }
  
@@ -1654,12 +1761,15 @@ index 99fde07..7e7f1a7 100644
  	switch (console.page)
  	{
  		case PAGE_MENU:
-@@ -1635,6 +2132,9 @@ void menu_overlay(console_picture *frame)
+@@ -1635,6 +2184,12 @@ void menu_overlay(console_picture *frame)
  		case PAGE_VIDEO:
  			video_overlay();
  			break;
 +		case PAGE_MOD:
 +			mod_overlay();
++			break;
++		case PAGE_CHEATS:
++			cheats_overlay();
 +			break;
  		case PAGE_SOUND_TEST:
  			sound_test_options_overlay();
@@ -2144,7 +2254,7 @@ index ceee5a7..0318247 100644
  	{
  		[CONTROL_UP] = { SDL_SCANCODE_UP }, [CONTROL_DOWN] = { SDL_SCANCODE_DOWN },
 diff --git a/ports/sdl/main.c b/ports/sdl/main.c
-index a549029..25e7132 100644
+index a549029..9e16c08 100644
 --- a/ports/sdl/main.c
 +++ b/ports/sdl/main.c
 @@ -44,8 +44,8 @@
@@ -2219,7 +2329,7 @@ index a549029..25e7132 100644
  }
  #endif
  
-@@ -1524,6 +1534,18 @@ static void save_settings(void)
+@@ -1524,6 +1534,20 @@ static void save_settings(void)
  		console_wide_names[settings->wide], settings->vsync, settings->volume, settings->fps,
  		console_press_start_names[settings->press_start], settings->region, settings->coins, settings->dsw[0],
  		settings->dsw[1], settings->dsw[2], settings->name);
@@ -2235,10 +2345,12 @@ index a549029..25e7132 100644
 +			first = 0;
 +		}
 +	fprintf(output, "\ncpu_level=%d\n", settings->cpu_last_level);
++	fprintf(output, "cheats=%s%s%s\n", settings->cheat_lives ? "lives," : "", settings->cheat_health ? "health," : "",
++		settings->cheat_one_hit ? "one_hit," : "");    /* MOD: OPTIONS > CHEATS on */
  	fclose(output);
  }
  
-@@ -1553,6 +1575,42 @@ static void load_settings(void)
+@@ -1553,6 +1577,48 @@ static void load_settings(void)
  			settings->fps = number != 0;
  		else if (sscanf(line, "coins=%d", &number) == 1)
  			settings->coins = number != 0;
@@ -2276,13 +2388,19 @@ index a549029..25e7132 100644
 +				at++;
 +			}
 +		}
++		else if (strncmp(line, "cheats=", 7) == 0)    /* MOD */
++		{
++			settings->cheat_lives = strstr(line, "lives") != NULL;
++			settings->cheat_health = strstr(line, "health") != NULL;
++			settings->cheat_one_hit = strstr(line, "one_hit") != NULL;
++		}
 +		else if (sscanf(line, "cpu_level=%d", &number) == 1 && number >= 1 && number <= 8)
 +			settings->cpu_last_level = number;
  		else if (sscanf(line, "vsync=%d", &number) == 1)
  			settings->vsync = number != 0;
  		else if (sscanf(line, "integer_scale=%d", &number) == 1)
 diff --git a/runtime/include/game/data.h b/runtime/include/game/data.h
-index a0895c2..7186879 100644
+index a0895c2..273ca2a 100644
 --- a/runtime/include/game/data.h
 +++ b/runtime/include/game/data.h
 @@ -17,6 +17,7 @@
@@ -2293,7 +2411,7 @@ index a0895c2..7186879 100644
  #include <stdint.h>
  
  #ifdef __cplusplus
-@@ -41,6 +42,386 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
+@@ -41,6 +42,390 @@ extern uint8_t game_pcm[GAME_PCM_SIZE];
  extern uint8_t game_speech[GAME_SPEECH_SIZE];
  extern uint8_t game_title[GAME_TITLE_SIZE];
  
@@ -2323,6 +2441,10 @@ index a0895c2..7186879 100644
 +void mod_set_player_nes(unsigned player, int on);
 +int mod_player_nes(unsigned player);
 +int mod_nes_available(void);
++/* MOD: the console's OPTIONS > CHEATS the game asks about (runtime/src/mod_cheats.c): its bits */
++enum { MOD_CHEAT_LIVES = 1, MOD_CHEAT_HEALTH = 2, MOD_CHEAT_ONE_HIT = 4 };
++void mod_set_cheats(unsigned cheats);
++unsigned mod_cheats(void);
 +uint32_t mod_turtle_of(uint32_t player);
 +uint32_t mod_animation(uint32_t player, uint32_t animation, uint32_t routine_state);
 +uint32_t mod_own_animation(uint32_t player, unsigned number);     /* (an extra character's own animations: 0 none) */
@@ -3857,6 +3979,32 @@ index 0000000..bed2ab9
 +			break;
 +		text++;
 +	}
++}
+diff --git a/runtime/src/mod_cheats.c b/runtime/src/mod_cheats.c
+new file mode 100644
+index 0000000..7438822
+--- /dev/null
++++ b/runtime/src/mod_cheats.c
+@@ -0,0 +1,20 @@
++/**
++ *    Name:        mod_cheats.c
++ *    Description: MOD: the console's OPTIONS > CHEATS that the game's own code asks about (console/menu.c sets them)
++ *
++ *    ONE-HIT KILLS: a player's blow that lands takes all an enemy's life (src/engine/sprites.c). LIVES INFINITE and
++ *    HEALTH INFINITE are the console's own (console/console.c, as the level select's).
++ */
++#include "game/data.h"
++
++static unsigned g_cheats;
++
++void mod_set_cheats(unsigned cheats)
++{
++	g_cheats = cheats;
++}
++
++unsigned mod_cheats(void)
++{
++	return g_cheats;
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
@@ -6940,7 +7088,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index bc4a98e..9662a21 100644
+index bc4a98e..13c5356 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -7186,9 +7334,15 @@ index bc4a98e..9662a21 100644
  						{
  							box = body_boxes_ADDRESS + (int16_t)ANIMATION_FRAME(OBJECT(object_2)->frame)->body_box;
  							attack_x = (uint16_t)ATTACK_FRAME(attack)->attack_x;
-@@ -339,24 +409,30 @@ void check_attacks(void)
+@@ -338,25 +408,36 @@ void check_attacks(void)
+ 										OBJECT(turtle)->flags |= 8u;
  										OBJECT(object_2)->flags &= ~2u;
  										OBJECT(object_2)->hit = OBJECT(turtle)->attack;
++										if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, its life the least) */
++										{
++											OBJECT(object_2)->health_bars = 0u;
++											OBJECT(object_2)->health = 1u;
++										}
  										health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
 -										t4 = (uint8_t)OBJECT(turtle)->damage;
 +										t4 = (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);        /* MOD: on the other game's stages its blow there */
@@ -7222,9 +7376,15 @@ index bc4a98e..9662a21 100644
  									}
  								}
  								else if ((int16_t)(height_distance + ATTACK_FRAME(attack)->attack_height) >= 0)
-@@ -370,24 +446,30 @@ void check_attacks(void)
+@@ -369,25 +450,36 @@ void check_attacks(void)
+ 									OBJECT(turtle)->flags |= 8u;
  									OBJECT(object_2)->flags &= ~2u;
  									OBJECT(object_2)->hit = OBJECT(turtle)->attack;
++									if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, its life the least) */
++									{
++										OBJECT(object_2)->health_bars = 0u;
++										OBJECT(object_2)->health = 1u;
++									}
  									health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
 -									t4 = (uint8_t)OBJECT(turtle)->damage;
 +									t4 = (uint8_t)mod_player_damage(turtle, object_2, OBJECT(turtle)->damage);
@@ -7258,7 +7418,7 @@ index bc4a98e..9662a21 100644
  								}
  							}
  						}
-@@ -401,6 +483,8 @@ void check_attacks(void)
+@@ -401,6 +493,8 @@ void check_attacks(void)
  		t8 = count - 1u;
  		count = t8;
  		turtle += 0x50u;
@@ -7267,7 +7427,7 @@ index bc4a98e..9662a21 100644
  	} while (t8 != 0xFFFFu);
  	object = first_enemy;
  	count = 0x11u;
-@@ -412,7 +496,7 @@ void check_attacks(void)
+@@ -412,7 +506,7 @@ void check_attacks(void)
  			if (ATTACK_FRAME(attack)->attack_depth >= 0)
  			{
  				turtle_2 = OBJECT_ADDRESS(0);
@@ -7276,7 +7436,7 @@ index bc4a98e..9662a21 100644
  				do
  				{
  					if ((OBJECT(turtle_2)->flags & 2u) != 0u)
-@@ -421,23 +505,31 @@ void check_attacks(void)
+@@ -421,23 +515,31 @@ void check_attacks(void)
  						y_distance = t9;
  						if ((int16_t)t9 >= 0)
  							y_distance = (uint16_t)(0u - y_distance);
@@ -7313,7 +7473,7 @@ index bc4a98e..9662a21 100644
  									{
  										OBJECT(turtle_2)->flags &= ~2u;
  										OBJECT(turtle_2)->hit_routine = (((uint32_t)OBJECT(turtle_2)->routine << 8u) | OBJECT(turtle_2)->state);
-@@ -448,13 +540,13 @@ void check_attacks(void)
+@@ -448,13 +550,13 @@ void check_attacks(void)
  										OBJECT(object)->hit_object = turtle_2;
  										OBJECT(turtle_2)->hit = OBJECT(object)->attack;
  										health_bars = (((uint32_t)OBJECT(turtle_2)->health_bars << 8u) | OBJECT(turtle_2)->health);
@@ -7330,7 +7490,7 @@ index bc4a98e..9662a21 100644
  											t14 = health_bars;
  											health_bars = (uint16_t)(t14 - damage_2);
  											if (t14 < damage_2)
-@@ -476,13 +568,13 @@ void check_attacks(void)
+@@ -476,13 +578,13 @@ void check_attacks(void)
  									OBJECT(object)->hit_object = turtle_2;
  									OBJECT(turtle_2)->hit = OBJECT(object)->attack;
  									health_bars = (((uint32_t)OBJECT(turtle_2)->health_bars << 8u) | OBJECT(turtle_2)->health);
@@ -7347,7 +7507,7 @@ index bc4a98e..9662a21 100644
  										t14 = health_bars;
  										health_bars = (uint16_t)(t14 - damage_2);
  										if (t14 < damage_2)
-@@ -498,6 +590,8 @@ void check_attacks(void)
+@@ -498,6 +600,8 @@ void check_attacks(void)
  					t15 = count_2 - 1u;
  					count_2 = t15;
  					turtle_2 += 0x50u;
@@ -7356,7 +7516,7 @@ index bc4a98e..9662a21 100644
  				} while (t15 != 0xFFFFu);
  			}
  		}
-@@ -902,6 +996,18 @@ void start_player_slots(void)
+@@ -902,6 +1006,18 @@ void start_player_slots(void)
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->mouser_sides = 0u;
  	AT32(PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->grab_time, -3) = 0u;
  	PLAYER_SLOT(PLAYER_SLOT_ADDRESS(3))->unused = 0u;
@@ -7375,7 +7535,7 @@ index bc4a98e..9662a21 100644
  	nearest_slot = PLAYER_SLOT_ADDRESS(0);
  	nearest_turtle = OBJECT_ADDRESS(0);
  	stairs_top_height = area_stairs_top_heights[area & 0xFu];
-@@ -921,8 +1027,12 @@ void run_objects(void)
+@@ -921,8 +1037,12 @@ void run_objects(void)
  	{
  		if (OBJECT(object)->flags != 0u)
  		{
@@ -7390,7 +7550,7 @@ index bc4a98e..9662a21 100644
  			switch (routine_entry)
  			{
  			case krang_appear_ADDRESS:
-@@ -2102,10 +2212,27 @@ void update_player_slots(void)
+@@ -2102,10 +2222,27 @@ void update_player_slots(void)
  	uint32_t per_turtle = 0, player_slot = 0, turtle = 0;
  	uint16_t t1 = 0;
  
@@ -7420,7 +7580,7 @@ index bc4a98e..9662a21 100644
  	do
  	{
  		turtle = PLAYER_SLOT(player_slot)->turtle;
-@@ -2126,7 +2253,7 @@ void update_player_slots(void)
+@@ -2126,7 +2263,7 @@ void update_player_slots(void)
  		player_slot += 0x10u;
  	} while (t1 != 0xFFFFu);
  	per_turtle = 0u;
@@ -7429,7 +7589,7 @@ index bc4a98e..9662a21 100644
  	if ((uint8_t)turtle_count == 0u)
  	{
  		enemies_per_turtle = per_turtle;
-@@ -2157,7 +2284,8 @@ void update_object_screen_place(uint32_t object)
+@@ -2157,7 +2294,8 @@ void update_object_screen_place(uint32_t object)
  		screen_y = (uint16_t)(((int32_t)(OBJECT(object)->y - (spawn_y & ~0xFFu)) >> 8) + 0x100u);
  		OBJECT(object)->screen_y = screen_y;
  		OBJECT(object)->flags &= 0xDFu;
@@ -7439,7 +7599,7 @@ index bc4a98e..9662a21 100644
  		edge_x = (uint16_t)screen_x;
  		if ((int16_t)(screen_x - SCREEN_MARGIN(margin)->x) >= PAST_RIGHT(0x20) || (int16_t)(edge_x + SCREEN_MARGIN(margin)->x) < PAST_LEFT(0x20) || (int16_t)screen_y >= 0x120 || (int16_t)(screen_y + SCREEN_MARGIN(margin)->y) < -0x20)
  		{
-@@ -2171,6 +2299,9 @@ void update_object_screen_place(uint32_t object)
+@@ -2171,6 +2309,9 @@ void update_object_screen_place(uint32_t object)
     animation delay */
  uint32_t set_animation(uint32_t kept_bits, uint32_t object, uint32_t animation)
  {

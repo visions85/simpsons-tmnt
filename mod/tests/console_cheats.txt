@@ -1,0 +1,31 @@
+# tmnt_console_headless --actions (mod/tests/check_cheats.sh): OPTIONS > CHEATS from the menu (past ARCADE, SPLINTER
+# WAY and MULTIPLAYER; OPTIONS' eleventh line, past CONTROLS ... SOUND TEST), LIVES INFINITE, HEALTH INFINITE and
+# ONE-HIT KILLS each turned on, back to the menu, up to ARCADE, and a game with player 1
+200 accept    # the presentation cut short: the menu at once
+520 down
+530 down
+535 down
+540 accept
+700 down
+705 down
+710 down
+715 down
+720 down
+725 down
+730 down
+735 down
+740 down
+745 down
+780 accept
+820 accept
+840 down
+850 accept
+870 down
+880 accept
+900 back
+940 back
+1300 up
+1310 up
+1320 up
+1340 accept
+1500 accept

@@ -165,6 +165,23 @@ start on: 2 Krustyland, 3 the cemetery's forest, 4 its cemetery part, 5 Moe's Ta
 8 Channel 6, 9 the Nuclear Power Plant), `TMNT_GOONS=1` or `0`,
 `TMNT_NO_FOOT=1`.
 
+**OPTIONS > CHEATS** (`console/menu.c`'s cheats page, `console/console.c`'s `cheats_frame`,
+`runtime/src/mod_cheats.c`), each OFF (the default) or ON, in any game of TMNT's (ARCADE, SPLINTER WAY, on both
+games' stages) and for every seat in play, all eight:
+
+- **LIVES INFINITE**: a player's lives are 5 again whenever they are fewer.
+- **HEALTH INFINITE**: a player's health is full again before every frame. Blows still knock players about as ever,
+  but none takes health, so none knocks one out.
+- **ONE-HIT KILLS**: a player's blow that lands takes all the life the game counts for the enemy it lands on: the
+  Foot soldiers, the turtle game's bosses and the other game's goons go at one blow (things thrown at enemies take
+  what they take). The other game's bosses that keep their own count of their life, as the wrestler does, still
+  take their blows as ever.
+
+The first two are the Konami code's level select's LIVES and HEALTH INFINITE, which work only in its own games. None of
+them works in a LAN game (MULTIPLAYER), whose devices must all play the same game. They are kept in `tmnt.ini`
+(`cheats=lives,health,one_hit,`, the ones that are on), and the headless console's state ends with them (`cheats lives
+health one-hit`, or `cheats none`).
+
 **Eight players' controls.** Players 1 to 4 have the keys the port gives them; players 5 to 8 have none, only their
 game controllers (the eight in the order they are plugged). OPTIONS > CONTROLS goes through all eight players
 (left and right) for their keys and buttons.
@@ -1288,6 +1305,9 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
                               20:9 (console_four.txt, stages_wide.txt), and the menu's title switched between the
                               two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
                               attract switched between the two games' (title_arcade.txt)
+mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEALTH INFINITE and ONE-HIT KILLS turned on
+                              there (console_cheats.txt) keeps player 1's health full and his lives at 5 and scores
+                              more than one without them (console_no_cheats.txt), where the blows take both
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
                               (console_nes.txt), and to a CPU player set up so (console_cpu_nes.txt), its sounds
                               playing; the first stage played with and without it, its pictures other, its
