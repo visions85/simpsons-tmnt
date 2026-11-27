@@ -3982,18 +3982,23 @@ index 0000000..bed2ab9
 +}
 diff --git a/runtime/src/mod_cheats.c b/runtime/src/mod_cheats.c
 new file mode 100644
-index 0000000..7438822
+index 0000000..6d063b0
 --- /dev/null
 +++ b/runtime/src/mod_cheats.c
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,33 @@
 +/**
 + *    Name:        mod_cheats.c
 + *    Description: MOD: the console's OPTIONS > CHEATS that the game's own code asks about (console/menu.c sets them)
 + *
-+ *    ONE-HIT KILLS: a player's blow that lands takes all an enemy's life (src/engine/sprites.c). LIVES INFINITE and
-+ *    HEALTH INFINITE are the console's own (console/console.c, as the level select's).
++ *    ONE-HIT KILLS: a player's blow that lands takes all an enemy's life (src/engine/sprites.c), and all of a boss's
++ *    own count of it (src/objects/mod_goon.c's blow_takes). LIVES INFINITE and HEALTH INFINITE are the console's own
++ *    (console/console.c, as the level select's). For tests, in TMNT Arcade too, TMNT_CHEATS=one_hit turns ONE-HIT
++ *    KILLS on whatever the console's page says.
 + */
 +#include "game/data.h"
++
++#include <stdlib.h>
++#include <string.h>
 +
 +static unsigned g_cheats;
 +
@@ -4004,7 +4009,15 @@ index 0000000..7438822
 +
 +unsigned mod_cheats(void)
 +{
-+	return g_cheats;
++	static int from_environment = -1;
++
++	if (from_environment < 0)
++	{
++		const char *text = getenv("TMNT_CHEATS");
++
++		from_environment = text && strstr(text, "one_hit") ? MOD_CHEAT_ONE_HIT : 0;
++	}
++	return g_cheats | (unsigned)from_environment;
 +}
 diff --git a/runtime/src/mod_hud.c b/runtime/src/mod_hud.c
 new file mode 100644
@@ -7088,7 +7101,7 @@ index c4bde8c..dd34d2d 100644
 +	those[1] = roundtrip_fp(those[1]);
 +}
 diff --git a/src/engine/sprites.c b/src/engine/sprites.c
-index bc4a98e..13c5356 100644
+index bc4a98e..bbd83aa 100644
 --- a/src/engine/sprites.c
 +++ b/src/engine/sprites.c
 @@ -19,6 +19,7 @@ void hide_all_sprites(void)
@@ -7338,10 +7351,10 @@ index bc4a98e..13c5356 100644
  										OBJECT(turtle)->flags |= 8u;
  										OBJECT(object_2)->flags &= ~2u;
  										OBJECT(object_2)->hit = OBJECT(turtle)->attack;
-+										if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, its life the least) */
++										if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, no life left: any blow beats it) */
 +										{
 +											OBJECT(object_2)->health_bars = 0u;
-+											OBJECT(object_2)->health = 1u;
++											OBJECT(object_2)->health = 0u;
 +										}
  										health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
 -										t4 = (uint8_t)OBJECT(turtle)->damage;
@@ -7380,10 +7393,10 @@ index bc4a98e..13c5356 100644
  									OBJECT(turtle)->flags |= 8u;
  									OBJECT(object_2)->flags &= ~2u;
  									OBJECT(object_2)->hit = OBJECT(turtle)->attack;
-+									if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, its life the least) */
++									if (mod_cheats() & MOD_CHEAT_ONE_HIT)    /* MOD: (OPTIONS > CHEATS: ONE-HIT KILLS, no life left: any blow beats it) */
 +									{
 +										OBJECT(object_2)->health_bars = 0u;
-+										OBJECT(object_2)->health = 1u;
++										OBJECT(object_2)->health = 0u;
 +									}
  									health_bars = (((uint32_t)OBJECT(object_2)->health_bars << 8u) | OBJECT(object_2)->health);
 -									t4 = (uint8_t)OBJECT(turtle)->damage;
@@ -7779,10 +7792,10 @@ index 76cab4e..3822d8d 100644
  uint32_t reset_player_3(void);
 diff --git a/src/objects/mod_goon.c b/src/objects/mod_goon.c
 new file mode 100644
-index 0000000..878fa1e
+index 0000000..0862acc
 --- /dev/null
 +++ b/src/objects/mod_goon.c
-@@ -0,0 +1,24058 @@
+@@ -0,0 +1,24067 @@
 +/**
 + *    Name:        objects/mod_goon.c
 + *    Description: MOD: the goon, an enemy of its own kind with its own game's behaviour
@@ -10746,6 +10759,15 @@ index 0000000..878fa1e
 +	return own ? 0x400u | (own & 0xFFu) : 0u;
 +}
 +
++/* What a blow takes of an enemy's own count of its life, where the engine's is not what it goes by (the other game's
++   helmeted goons and its bosses: hit, wrestler_hit, kb_hit...): 'takes', or with OPTIONS > CHEATS' ONE-HIT KILLS
++   (runtime/src/mod_cheats.c) all of it for a player's blow, so that a boss with forms or phases goes on to its next
++   at each blow, as it does at the end of its life */
++static unsigned blow_takes(bool by_player, unsigned takes)
++{
++	return by_player && (mod_cheats() & MOD_CHEAT_ONE_HIT) ? 0xFFu : takes;
++}
++
 +/* The damage a player's blow does to one of the mod's enemies as the engine takes it (src/engine/sprites.c): its own,
 +   the turtle game's for its move; but on the other game's stages that game's blow (player_blow), as half what it takes
 +   there of a life there (an enemy of the mod's has half its life there: enter) */
@@ -11021,7 +11043,7 @@ index 0000000..878fa1e
 +		g->thrown = 0u;
 +		if (helmeted(g->type))
 +		{
-+			const unsigned takes = blow ? blow >> 8 : 4u;
++			const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +
 +			g->life = (uint8_t)(g->life > takes ? g->life - takes : 0u);
 +			if (getenv("TMNT_GOONS_LOG"))
@@ -12839,7 +12861,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const bool heavy = blow ? (blow & 0xFFu) == 0x13u : by_player && (move == 4u || move >= 8u);
 +
 +	g->thrown_blow = 0u;
@@ -17231,7 +17253,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const unsigned seat = kb_players() - 1u;
 +
 +	g->thrown_blow = 0u;
@@ -19200,7 +19222,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
 +	const bool charging = g->step == BS_CHARGE;
 +
@@ -21898,7 +21920,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
 +
 +	g->thrown_blow = 0u;
@@ -23229,7 +23251,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const bool heavy = blow ? (blow & 0xFFu) >= 0x12u : by_player && (move == 4u || move >= 8u);
 +	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
 +
@@ -23773,7 +23795,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +
 +	g->thrown_blow = 0u;
 +	OBJECT(object)->routine = MARGE;
@@ -24551,7 +24573,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +
 +	g->thrown_blow = 0u;
 +	OBJECT(object)->routine = DREAM;
@@ -27390,7 +27412,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const int from_x = by_player ? (int16_t)OBJECT(attacker)->screen_x : (int16_t)OBJECT(object)->screen_x;
 +
 +	g->thrown_blow = 0u;
@@ -28893,7 +28915,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +	const unsigned kind = (blow & 0xFFu) ? blow & 0xFFu : 0x11u;    /* (a turtle's blow: an ordinary one) */
 +
 +	g->thrown_blow = 0u;
@@ -29734,7 +29756,7 @@ index 0000000..878fa1e
 +	const bool by_player = is_seat_object(attacker);
 +	const unsigned move = (OBJECT(object)->hit & 0x7Fu) % 12u;
 +	const unsigned blow = g->thrown_blow ? g->thrown_blow : by_player ? player_blow(seat_of(attacker), move) : 0u;
-+	const unsigned takes = blow ? blow >> 8 : 4u;
++	const unsigned takes = blow_takes(by_player, blow ? blow >> 8 : 4u);
 +
 +	g->thrown_blow = 0u;
 +	OBJECT(object)->routine = ROBOT_BURNS;

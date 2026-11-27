@@ -174,8 +174,10 @@ games' stages) and for every seat in play, all eight:
   but none takes health, so none knocks one out.
 - **ONE-HIT KILLS**: a player's blow that lands takes all the life the game counts for the enemy it lands on: the
   Foot soldiers, the turtle game's bosses and the other game's goons go at one blow (things thrown at enemies take
-  what they take). The other game's bosses that keep their own count of their life, as the wrestler does, still
-  take their blows as ever.
+  what they take). So do the other game's bosses, which keep their own count of their life (`src/objects/mod_goon.c`'s
+  `blow_takes`): one blow each, and one a form or a phase for those that have them, as at the end of their life
+  (Smithers' three phases, Mr. Burns' robot's five forms, Dreamland's boss's four). For tests, `TMNT_CHEATS=one_hit`
+  turns it on in TMNT Arcade too.
 
 The first two are the Konami code's level select's LIVES and HEALTH INFINITE, which work only in its own games. None of
 them works in a LAN game (MULTIPLAYER), whose devices must all play the same game. They are kept in `tmnt.ini`
@@ -1307,7 +1309,8 @@ mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless):
                               attract switched between the two games' (title_arcade.txt)
 mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEALTH INFINITE and ONE-HIT KILLS turned on
                               there (console_cheats.txt) keeps player 1's health full and his lives at 5 and scores
-                              more than one without them (console_no_cheats.txt), where the blows take both
+                              more than one without them (console_no_cheats.txt), where the blows take both; and with
+                              TMNT_CHEATS=one_hit the wrestler and the Krusty balloon beaten at one blow (stages.txt)
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
                               (console_nes.txt), and to a CPU player set up so (console_cpu_nes.txt), its sounds
                               playing; the first stage played with and without it, its pictures other, its

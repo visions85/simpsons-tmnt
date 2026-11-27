@@ -9,6 +9,9 @@
 #             his lives never fewer than 5, and he scores more than without them (each blow beats its enemy)
 #   none      the console's state says none; without them the enemies' blows took bars and lives (so the first run's
 #             full health and lives are the cheats')
+#   bosses    ONE-HIT KILLS on the other game's bosses, which keep their own count of their life (TMNT_CHEATS=one_hit,
+#             in TMNT Arcade, the stage check's stages.txt): Springfield's wrestler and Krustyland's balloon are each
+#             beaten by the first blow that lands on them (they take 48 and 40 blows without it)
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
 tmnt=$(dirname "$(dirname "$here")")/tmnt-port
@@ -26,6 +29,10 @@ for run in cheats no_cheats; do
 		--script "$results/attack.txt" --frames 13000 --video-dump 12990 --video-dir "$results/$run.pictures" \
 		> "$results/$run" 2>&1 &
 done
+TMNT_CHEATS=one_hit TMNT_NO_TEAM=1 TMNT_STAGE=1 TMNT_CHARACTERS=4,5,6,7 TMNT_GOONS_LOG=1 build/bin/tmnt_game_headless \
+	--script "$here/stages.txt" --frames 14000 2> "$results/wrestler" >/dev/null &
+TMNT_CHEATS=one_hit TMNT_NO_TEAM=1 TMNT_STAGE=2 TMNT_CHARACTERS=4,5,6,7 TMNT_GOONS_LOG=1 build/bin/tmnt_game_headless \
+	--script "$here/stages.txt" --frames 18000 2> "$results/balloon" >/dev/null &
 wait
 
 # (a run's seconds with player 1 in, his fewest bars and lives then, and his last score, in decimal)
@@ -48,5 +55,12 @@ if [ "$on_state" = "cheats lives health one-hit" ] && [ "$on_seconds" -gt 100 ] 
 echo "cheats: $verdict ${on_state:-NO STATE}: $on_seconds seconds in play, his health at least $on_bars bars and his lives $on_lives, scoring $on_score (without them $off_score)"
 if [ "$off_state" = "cheats none" ] && [ "$off_seconds" -gt 10 ] && [ "$off_bars" -lt 10 ] && [ "$off_lives" -lt 5 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "none: $verdict ${off_state:-NO STATE}: $off_seconds seconds in play, his health down to $off_bars bars and his lives to $off_lives"
+wrestler_hits=$(grep -c "the wrestler is hit" "$results/wrestler")
+wrestler_beaten=$(grep -c "the wrestler is beaten" "$results/wrestler")
+balloon_hits=$(grep -c "the Krusty balloon is hit" "$results/balloon")
+balloon_beaten=$(grep -c "the Krusty balloon lands beaten" "$results/balloon")
+if [ "$wrestler_beaten" -ge 1 ] && [ "$wrestler_hits" -eq 1 ] && [ "$balloon_beaten" -ge 1 ] && [ "$balloon_hits" -eq 1 ]; then
+	verdict=passed; else verdict=FAILED; bad=1; fi
+echo "bosses: $verdict the wrestler $([ "$wrestler_beaten" -ge 1 ] && echo beaten || echo NOT BEATEN) (blows landed: $wrestler_hits), the Krusty balloon $([ "$balloon_beaten" -ge 1 ] && echo beaten || echo NOT BEATEN) (blows landed: $balloon_hits)"
 [ "$bad" = 0 ] && rm -rf "$results" || echo "(the runs' logs: $results)"
 exit "$bad"
