@@ -1,0 +1,18 @@
+# tmnt_console_headless --script --simpsons-version japan (mod/tests/check_simpsons.sh, with
+# console_simpsons_settings.txt): player 1 in the Japanese set's test mode (its MANUAL TEST MENU, as the World set's):
+# down to 8 COIN/GAME OPTIONS, in; down past 8-1's two lines (1P, 2P) and 8-2 NUMBER OF PLAYERS to 8-3 DIFFICULTY, in;
+# down from EXIT to EASY, chosen (its EEPROM written). Its menus take the stick every 8 frames: presses of 8
+1100 press down1 8
+1160 press down1 8
+1220 press down1 8
+1280 press down1 8
+1340 press down1 8
+1400 press down1 8
+1460 press down1 8
+1520 press attack1 8
+1580 press down1 8
+1640 press down1 8
+1700 press down1 8
+1760 press attack1 8
+1820 press down1 8
+1880 press attack1 8

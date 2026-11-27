@@ -1,0 +1,8 @@
+# tmnt_console_headless --actions --simpsons-version japan (mod/tests/check_simpsons.sh): the other game's title, its
+# ARCADE: its Japanese set itself, at once on its own PLAYER SELECT (simpsons_japan.txt picks there); player 2's START
+# during its first stage brings them in at its second seat; the pause's QUIT GAME, the menu
+200 accept    # the presentation cut short: the menu at once
+520 right
+600 accept
+2000 start 2
+2700 quit

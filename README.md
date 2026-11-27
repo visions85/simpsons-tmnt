@@ -27,7 +27,10 @@ extraction tools and the converter here.
 3. Run `./setup.sh`. It clones the engine (`visions85/tmnt-port`, private: tmnt-port with this mod's changes as its
    commits) at the commit this mod pins, with its submodules, cheviman's Simpsons decompilation among them
    (`tmnt-port/games/simpsons-decomp`), extracts both games' assets, converts the extra characters and the stages,
-   and builds both games.
+   and builds both games. For The Simpsons' **Japanese set** too (MAME's `simpsons2pj`, below), have its
+   decompilation beside this folder as `simpsonsj-decomp` (or give its path as `SIMPSONSJ_DECOMP=`), and a merged
+   `simpsons.zip` (or `simpsons2pj.zip` beside a split one): `setup.sh` extracts that set's assets with its tools, and
+   the game is built with it.
 4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
 
 The macOS build has not been tried yet. After changing the mod, `mod/build.sh` converts the assets and builds again.
@@ -39,7 +42,9 @@ repository is its remote `upstream`. Commit there with git and push, then `mod/p
 `tmnt-port/`. The Simpsons' own code is cheviman's [simpsons-decomp](https://github.com/cheviman/simpsons-decomp),
 the engine's submodule `games/simpsons-decomp`, built as it is (its sound board and the game itself, each in a library
 of its own beside the turtle game's); a newer commit of his comes in as the submodule's (`git -C
-games/simpsons-decomp checkout ...`, committed in the engine). Until 2026-11-26 the changes were kept here as one
+games/simpsons-decomp checkout ...`, committed in the engine). The Japanese set's is its own decompilation,
+`simpsonsj-decomp` (his, carried over to `simpsons2pj`'s programs; not yet a submodule), built the same way into a
+library of its own (CMakeLists.txt's `mod_simpsonsj_game`, `-DMOD_SIMPSONSJ_DECOMP=`, which `mod/build.sh` gives). Until 2026-11-26 the changes were kept here as one
 patch, `mod/tmnt-port.patch`, over his tmnt-port, with his simpsons-decomp cloned beside it; the engine's history has
 each version of the patch as a commit, which names the commit here it comes from (`simpsons-tmnt: ...`; the last is
 tagged `patch-history-end`). The checks take `TMNT_PORT=` to test another checkout of the engine, such as a worktree
@@ -161,6 +166,19 @@ is kept beside `tmnt.ini` as `simpsons.eeprom`. CPU players, LAN, the cheats, WI
 game's and CROSSOVER's, not yet this one's (`console/simpsons.c`; `runtime/src/mod_simpsons_game.c` is the library's
 side: its controls, its power-on, its EEPROM).
 
+**The Simpsons, Japanese.** OPTIONS > MOD > **SIMPSONS VERSION** chooses which of its sets ARCADE plays: **WORLD**
+(MAME's `simpsons`, 4 Players World) or **JAPAN** (MAME's `simpsons2pj`, 2 Players Japan), offered when the game is
+built with that set's decompilation and has its assets (above, *Changing the engine*). The Japanese set is its own
+program, its own decompilation's, in a library of its own beside the World set's (only the chosen one runs), and it
+plays as its cabinet does: two seats, each player picking any of the four on its own **PLAYER SELECT** (the stick,
+attack; its count of ten picks for a player who does not). So ARCADE goes to it at once, with no choice before it,
+the player who chose it at its first seat; a second player's START brings them in at its second seat, where they pick
+too. It takes no START on a stage's title card (the console presses it again until it does, one coin's credit
+waiting meanwhile), and one who comes in during the story picks once the stage plays. With JAPAN chosen, its attract
+is the one in TMNT's attract, and SIMPSONS SETTINGS opens its own test mode (its page 8 has NUMBER OF PLAYERS before
+DIFFICULTY); its EEPROM is kept apart, `simpsons2pj.eeprom`. It is the same game as its decompilation's own runner on
+every frame (`mod/tests/check_simpsons.sh`).
+
 **The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
 place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best
 players), in TMNT's attract (after the presentation, or after a while on the menu with nothing pressed) and in TMNT
@@ -187,7 +205,11 @@ a key are its, as ever.
   `twins.bin`, and each recoloured row's colours; the scenes' pictures their colours, their files' `COR1`).
   `TMNT_COLORS=original` or `improved` forces it, for tests. (That game's own attract, which the mod runs as it is, keeps its
   colours.)
-- **SIMPSONS SETTINGS**: the other game's own settings, its test mode (above, *The Simpsons, as itself*).
+- **SIMPSONS SETTINGS**: the other game's own settings, its test mode (above, *The Simpsons, as itself*), of the
+  set SIMPSONS VERSION chooses.
+- **SIMPSONS VERSION**: **WORLD** (the default) or **JAPAN**: which of the other game's sets ARCADE plays on its title,
+  its attract and its settings (above, *The Simpsons, Japanese*), kept in `tmnt.ini`; WORLD alone where the game is
+  built without the Japanese set.
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
   compact row of eight (below, *Eight players*). In WIDE, FULL spreads the eight boxes in one row across the whole
   window, each with its character's icon beside its label (the turtle's head in its colours, as the game's box shows
@@ -1357,7 +1379,11 @@ mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEAL
 mod/tests/check_simpsons.sh   The Simpsons as itself: its own scenarios the same in this game as in its decompilation's
                               runner on every frame (state, picture, sound; all 25 with ALL=1), and after a power-on; its
                               ARCADE from the menus with Homer, a second player's START, QUIT GAME; its game over back to
-                              the menus; SIMPSONS SETTINGS' difficulty kept in simpsons.eeprom
+                              the menus; SIMPSONS SETTINGS' difficulty kept in simpsons.eeprom. Its Japanese set the same
+                              (when built with it): its scenarios the same as its decompilation's runner's, Homer and Bart
+                              picked on its PLAYER SELECT (console_simpsons_japan.txt, simpsons_japan.txt), its
+                              difficulty kept in simpsons2pj.eeprom (simpsons_settings_japan.txt), and SIMPSONS VERSION
+                              JAPAN from the menus (console_simpsons_version.txt)
 mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice gives it, a press not
                               (console_nes.txt), and to a CPU player set up so (console_cpu_nes.txt), its sounds
                               playing; the first stage played with and without it, its pictures other, its

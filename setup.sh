@@ -2,7 +2,9 @@
 # Sets the game up on a new machine (macOS or Linux) from your own ROM sets, and builds it.
 #
 #   1. Put MAME's tmnt.zip and simpsons.zip in roms/ beside this script (and, for the turtles' NES look, the NES
-#      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with fceux and xorg-server-xvfb installed).
+#      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with fceux and xorg-server-xvfb installed). For The
+#      Simpsons' Japanese set (MAME's simpsons2pj), its decompilation as SIMPSONSJ_DECOMP (or simpsonsj-decomp beside
+#      this folder), and a merged simpsons.zip, or simpsons2pj.zip beside a split one.
 #   2. Have git, cmake, ninja, SDL3 and python3 with NumPy:
 #        macOS:  xcode-select --install;  brew install cmake ninja sdl3 numpy
 #        Arch:   pacman -S cmake ninja sdl3 python-numpy
@@ -52,6 +54,29 @@ cp roms/simpsons.zip "$simpsons/rom/"
 if [ -f roms/tmnt2.nes ]; then cp roms/tmnt2.nes tmnt-port/rom/; fi    # (the turtles' NES look: mod/build.sh)
 (cd tmnt-port && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
 (cd "$simpsons" && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
+
+# The Simpsons' Japanese set, when its decompilation is there: its assets from the same ROMs, with its own tools (once:
+# a decompilation beside this folder is its own work, and keeps what it made)
+simpsonsj=${SIMPSONSJ_DECOMP:-}
+for candidate in tmnt-port/games/simpsonsj-decomp ../simpsonsj-decomp; do
+	if [ -z "$simpsonsj" ] && [ -f "$candidate/tools/extract_assets.py" ]; then
+		simpsonsj=$candidate
+	fi
+done
+[ -n "$simpsonsj" ] && simpsonsj=$(cd "$simpsonsj" && pwd)
+if [ -n "$simpsonsj" ] && [ ! -f "$simpsonsj/assets/eeprom.txt" ]; then
+	mkdir -p "$simpsonsj/rom/simpsons2pj"
+	if [ -f roms/simpsons2pj.zip ]; then    # (a split set: the clone's files beside its parent's, loose)
+		unzip -oqj roms/simpsons.zip -d "$simpsonsj/rom/simpsons2pj"
+		unzip -oqj roms/simpsons2pj.zip -d "$simpsonsj/rom/simpsons2pj"
+	else
+		cp roms/simpsons.zip "$simpsonsj/rom/"    # (a merged one: its clones' files are found by their hashes)
+	fi
+	(cd "$simpsonsj" && SIMPSONS_SET=simpsons2pj python3 tools/verify_rom.py \
+		&& SIMPSONS_SET=simpsons2pj python3 tools/extract_assets.py) \
+		|| echo "(The Simpsons' Japanese set is not set up: its ROMs, simpsons2pj, are not in roms/simpsons.zip)" >&2
+fi
+export SIMPSONSJ_DECOMP=$simpsonsj    # (for mod/build.sh)
 
 # the extra characters' assets, and the game
 ./mod/build.sh

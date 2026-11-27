@@ -12,6 +12,16 @@
 #   settings   OPTIONS > MOD > SIMPSONS SETTINGS (console_simpsons_settings.txt): its test mode, its difficulty set to EASY
 #              (simpsons_settings.txt), the pause's QUIT GAME back to OPTIONS > MOD; its EEPROM written
 #              (--simpsons-eeprom): the factory one but the difficulty (68's fifth, 6C: EASY, 00) and its sum (7F)
+# and its Japanese set (MAME's simpsons2pj, its own decompilation and library: --simpsons-version japan), when the game is
+# built with it (assets/simpsons/game_japan) and that decompilation's simpsons_game_headless is (build/bin-jp):
+#   japanese exactness  its own control scripts (its tests/controls/: attract, one_player and stage1 of them, or its first
+#              three; all with ALL=1) here and there: the same hashes on every frame
+#   japanese game       ARCADE (console_simpsons_japan.txt, simpsons_japan.txt): at once its own PLAYER SELECT, Homer
+#              picked there; player 2's START during the first stage, in at its second seat, Bart picked; QUIT GAME
+#   japanese settings   SIMPSONS SETTINGS (simpsons_settings_japan.txt): its test mode, its difficulty EASY, written into
+#              its own EEPROM (6C and the sum 7F, as the World set's)
+#   japanese version    OPTIONS > MOD > SIMPSONS VERSION: JAPAN from the menus (console_simpsons_version.txt), then its
+#              SIMPSONS SETTINGS the Japanese set's test mode, back to OPTIONS > MOD
 # Prints one line each and exits 1 if any fails.
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$(dirname "$here")")
@@ -126,6 +136,107 @@ EOF
 if echo "$s1" | grep -q "simpsons settings test mode" && echo "$s2" | grep -q "^page mod" \
 	&& echo "$changes" | grep -q "^6C:01>00 7F:"; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "settings: $verdict its test mode, back to $(echo "$s2" | grep -o '^page [a-z]*'), its EEPROM's changes: ${changes:-none}"
+
+# ---- the Japanese set ----
+simpsonsj=${SIMPSONSJ_DECOMP:-}
+for candidate in "$tmnt/games/simpsonsj-decomp" "$root/tmnt-port/games/simpsonsj-decomp" "$(dirname "$root")/simpsonsj-decomp"; do
+	if [ -z "$simpsonsj" ] && [ -x "$candidate/build/bin-jp/simpsons_game_headless" ]; then
+		simpsonsj=$candidate
+	fi
+done
+if [ -z "$simpsonsj" ] || [ ! -f "$tmnt/assets/simpsons/game_japan/eeprom.txt" ] \
+	|| ! ls "$tmnt"/build/bin/*mod_simpsonsj_game* > /dev/null 2>&1; then
+	echo "japanese: skipped (the game is built without the Japanese set, or its decompilation's build/bin-jp/simpsons_game_headless is not built)"
+else
+	jscenarios=""
+	for scenario in attract one_player stage1; do
+		[ -f "$simpsonsj/tests/controls/$scenario.txt" ] && jscenarios="$jscenarios $scenario"
+	done
+	[ -z "$jscenarios" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | head -3 | sed 's/\.txt$//')
+	[ -n "$ALL" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | sed 's/\.txt$//')
+	for scenario in $jscenarios; do
+		script="$simpsonsj/tests/controls/$scenario.txt"
+		frames=$(frames_of "$script")
+		(
+			(cd "$simpsonsj" && build/bin-jp/simpsons_game_headless --script "$script" --frames "$frames" \
+				--hashes "$results/j_$scenario.a.state" --video-hashes "$results/j_$scenario.a.video" \
+				--sound-hashes "$results/j_$scenario.a.sound" > /dev/null 2>&1) &
+			build/bin/tmnt_console_headless --assets assets --simpsons-version japan --simpsons-script "$script" \
+				--simpsons-frames "$frames" --simpsons-hashes "$results/j_$scenario.p.state" \
+				--simpsons-video-hashes "$results/j_$scenario.p.video" --simpsons-sound-hashes "$results/j_$scenario.p.sound" \
+				> /dev/null 2>&1
+			wait
+		) &
+	done
+	mkdir -p "$results/jgame" "$results/jsettings" "$results/jversion"
+	build/bin/tmnt_console_headless --assets assets --simpsons-version japan --actions "$here/console_simpsons_japan.txt" \
+		--script "$here/simpsons_japan.txt" --frames 2800 --video-dump 1290 2390 2590 2790 --video-dir "$results/jgame" \
+		> "$results/jgame.out" 2>&1 &
+	build/bin/tmnt_console_headless --assets assets --simpsons-version japan --actions "$here/console_simpsons_settings.txt" \
+		--script "$here/simpsons_settings_japan.txt" --simpsons-eeprom "$results/jsettings/simpsons2pj.eeprom" --frames 2400 \
+		--video-dump 2290 2390 --video-dir "$results/jsettings" > "$results/jsettings.out" 2>&1 &
+	TMNT_STAGE_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_simpsons_version.txt" \
+		--frames 2400 --video-dump 2290 2390 --video-dir "$results/jversion" > "$results/jversion.out" 2> "$results/jversion.err" &
+	wait
+
+	jbad=0
+	passed=0
+	for scenario in $jscenarios; do
+		same=yes
+		for kind in state video sound; do
+			if ! [ -s "$results/j_$scenario.a.$kind" ] || ! cmp -s "$results/j_$scenario.a.$kind" "$results/j_$scenario.p.$kind"; then
+				same="no ($kind from line $(cmp "$results/j_$scenario.a.$kind" "$results/j_$scenario.p.$kind" 2>&1 | grep -o 'line [0-9]*' | cut -d' ' -f2))"
+				break
+			fi
+		done
+		if [ "$same" = yes ]; then
+			passed=$((passed + 1))
+		else
+			echo "japanese exactness: FAILED $scenario: $same"
+			jbad=1
+		fi
+	done
+	[ "$jbad" = 0 ] && echo "japanese exactness: passed $passed scenarios the same on every frame (state, picture, sound):$jscenarios"
+	[ "$jbad" = 0 ] || bad=1
+
+	j1=$(line 1290 "$results/jgame.out"); j2=$(line 2390 "$results/jgame.out"); j3=$(line 2590 "$results/jgame.out")
+	j4=$(line 2790 "$results/jgame.out")
+	if echo "$j1" | grep -q "page simpsons, .*simpsons game playing.*players 01.*seats 0 -1 -1 -1.*japanese set, choosing 00, characters 02" \
+		&& echo "$j2" | grep -q "seats 0 1 -1 -1.*choosing 02" && echo "$j3" | grep -q "players 03.*choosing 00, characters 06" \
+		&& echo "$j4" | grep -q "^page menu"; then
+		verdict=passed
+	else
+		verdict=FAILED
+		bad=1
+	fi
+	echo "japanese game: $verdict Homer on its PLAYER SELECT ($(echo "$j1" | grep -o 'characters [0-9A-F]*')), player 2 at its second seat choosing ($(echo "$j2" | grep -o 'choosing [0-9A-F]*')), Bart in ($(echo "$j3" | grep -o 'characters [0-9A-F]*')), QUIT GAME: $(echo "$j4" | grep -o '^page [a-z]*')"
+
+	k1=$(line 2290 "$results/jsettings.out"); k2=$(line 2390 "$results/jsettings.out")
+	jchanges=$(python3 - "$results/jsettings/simpsons2pj.eeprom" "$tmnt/assets/simpsons/game_japan/eeprom.txt" <<'PYTHON'
+import re, sys
+try:
+    saved = open(sys.argv[1], 'rb').read()
+    text = re.sub(r'#.*', '', open(sys.argv[2]).read())
+    factory = [int(value, 16) for value in re.findall(r'\b[0-9A-Fa-f]{2}\b', text)][:128]
+    print(' '.join('%02X:%02x>%02x' % (cell, factory[cell], saved[cell]) for cell in range(128) if factory[cell] != saved[cell]))
+except Exception as problem:
+    print('NONE (%s)' % problem)
+PYTHON
+)
+	if echo "$k1" | grep -q "simpsons settings test mode.*japanese set" && echo "$k2" | grep -q "^page mod" \
+		&& echo "$jchanges" | grep -q "^6C:01>00 7F:"; then verdict=passed; else verdict=FAILED; bad=1; fi
+	echo "japanese settings: $verdict its test mode, back to $(echo "$k2" | grep -o '^page [a-z]*'), its EEPROM's changes: ${jchanges:-none}"
+
+	v1=$(line 2290 "$results/jversion.out"); v2=$(line 2390 "$results/jversion.out")
+	if grep -q "the other game's Japanese set chosen" "$results/jversion.err" \
+		&& echo "$v1" | grep -q "simpsons settings test mode.*japanese set" && echo "$v2" | grep -q "^page mod"; then
+		verdict=passed
+	else
+		verdict=FAILED
+		bad=1
+	fi
+	echo "japanese version: $verdict SIMPSONS VERSION JAPAN from the menus, its SIMPSONS SETTINGS the Japanese set's, back to $(echo "$v2" | grep -o '^page [a-z]*')"
+fi
 
 [ "$bad" = 0 ] && rm -rf "$results" || echo "(the runs' logs: $results)"
 exit "$bad"

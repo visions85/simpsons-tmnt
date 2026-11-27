@@ -1,0 +1,27 @@
+# tmnt_console_headless --actions (mod/tests/check_simpsons.sh): the other game's title, OPTIONS (its fifth line), MOD
+# (OPTIONS' eighth), SIMPSONS VERSION (MOD's sixth): JAPAN; up to SIMPSONS SETTINGS (MOD's fifth): the Japanese set's own
+# test mode; then the pause's QUIT GAME, back to OPTIONS > MOD
+200 accept    # the presentation cut short: the menu at once
+520 right
+560 down
+570 down
+580 down
+590 down
+620 accept
+700 down
+710 down
+720 down
+730 down
+740 down
+750 down
+760 down
+800 accept
+860 down
+870 down
+880 down
+890 down
+900 down
+940 right
+1000 up
+1040 accept
+2300 quit

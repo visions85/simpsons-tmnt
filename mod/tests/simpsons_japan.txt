@@ -1,0 +1,8 @@
+# tmnt_console_headless --script (mod/tests/check_simpsons.sh, with console_simpsons_japan.txt): on the Japanese set's
+# PLAYER SELECT, player 1 right to Homer and attack; attack again skips the story. Player 2, in at the second seat once
+# the first stage plays, right (past Homer, taken) to Bart and attack
+1100 press right1 8
+1160 press attack1 8
+1300 press attack1 8
+2400 press right2 8
+2460 press attack2 8
