@@ -112,7 +112,8 @@ does:
 
 Levels between see less far ahead, think and strike slower, and take up these one by one. Alone, eight starts each,
 on the turtles' first stage level 1 lasts 6,400 frames and scores 5.5, level 4 6,800 and 18.9, level 8 9,200 and
-37.5 (it reaches Rocksteady and Bebop); on Springfield as Marge 4,000 and 8.5, 10,100 and 71.4, 20,100 and 120.1.
+37.5 (it reaches Rocksteady and Bebop); on Springfield as Marge 3,800 and 4.9, 8,200 and 26.4, 10,200 and 28.9
+(Marge plays as in her own game, slower than the turtles; before, as Donatello's moves, 20,100 and 120.1 at level 8).
 (In this game the special attack costs no health.)
 Out of lives it comes back by itself three minutes later, with a credit's lives, while a player is in the game; its
 box does not ask for START meanwhile. In SPLINTER WAY its coming back is a continue, as a START would be: three, and
@@ -144,8 +145,9 @@ a key are its, as ever.
 - **CROSS-GAME ENEMIES**: ON (the default) or OFF. One switch for both ways: the other game's enemies on the turtle
   game's stages (below, *The goons*) and the turtle game's Foot soldiers on the other game's stages.
 - **COLORS**: IMPROVED (the default) or ORIGINAL. The characters the mod draws in the show's colours where that game's
-  differ (Bart's red shirt, Smithers' brown hair and olive jacket, Moe, Barney, Skinner, Milhouse, Nelson, Sherri and
-  Terri) are so everywhere they appear: as players, in the scenes and their pictures, the ending; ORIGINAL draws them in
+  differ (Bart's red shirt, Smithers' brown hair and olive jacket, Grampa's pink sweater, lavender trousers and dark
+  red slippers, Patty's and Selma's lavender hair and red and blue dresses, Moe, Barney, Skinner, Milhouse, Nelson,
+  Sherri and Terri) are so everywhere they appear: as players, in the scenes and their pictures, the ending; ORIGINAL draws them in
   that game's own colours, exactly as its sprites have them (the converter keeps each recoloured cell as it was,
   `twins.bin`, and each recoloured row's colours; the scenes' pictures their colours, their files' `COR1`).
   `TMNT_COLORS=original` or `improved` forces it, for tests. (That game's own attract, which the mod runs as it is, keeps its
@@ -196,15 +198,49 @@ other game's stages, and the goons on the turtle game's with `TMNT_GOONS=1`.
 
 ## The characters
 
-The extra characters' attacks are their own game's, from its data: each attack's frames and how long they
-show, its reach on its strike frames, the combo's order (the swing, the second swing, the third move, and
-every third round the last move), the attack from high or low in a jump, the jump kick (jump and attack
-together), the third move at once after four quick presses of the stick, and their walking speed. The rest of
-what a character does (the jump itself, the throw, what happens when it is hit) is one turtle's with the
-character's sprites: Lisa as Leonardo, Bart as Michelangelo, Marge as Donatello, Homer as Raphael. They have
-their own voices when they attack, are hurt, are defeated, are knocked flying and eat a pizza. Bart wears the show's
+The extra characters play as in their own game (`src/objects/mod_moves.c`, from that game's player code: its
+`players/states.c`, `reactions.c`, `motion.c` and `objects/collisions.c`). A character still runs a turtle's object
+(Lisa Leonardo's, Bart Michelangelo's, Marge Donatello's, Homer Raphael's), but what it does and shows is its own,
+each animation as that game shows it: every frame for its own time there, one tick more than the number its data
+gives (that game counts a frame's time down from the tick after it comes), going round or ending as there
+(`mod/tools/build_simpsons.py`, own_moves_block):
+
+- **Standing, walking** at 2 pixels a frame every way, and after 159 frames standing still its animation of standing
+  about, with its line.
+- **Its attack.** A press looks round it for a frame, 32 to each side and 16 deep: with an enemy there it turns to it
+  and makes its combo's next move (the swing, the second swing, the third move, three times over, then the last
+  move; the count goes on from one press to the next), else the plain swing, twice, and the second swing the third
+  time or with left or right held. After the move it faces as it did. A press during a move is lost, as there; no
+  attack behind, no enemy thrown. The swing and the second swing creep along by the stick at an eighth of the walk.
+  Four quick presses of the stick make the third move at once (every eighth time the last), a blow that knocks down.
+  A blow's box is that game's, on the frames its animation marks as its hits only.
+- **Its jump**: up at 7.5 a frame, slowing by 0.25 a frame, by 0.75 once jump is let go after its fourth frame (held,
+  116 high and 60 frames in the air; a press alone, 60 high and 34); steered by the stick at 2 a frame, going on
+  across as it was with no left or right held; no somersault, no kick off a wall. Attack in the jump (from 24 up
+  while it rises): the plain swing's in the air (the same count as on the floor), from 64 up a dive, falling, 4 a
+  frame forward and knocking down, lower a hop, 2 forward; its blow strikes on one frame in eight while it is 30 or
+  more over its floor, until one lands. Jump and attack together: the jump kick, up at 6 a frame, 0.75 a frame
+  across by the stick, striking in the one frame its rise passes 2.25 a frame, a blow that sends flying.
+- **Its box**, for its blows and for the blows on it alike, as there: 14 to each side, 6 deep and 48 high from its
+  feet; 16 by 8 after standing still for 32 frames; on a frame its blow strikes, the blow's box.
+- **Hit**, it reacts as there to the kind of blow it is: the other game's enemies' their own kind (their hit boxes'
+  records, `src/objects/mod_goon.c`'s mod_enemy_kind), the turtle game's by the nearest kind there to the turtle's
+  reaction (a flinch an ordinary blow, a knock down a knockdown, knocked back knocked away, knocked flying a heavy
+  blow, frozen or blasted dazed, shocked shocked). An ordinary blow makes it reel, or from behind now and then fall
+  on its back, and the third knocks it down; from above, on its back, the third squashing it; in the air it is
+  knocked up. A heavy blow knocks it away or bounces it off; it is knocked flying along the floor and lies a moment,
+  knocked up to land on its feet or not, squashed, flung against the back to stick there and slide down, dazed or
+  shocked for a second; then it gets up its own way. No blow reaches it while it reacts, and it does not blink after.
+  With no life left, the blow knocks it away, and as it lies it is beaten: its defeat for 120 frames (on its last
+  life that game's game over pose), blinking, then gone, and the game takes the player out as it does a turtle. How
+  much life a blow takes is the stage's (*Blows and life go by the stage*, below). The turtle game's holds, its
+  manhole, Shredder's ray and its pizza stay the turtle's reactions, with the character's pictures.
+
+They have their own voices when they attack, are hurt, are dazed or shocked, are knocked flying, are defeated, eat
+a pizza and stand about. Bart wears the show's
 red shirt, not that game's light blue one, in play and in Krustyland's cliff scene, from a palette row of his own
-(the four share one there, and its shirt's pen is in Marge's and Lisa's costumes too).
+(the four share one there, and its shirt's pen is in Marge's and Lisa's costumes too). `TMNT_MOVES_LOG=1` writes
+each reaction, jump and attack's choice to the terminal.
 
 The attract mode shows the extra characters too: their profiles after the turtles' (Maggie's among them), their
 pictures behind the best ten players, and their heads on the title screen.
@@ -309,7 +345,11 @@ and the saxophone's note 8, and the hat a goon throws 2 (a bar every other hit).
 (doors, the ice-cream cart, boulders...) take what they take there on every hit as well, and the bosses their own
 tables' blows, the wrestler's among them. Played side by side with that game on its own scripts, a player loses about
 as much life a hit as there, and is knocked out about as often. (Before, those enemies took a Foot soldier's blow,
-two bars every third hit: half or less of that game's.) The turtle game's own Foot soldiers there keep theirs.
+two bars every third hit: half or less of that game's.) The turtle game's own Foot soldiers there keep theirs. The
+bars come off as the blow lands, and the blow counts once toward the turtle game's three that knock a turtle down,
+as a Foot soldier's does: a turtle flinches at the first two of a goon's ordinary blows and goes down at the third,
+as a player there does (the things' and the doors' knock down every other one, as before); an extra character
+reacts as in its own game (*The characters*).
 
 At an area's end, players 5 to 8 go out with the four, as the game takes its four out (`src/scenes/area_exits.c`,
 each of its loops over the four's turtles going on to theirs, `next_seat_object`): they walk to the spot and
@@ -368,7 +408,19 @@ with a burger, two men in hats, a pig in a window). Two of its things to throw l
 bluebird comes. Its
 title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
 
-It starts and ends as that game's stage: the family jumps in from the left, and after its boss the players stop
+It starts and ends as that game's stage. It starts with **its opening** (that game's `stage_1_events`, its story
+scripts 38 to 3E; `src/objects/mod_goon.c`'s `springfield_opening`), 161 frames before its play, the screen still:
+the whole family stands outside the jewellers, startled, Homer sitting dazed where Smithers knocked him down;
+Smithers stands with Maggie, a man in a suit at each side of him, and Grampa, Patty and Selma stand about. Patty and
+Selma walk off; one of the players calls "MAGGIE!" (the line over them, their voice), Homer falls flat, the family
+stands, Smithers runs off to the right with Maggie, the men after him, those of the family nobody plays walk off to
+the left, and Grampa goes. Then the players have their characters where the family stood (a turtle in the place of
+the family member of its seat). The players, their markers and the turtle game's coming in are out of sight
+meanwhile, and the stage's enemies, the Foot soldiers and the HURRY UP wait for its end. Its looks are its own
+block's (the mod's type 112, their shadows as this game's; Grampa, Patty and Selma in the show's colours, as in the
+ending: his pink sweater, lavender trousers and dark red slippers, their lavender hair, Patty's red dress and Selma's
+blue one with her pink necklace and earrings) and those of Channel 6's closing scenes and the power plant's.
+`TMNT_NO_OPENING=1` leaves it out (the checks whose Springfield scripts are timed from the stage's start use it). After its boss the players stop
 and its closing scene plays (Smithers gets away with Maggie in the Krusty balloon, which rises up the screen to
 its tune) before the next stage follows. Its boss, the wrestler, comes when the screen is at the bridge, with his tune, as there: down from above in
 his suit under a lighting rig, which stays hanging; his suit torn off, he drops, gets up and taunts. He walks at a
@@ -938,9 +990,11 @@ the goons, the blows and the boxes are this game's; the stage around them is tha
   goes in a puff once it has been to them all, or as soon as the camera moves. A player stuck where the screen
   waits for him (walking into a wall at a stage's foot) is moved on so, as there; without it such a stage stood
   still for good. Its pictures are that game's (the set AE, the mod's type 111). `TMNT_NO_HURRY_UP=1` leaves it out.
-- **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand: up at 7.5 a
-  frame, however long the button is held, under a gravity of 0.25; 116 high and 59 frames in the air, where the
-  turtle game's is 57 high), so the awnings are in reach. The jump kick and the attacks in the air keep their own.
+- **Its jump:** on these stages every character, a turtle too, jumps that game's jump (player_stand, player_jump: up
+  at 7.5 a frame under a gravity of 0.25, three times that once the button is let go after its fourth frame; held,
+  116 high and 60 frames in the air, where the turtle game's is 57 high; a press alone 60 high), so the awnings are
+  in reach with jump held. A turtle keeps its somersault at the top; an extra character jumps as there everywhere
+  (*The characters*). The jump kick and the attacks in the air keep their own.
 
 Checked against the original running headless (its own four-player scripts, with RAM dumps): the camera changes
 its record's entry at the same places, ranges over the same heights, and the spawn level and the list's timing
@@ -1221,6 +1275,8 @@ mod/tests/check_stages.sh     plays the other game's stages through on its engin
                               camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
                               to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
+mod/tests/check_opening.sh    Springfield's opening, with four of the other game's characters and with a turtle: its MAGGIE!
+                              81 frames on, its end 160 after its start, and no enemy of the stage's before it
 mod/tests/check_team.sh       the team-ups: each of the four moves made by its pair (team_up.txt), and a pair's blows on
                               enemies (team_enemies.txt)
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
@@ -1243,6 +1299,11 @@ mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8, fo
                               at level 1; one teaming up with a player's Marge on Springfield, and none going to team
                               up as a turtle or with a player's turtle; and one in SPLINTER WAY using its three
                               continues and no more (console_cpu_way.txt, cpu_way_lives.txt)
+mod/tests/check_moves.sh      the extra characters' own moves (TMNT_MOVES_LOG): Lisa's reactions to Springfield's goons
+                              (reeling, on her back, the third blow knocking her down, up again), none a turtle's, and a
+                              turtle's first blow there a flinch; her full jump and her shortest (moves_jumps.txt: 60
+                              frames and 116 high, 34 and 60); her attack turning to an enemy beside her and throwing
+                              none, where Leonardo throws one (moves_attack.txt)
 ```
 
 To change which animation shows for a move, edit `mod/tools/mapping.py` and run `mod/build.sh`.
@@ -1266,10 +1327,14 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 ## Known gaps
 
 - The attract mode's demo shows the characters last chosen.
-- Where a character shows a turtle's move with its own sprites, the pairing is by eye; a few reactions (frozen in
-  ice, a defeated player's greyed icon) are stand-ins.
-- The jump's arc is the turtles' on the turtle game's stages (on the other game's it is that game's); the objects
-  to carry and throw have not come over.
+- The extra characters' reactions to what only the turtle game has (its enemies' holds, the manhole, Shredder's ray,
+  the pizza) are the turtle's, with their pictures paired to its by eye, as are its stages' own entries and exits
+  (the manhole, the van, the sewer...) and a defeated player's greyed icon. That game's game over's second sprite is
+  not shown, nor its hit's spark and flash.
+- The other game's enemies, things and bosses show each frame of their animations one tick shorter than there: that
+  game shows a frame for its time and one tick more, as the extra characters now do (`mod/tools/build_simpsons.py`,
+  `ticks`), but `goon_block` still makes them a tick short, so they move and strike a little quicker than there.
+  Making them right changes the bosses' fights, whose code here was set to the quicker frames.
 - The NES look has no pictures of the NES turtle getting up, holding an enemy overhead, held, burnt or dazed: it
   shows what is nearest (flinching, sitting, a swing). The NES combo has two swings, so a turtle's three ground
   attacks show those two. Its sounds are five; the NES game's others (its jump has none)

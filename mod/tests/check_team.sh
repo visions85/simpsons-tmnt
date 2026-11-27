@@ -4,6 +4,7 @@
 #   Marge and Homer (move 0) and Bart and Lisa (move 1) must team up and part when their 480 frames are over;
 #   Marge and Bart (move 2) must team up, swing the kid and throw it; Homer and Lisa (move 3) must team up, strike
 #   and dive. And Marge and Homer among Springfield's enemies (mod/tests/team_enemies.txt): their blows must land.
+# Played without Springfield's opening (TMNT_NO_OPENING): the scripts' frames are counted from the stage's start.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
 tmnt=$(dirname "$(dirname "$here")")/tmnt-port
@@ -13,7 +14,7 @@ cd "$tmnt" || exit 1
 # run NAME CHARACTERS SCRIPT [EMPTY]
 run() {
 	if [ -n "$4" ]; then export TMNT_STAGE_EMPTY=1; else unset TMNT_STAGE_EMPTY; fi
-	TMNT_STAGE=1 TMNT_NO_FOOT=1 TMNT_CHARACTERS=$2 TMNT_GOONS_LOG=1 build/bin/tmnt_game_headless \
+	TMNT_NO_OPENING=1 TMNT_STAGE=1 TMNT_NO_FOOT=1 TMNT_CHARACTERS=$2 TMNT_GOONS_LOG=1 build/bin/tmnt_game_headless \
 		--script "$here/$3" --frames 1900 2>&1 >/dev/null | grep -E "^team |hit: blow" > "$results/$1"
 }
 run marge_homer 6,7 team_up.txt 1 &

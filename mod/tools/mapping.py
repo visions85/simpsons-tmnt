@@ -112,8 +112,8 @@ HELD_RAISE = {}
 
 # ---- The characters' own moves (what the Simpsons program's tables say; the four characters share them) ----
 # The attack moves on the ground that play as they do in their own game: the turtle's move number, the animation,
-# and its attack box on the frames from its first strike on (how far in front its middle is, and half its width:
-# player_attack_boxes, by the move's state). Their frames and how long each shows are the animation's own.
+# and its attack box on the frames the animation marks as its hits (how far in front its middle is, and half its
+# width: player_attack_boxes, by the move's state). Their frames and how long each shows are the animation's own.
 NATIVE_ATTACKS = {
     0: (53, 18, 18),            # the swing (state 09)
     1: (54, 18, 18),            # the second swing (state 0A)
@@ -121,28 +121,46 @@ NATIVE_ATTACKS = {
     4: (56, 0, 36),             # the combo's last move (state 0C)
 }
 ATTACK_DEPTH, ATTACK_HEIGHT_FROM, ATTACK_HEIGHT = 4, 28, 16      # (the turtles' own, for every attack on the ground)
+# An extra character's own box there, one for its blows and for the blows on it (objects/collisions.c, boxes_overlap):
+# 6 deep (half), 48 high from its feet (its middle 24 up, half of it 24); a blow's box keeps that depth and height, its
+# width and place the move's. The jump attacks' box is 4 deep (player_start_jump_attack)
+OWN_DEPTH, OWN_HEIGHT_FROM, OWN_HEIGHT, AIR_DEPTH = 6, 24, 24, 4
 # The combo while its swings land: the swing, the second swing, the third move, three times over, the last time
 # ending on the last move (object_1c_move_steps: 0 1 2 0 1 2 0 1 2 3). As the turtle game keeps a combo: three
-# moves each, by the round (the fourth is never taken); then the same with the turtle's attack behind it (move 3)
-# second, when an enemy is behind
+# moves each, by the round (the fourth is never taken). There is no attack behind there: with an enemy behind, the
+# same (src/objects/mod_moves.c turns the character to it as it strikes, as there)
 COMBOS = ([0, 1, 2], [0, 1, 2], [0, 1, 4], [0, 1, 2],
-          [0, 3, 1], [0, 3, 1], [0, 3, 4], [0, 3, 1])
+          [0, 1, 2], [0, 1, 2], [0, 1, 4], [0, 1, 2])
 # Walking: 2 pixels a frame every way (player_walk_velocities), as the turtle game keeps its speeds (across, across
 # on a diagonal, up or down, up or down on a diagonal), in 256ths of a pixel
 WALK_SPEEDS = (512, 512, 512, 512)
 
-# The attacks in the air (the turtle's moves 8 to 11), the same way, but the animation runs to its strike frame and
-# stays on it until the character lands. The last value is the strike frame where the animation marks none.
+# The attacks in the air (the turtle's moves 8 to 11): the animation's frames as there, with the box on every frame
+# (when it strikes is the runtime's, as there: src/objects/mod_moves.c). The last value is the strike frame where the
+# animation marks none (a weapon's: how long until it strikes)
 #   8        both buttons: the jump kick (its box from the kick's own code: 16 wide, 8 in front)
-#   9, 10    an attack from high in a jump: the dive forward (the box of state 06)
-#   11       an attack from low in a jump: the hop (the box of state 07)
+#   9, 10    an attack from high in a jump, 11 from low: the plain swing's animation in the air (09's, C5: 69; every
+#            third and with left or right held 0A's, C6: 70, which mod_moves.c shows in its place), 8 wide, 8 in
+#            front (player_start_jump_attack)
 NATIVE_AIR = {
     8: (57, 8, 16, {'homer': 6, 'bart': 3, 'lisa': 4}),
-    9: (69, 18, 22, None),
-    10: (69, 18, 22, None),
-    11: (70, 32, 24, None),
+    9: (69, 8, 8, None),
+    10: (70, 8, 8, None),
+    11: (69, 8, 8, None),
 }
 AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD = 12, 16, 120        # (the turtles' own box heights in the air)
+# The swung weapons' boxes there (player_attack_boxes, states 6 and 7: player_start_swing): how far in front, half
+# the width
+WEAPON_BOXES = {6: (18, 22), 7: (32, 24)}
+
+# The extra characters' own animations, as that game shows them (mod/tools/build_simpsons.py, own_moves_block): its
+# animation numbers 0 to OWN_ANIMATIONS - 1. Standing and walking (and with a weapon in hand, its standing, walking
+# and jumping) in place of the turtle's, for the turtle's slots that show them (OWN_SLOTS); the jump's three, the
+# idle one, held, the game over and the blows' reactions for src/objects/mod_moves.c
+OWN_ANIMATIONS = 96
+OWN_SLOTS = ((0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (1, 0), (1, 1), (1, 2), (1, 3))
+OWN_MOVES = (0, 1, 2, 3, 4, 5, 47, 63, 78) + tuple(range(80, 96))
+OWN_ARMED = (0, 1, 2, 3, 4, 5)          # (the numbers a weapon's set has its own of: standing, walking, the jump's)
 
 # ---- The attract mode's profiles ----
 # The Simpsons program's profile texts (the extractor's profile_texts_N sections) that are each character's pages,
@@ -406,7 +424,29 @@ MOES_ROWS.update({(0x9E, number): {10: (9, 2)} for number in (0x06, 0x00, 0x01, 
 SMITHERS_ROW = (7, 15)
 SMITHERS_COLOURS = ('78f088', '5d653d', '505050', '8890a0', '50b8f8', 'd83838', '5c468b', 'f8f8f8',
                     'c09850', '5e8688', 'f08830', '101878', '8c7263', 'f0d010', 'b03030', '202020')
-SMITHERS_BOSS_ROW = (12, 9)     # (... and as the power plant's boss, in its page: see MORE_ROW_COLOURS)
+SMITHERS_BOSS_ROW = (12, 9)
+# Grampa in the show's colours, not that game's (a pink sweater, not green; lavender trousers, not blue; dark red
+# slippers, not tan), in a row of his own (GRAMPA_ROW: Butte's page's last, which its palette set leaves black), from
+# Springfield's row 0 (his there). That game gives his shoes' tan to the lines in his face and hands too: his sprites'
+# pens are split by what they touch (build_simpsons.py's grampa_pens), his shoes (touching no skin) to pen 5, here
+# dark red. Its pens: clear, his skin, the lines in it, outline, blue, his shoes, his sweater, cyan, blue, green,
+# white, grey, his trousers, yellow, red, shadow
+GRAMPA_ROW = (10, 15)
+GRAMPA_COLOURS = ('9060b0', 'f8d810', 'c09850', '505050', '5090e0', '801818', 'e8a8a0', '00c0f8',
+                  '0090f0', '80b050', 'f8f8f8', 'c8c8c8', 'a8a8c8', 'c8a810', 'b03030', '000000')
+# ... and Patty and Selma (C9's 00, 01 and 02, 03), each in a row of her own in that page (PATTY_ROW, SELMA_ROW), from
+# Springfield's row 0 too: their hair lavender grey, not blue (pen 8); Patty's dress and shoes red, not light blue
+# (4), her necklace a darker red (5); Selma's dress and shoes light blue, not dark (12), her necklace and earrings
+# pink, not red and green (5, 9)
+PATTY_ROW, SELMA_ROW = (10, 13), (10, 14)
+PATTY_COLOURS = ('9060b0', 'f8d810', 'c09850', '505050', 'e04868', 'b02040', 'a0d878', '00c0f8',
+                 'a8a8d8', '80b050', 'f8f8f8', 'c8c8c8', '2060b8', 'c8a810', 'b03030', '000000')
+SELMA_COLOURS = ('9060b0', 'f8d810', 'c09850', '505050', '5090e0', 'f088a0', 'a0d878', '00c0f8',
+                 'a8a8d8', 'f088a0', 'f8f8f8', 'c8c8c8', '48a8e0', 'c8a810', 'b03030', '000000')
+# (the rows of the show's colours made from Springfield's row 0, that game's colours of theirs there: COLORS ORIGINAL)
+SHOW_ROWS = {GRAMPA_ROW: GRAMPA_COLOURS, PATTY_ROW: PATTY_COLOURS, SELMA_ROW: SELMA_COLOURS}
+TWINS_ROWS = {(0xC9, 0x00): {0: PATTY_ROW}, (0xC9, 0x01): {0: PATTY_ROW}, (0xC9, 0x02): {0: SELMA_ROW},
+              (0xC9, 0x03): {0: SELMA_ROW}}     # (... and as the power plant's boss, in its page: see MORE_ROW_COLOURS)
 # Krustyland's closing scene (that game's story scripts 2C to 2F, 44 to 4B and 68 to 6A, src/objects/mod_goon.c's KC_):
 # Smithers with Maggie leaping and under his umbrella; a puff of dust; the stage's broken planks (seven); and the
 # little bits that fly off it: bolts tumbling, three chips, one chip, a scrap, a chunk
@@ -919,7 +959,7 @@ MORE_GOONS = (
     # pictures' pieces (13's 00 to 04, in its set 8F's rows, put in the stage's page's 6 and 8: MORE_SET_ROWS), Patty
     # and Selma (C9) and Grampa (CA), in the family's row
     dict(kind=0x10, table_size=1, page=12, strikes={}, flying={}, gaps=True,
-         set_rows={0x11: {0: (0, 0)}, 0xC9: {0: (0, 0)}, 0xCA: {0: (0, 0)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)},
+         set_rows={0x11: {0: (0, 0)}, **TWINS_ROWS, 0xCA: {0: GRAMPA_ROW + ('grampa',)}, 0x13: {6: (12, 6), 13: (12, 8)}, 0x14: {6: (12, 5)},
                    **{(0x14, number): {6: (12, 5, 'bart_behind')} for number in (0x00, 0x01, 0x02, 0x04)}},
          extras=tuple((kind, number, None) for kind, number in POWER_PLANT_END)),
     # ... and the bomb Smithers leaves lying for the players to throw back at him, a thing to throw as Krustyland's
@@ -938,6 +978,20 @@ MORE_GOONS = (
     dict(kind=0xAE, table_size=1, strikes={}, flying={}, gaps=True,
          extras=((0xAE, 0, None), (0xAE, 1, None), (0xAE, 2, None), (0xAE, 3, None), (0xAE, 4, (0, 0x18, 0, 0x40, 0x10)),
                  (0x04, 0, None))),
+    # Springfield's opening (that game's stage_1_events: story script 38 and those it starts, 39 to 3E;
+    # src/objects/mod_goon.c's SO_), the mod's type 112, in Springfield's palette (page 6): the family startled (each
+    # one's 1E, by its set: Marge, Homer, Bart, Lisa), Homer sitting dazed (68), Smithers standing with Maggie (9C's 07)
+    # the men in suits standing and running (80's 00, 01: in the goons' row, the first page's 4) and Patty, Selma and
+    # Grampa standing and walking (C9's 00 to 03, CA's 00, 01: each in a row of the show's colours, GRAMPA_ROW,
+    # PATTY_ROW, SELMA_ROW); their shadows, that game's shadow pen, drawn as this game's (not black). The scene's other
+    # looks are other blocks': Channel 6's closing scenes' (98) and the power plant's (99)
+    dict(kind=0x10, table_size=1, page=6, strikes={}, flying={}, gaps=True, extra_shadows=True,
+         set_rows={0: {0: (0, 0)}, 1: {0: (0, 0)}, 2: {0: (0, OWN_ROWS[2][0], 'bart')}, 3: {0: (0, 0)},
+                   0x9C: {3: SMITHERS_ROW + ('smithers',)}, 0x80: {4: (0, 4)}, 0xCA: {0: GRAMPA_ROW + ('grampa',)},
+                   **TWINS_ROWS},
+         extras=((0x00, 0x1E, None), (0x01, 0x1E, None), (0x02, 0x1E, None), (0x03, 0x1E, None), (0x01, 0x68, None),
+                 (0x9C, 0x07, None), (0x80, 0x00, None), (0x80, 0x01, None), (0xC9, 0x00, None), (0xC9, 0x01, None),
+                 (0xC9, 0x02, None), (0xC9, 0x03, None), (0xCA, 0x00, None), (0xCA, 0x01, None))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 

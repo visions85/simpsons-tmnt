@@ -27,6 +27,8 @@ import simpgfx as G
 from mapping import MAPPING, CHARACTERS, KEEP_OTHERS, HELD_RAISE, SHADOW_LOOKS
 from mapping import NATIVE_ATTACKS, ATTACK_DEPTH, ATTACK_HEIGHT_FROM, ATTACK_HEIGHT, COMBOS, WALK_SPEEDS
 from mapping import NATIVE_AIR, AIR_HEIGHT_FROM, AIR_HEIGHT, AIR_HOLD, PROFILE_PAGES, EXTRA_PROFILES, PROFILES_MAX
+from mapping import OWN_DEPTH, OWN_HEIGHT_FROM, OWN_HEIGHT, AIR_DEPTH, WEAPON_BOXES
+from mapping import OWN_ANIMATIONS, OWN_SLOTS, OWN_MOVES, OWN_ARMED
 from mapping import BEST_PLAYERS_TINTS
 from mapping import GOON_KIND, GOON_BEHAVIOUR, GOON_BEHAVIOUR_SIZE, GOON_STRIKE_WAITS, GOON_SETUP, GOON_STRIKES, GOON_BODY_BOX
 from mapping import HELD_SLOT, GOON_JUMP_CHANCES, GOON_RANK_BASE, GOON_RANK_PLAYERS
@@ -37,6 +39,7 @@ from mapping import FOOD_KIND, FOODS, FOOD_HIT_KINDS, PICKUP_VITALITY, FOOD_MOVE
 from mapping import TEAM_ANIMATIONS, TEAM_BOXES
 from mapping import THROW_AWAY, TAKING, STUMBLE, STUMBLE_FRAMES, EFFECT_SAMPLES, SOUND_PROGRAM, SOUND_SAMPLES, MORE_GOONS, GOON_FLYING, STAGE_PAGES
 from mapping import MORE_PAGES, MORE_SET_ROWS, MORE_ROW_COLOURS, SMITHERS_FLASH_THEIRS, SMITHERS_BOSS_ROW, MORE_ROW_PENS
+from mapping import SHOW_ROWS
 from mapping import PLAYER_MOVES, PLAYER_JUMP_ATTACKS, SMITHERS_ROW, SMITHERS_COLOURS, OWN_ROWS, OWN_TEAM_UPS, ROW_COLOURS, ROW_COPIES, SET_ROWS
 
 DATA_BASE = 0x200000
@@ -199,6 +202,17 @@ def pen_areas(im, pen):
                     elif im[c, d] != pen:
                         about.add(int(im[c, d]))
         yield area, about
+
+
+def grampa_pens(im):
+    """Grampa's sprite's pens for his row of the show's colours (GRAMPA_COLOURS): that game's tan (2) is his shoes'
+    and the lines in his face and hands; his shoes (an area of it touching no skin, 1) to a pen of their own (5)"""
+    out = im.copy()
+    for area, about in pen_areas(im, 2):
+        if 1 not in about:
+            for a, b in area:
+                out[a, b] = 5
+    return out
 
 
 def smithers_pens(im):
@@ -365,7 +379,7 @@ def bart_behind_pens(im, ys, xs, marks):
 
 FRAME_SPLITS = {'barney': (barney_pens, None), 'skinner': (skinner_pens, (11, 4)),      # (how, and the eyes it wants)
                 'bart_behind': (bart_behind_pens, None)}
-PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9, wheels=False),
+PEN_SPLITS = {'smithers': lambda im: smithers_pens(im), 'grampa': lambda im: grampa_pens(im), 'bart_cliff': lambda im: bart_pens(im, shading=9, wheels=False),
               'bart': lambda im: bart_pens(im), 'milhouse': milhouse_pens}
 # The bonus stages' results' signs for places 5 to 8, which that game has not (it has four players): its 4TH sign
 # (kind 0E's 8E: '4T' a sprite of 32 by 16, 'H' another) with its '4' (that sprite's left 16 columns) that game's
@@ -494,6 +508,29 @@ def convert_list(cells, bank, sprs, rows=None, page=0, shadow=False):
             out.append(struct.pack('>BBBBhh', SIZE_CODE[(pw, ph)] << 5 | (code >> 8) & 0x1F, code & 0xFF, colour,
                                    (0x80 if flip_x else 0) | (0x40 if flip_y else 0) | part, sx, -sy))
     return out
+
+
+def ticks(f):
+    """How long a frame of the other game's shows there: its time and one tick more (its animate_object sets the
+    count as the frame comes and counts it down only from the next tick, the frame going once it is 0), at most 255"""
+    return min(255, f['time'] + 1)
+
+
+def own_ending(sp, bank, animations, number, count):
+    """Where an animation of the other game's goes on from once it has shown its last frame, by its end record: the
+    frame it goes round to, or None where it ends there (or goes on to another animation, which the code there and
+    here starts in its place)"""
+    if number >= len(animations):
+        number = 0
+    raw = Sp.frames(sp, bank, animations[number])
+    if not raw or not raw[-1]['end']:
+        return None
+    head, to = raw[-1]['raw'][0], raw[-1]['raw'][1]
+    if head & 1 and to < count:
+        return to
+    if not head & 1 and to == number:
+        return 0
+    return None
 
 
 def source_frames(sp, bank, animations, number):
@@ -675,7 +712,7 @@ def typed_text(lines, column):
 def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, table_size=None, strikes=None,
                charge=None, waits=None, far_waits=None, throw=0x2B, extras=(), rows=None, page=0, numbers=None, flying=None,
                marks=(), tables=None, marked=None, tails=(), only=(), body_box=GOON_BODY_BOX, bodies=None,
-               set_rows=None, shadows=False, gaps=False):
+               set_rows=None, shadows=False, gaps=False, extra_shadows=False):
     """The goon for the turtle game, at 'base': how many animations, their addresses, then the Simpsons program's
     behaviour record, its strike waits by the players and its life, then the animations themselves as the turtle
     game plays one (a frame: its time, sprites, body box, and an attack box from the animation's event on where
@@ -683,7 +720,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
     body box is 'body_box', or for the animations 'bodies' names (by their number in the block) the one it gives;
     'set_rows' gives the rows (as 'rows') for the extras of a set it names, by the set's kind, or of one animation of
     it, by its kind and number; with 'shadows', the set's own animations have their shadows in their frames (that
-    game's shadow pen, among a sprite's others), drawn as this game's shadows"""
+    game's shadow pen, among a sprite's others), drawn as this game's shadows; with 'extra_shadows', the extras'
+    too"""
     kind, behaviour, setup = kind or GOON_KIND, behaviour or GOON_BEHAVIOUR, setup or GOON_SETUP
     strikes = GOON_STRIKES if strikes is None else strikes
     waits = GOON_STRIKE_WAITS if waits is None else waits
@@ -744,7 +782,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         addresses.append(base + head + len(body))
         places = []
         for i, f in enumerate(shown):
-            shadow = (bank_f, address) in shadow_sets or ('any' if shadows and number < len(set_animations) else False)
+            shadow = (bank_f, address) in shadow_sets or ('any' if (shadows and number < len(set_animations))
+                                                          or (extra_shadows and number >= len(set_animations)) else False)
             key = (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())), shadow)
             if key not in lists:
                 lists[key] = convert_list(cells, bank, Sp.sprites(sp, bank_f, f['sl'], f['n']), rows_of[number], page, shadow) \
@@ -769,7 +808,8 @@ def goon_block(sp, cells, bank, base, p, kind=None, behaviour=None, setup=None, 
         for i, f in enumerate(shown):
             lists.setdefault(('at', number, i), (places[i], (bank_f, f['sl'], f['n'], tuple(sorted((rows_of[number] or {}).items())),
                                                              (bank_f, address) in shadow_sets
-                                                             or ('any' if shadows and number < len(set_animations) else False))))
+                                                             or ('any' if (shadows and number < len(set_animations))
+                                                                 or (extra_shadows and number >= len(set_animations)) else False))))
     if len(body) & 1:
         body += b'\0'
     # the sprite lists after the animations, and each frame pointed at its own
@@ -998,50 +1038,155 @@ def build_set(p, sp, cells, bank, name, simpsons_kind, turtle, base, weapon=None
             copy[frame - start + 1] = count - 1
             struct.pack_into('>I', copy, frame - start + 2, base + offset)
             chosen[frame] = True
-    # the attacks that play as in the character's own game: every frame of the animation for as long as it
-    # shows there, the attack box from its first strike frame on; the set's table of attacks points at them
-    attacks_table = T.u32(p, start + 4 * 3)
-    body_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
-    moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
-    moves += [(move, number, box_x, box_half, strikes, True) for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
-    if weapon:          # every one of them the weapon's swing or throw; its reach is the strike frame's (below)
-        moves = [(move, use, None, WEAPON_HALF, None, in_air) for move, _, _, _, _, in_air in moves]
+    # how far into the weapon's use it strikes or throws (the attacks as there are the character's own animations:
+    # own_moves_block)
     use_delay = 0
-    for move, number, box_x, box_half, strikes, in_air in sorted(moves):
-        source = source_frames(sp, bank_s, animations, number)
+    if weapon:
+        source = source_frames(sp, bank_s, animations, use)
         marked = [i for i, f in enumerate(source) if f['flip']]
-        strike = marked[0] if marked else len(source) - 1
-        if strikes and name in strikes:
-            strike = min(strikes[name], len(source) - 1)
-        if weapon:
-            use_delay = sum(max(1, f['time']) for f in source[:strike])
-            pens, _, ox, _ = G.compose(cells, Sp.sprites(sp, bank_s, source[strike]['sl'], source[strike]['n']))
-            box_x = max(WEAPON_HALF, pens.shape[1] - ox - WEAPON_HALF)      # (as far as the frame reaches forward)
-        if in_air:                                   # up to its strike, which it holds until it lands
-            source = [dict(f) for f in source[:strike + 1]]
-            source[-1]['time'] = AIR_HOLD
-        records = bytearray()
-        for i, f in enumerate(source):
-            key = (f['sl'], f['n'], b'', b'', None)
-            if key not in lists:
-                entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
-                lists[key] = (end - start + len(tail), len(entries))
-                tail += b''.join(entries)
-            offset, count = lists[key]
-            records += struct.pack('>BBI', max(1, f['time']), count - 1, base + offset) + body_box
-            if i >= strike and weapon not in WEAPONS_NO_BLOW:
-                records += struct.pack('>hhhhh', ATTACK_DEPTH, box_x, AIR_HEIGHT_FROM if in_air else ATTACK_HEIGHT_FROM,
-                                       box_half, AIR_HEIGHT if in_air else ATTACK_HEIGHT)
-            else:
-                records += struct.pack('>h', -1)
-        records += b'\0\0'                           # (the animation ends: the attack is over)
-        if len(tail) & 1:
-            tail += b'\0'
-        struct.pack_into('>I', copy, attacks_table + 4 * move - start, base + (end - start) + len(tail))
-        tail += records
+        use_delay = sum(ticks(f) for f in source[:marked[0] if marked else len(source) - 1])
     if len(tail) & 1:
         tail += b'\0'
     return bytes(copy + tail), start, end, len(runs), len(lists), use_delay if weapon else 0
+
+
+def own_moves_block(p, sp, cells, bank, base):
+    """The extra characters' own animations as their game shows them (src/objects/mod_moves.c, runtime/src/
+    mod_characters.c): each frame for as long as it shows there (ticks), going round or ending as there (own_ending).
+    At 'base': for each character, its set and then its sets with each weapon in hand (WEAPONS), the address of the
+    set's table:
+      OWN_ANIMATIONS addresses, by the other game's animation number (0 where it has not been made): for the set
+        without a weapon OWN_MOVES, for one with a weapon OWN_ARMED, each that number's animation with the weapon in
+        hand (armed); these with the turtle's standing body box and no blow's box;
+      how many pairs, and the pairs (12 bytes): a slot of the turtle's set (its routine and state, 16 bits, and 16 of
+        nothing), the turtle's animation there, and the character's own that shows in its place. The slots of
+        OWN_SLOTS (standing and walking: the slot's choice in MAPPING, as build_set takes it), and the attacks
+        (routine 3): the moves of NATIVE_ATTACKS on the ground, their box on the frames the animation marks as its
+        hits (player_ground_attack), and of NATIVE_AIR in the air, their box on every frame (when it strikes is the
+        runtime's, as there); with a weapon in hand every one of them the weapon's use (WEAPON_USE), the swing's box
+        there (WEAPON_BOXES), in the air its strike held until it lands.
+    Then the records and their sprite lists."""
+    global g_own
+    sets = 1 + len(WEAPONS)
+    out = bytearray(4 * len(CHARACTERS) * sets)
+    body = bytearray()
+    head = len(out)
+    lists = {}
+    for index, (name, simpsons_kind, turtle) in enumerate(CHARACTERS):
+        g_own = own_row(sp, cells, simpsons_kind)
+        _, slots, runs, _ = walk_set(p, SET_STARTS[turtle], turtle)
+        stand = runs[slots[(0, 0)]][0]
+        body_box = p[stand + 6:stand + 8]
+        attack_box = p[runs[slots[(3, 0)]][0] + 6:runs[slots[(3, 0)]][0] + 8]
+        bank_s, table = Sp.anim_set(sp, simpsons_kind)
+        animations = Sp.anim_table(sp, bank_s, table)
+
+        def list_of(f):
+            """the sprite list of a frame (made once), and how many sprites it has"""
+            key = (simpsons_kind, f['sl'], f['n'])
+            if key not in lists:
+                entries = convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
+                if len(body) & 1:
+                    body.append(0)
+                lists[key] = (base + head + len(body), len(entries))
+                body.extend(b''.join(entries))
+            return lists[key]
+
+        def records(frames, ending, boxes, box_of_frames):
+            """an animation's records, put in the body: its address"""
+            for f in frames:
+                list_of(f)
+            if len(body) & 1:
+                body.append(0)
+            at = base + head + len(body)
+            made, places = bytearray(), []
+            for i, f in enumerate(frames):
+                lists_at, count = list_of(f)
+                places.append(len(made))
+                made += struct.pack('>BBI', ticks(f), count - 1, lists_at) + box_of_frames
+                made += struct.pack('>hhhhh', *boxes[i]) if boxes[i] else struct.pack('>h', -1)
+            made += struct.pack('>BBI', 0, 1, at + places[ending]) if ending is not None else b'\0\0'
+            body.extend(made)
+            return at
+
+        made = {}
+
+        def own(number):
+            """the address of the character's own animation 'number' (made once), with no blow's box"""
+            if number not in made:
+                if number >= len(animations):
+                    made[number] = 0
+                else:
+                    frames = source_frames(sp, bank_s, animations, number)
+                    made[number] = records(frames, own_ending(sp, bank_s, animations, number, len(frames)),
+                                           [None] * len(frames), body_box)
+            return made[number]
+
+        def attack(number, box_x, box_half, strikes, in_air, move, weapon):
+            """an attack's own animation, its box on the frames it strikes on"""
+            frames = source_frames(sp, bank_s, animations, number)
+            ending = own_ending(sp, bank_s, animations, number, len(frames))
+            marked = [i for i, f in enumerate(frames) if f['flip']]
+            strike = marked[0] if marked else len(frames) - 1
+            if strikes and name in strikes:
+                strike = min(strikes[name], len(frames) - 1)
+            depth = AIR_DEPTH if in_air and move != 8 else OWN_DEPTH
+            if weapon:
+                if weapon in WEAPON_BOXES:              # (the swing's box there)
+                    box_x, box_half = WEAPON_BOXES[weapon]
+                else:
+                    pens, _, ox, _ = G.compose(cells, Sp.sprites(sp, bank_s, frames[strike]['sl'], frames[strike]['n']))
+                    box_x = max(WEAPON_HALF, pens.shape[1] - ox - WEAPON_HALF)      # (as far as the frame reaches)
+                depth = OWN_DEPTH
+                if in_air:                              # (up to its strike, which it holds until it lands)
+                    frames = [dict(f) for f in frames[:strike + 1]]
+                    frames[-1]['time'] = AIR_HOLD
+                    ending = None
+            boxes = []
+            for i, f in enumerate(frames):
+                if weapon in WEAPONS_NO_BLOW:
+                    live = False
+                elif in_air:
+                    live = i >= strike if weapon else True
+                else:
+                    live = bool(f['flip']) if marked and not weapon else i >= strike
+                boxes.append((depth, box_x, OWN_HEIGHT_FROM, box_half, OWN_HEIGHT) if live else None)
+            return records(frames, ending, boxes, attack_box)
+
+        for set_number, weapon in enumerate((None,) + tuple(WEAPONS)):
+            numbers = OWN_MOVES if weapon is None else OWN_ARMED
+            shown = {number: own(number if weapon is None else number + 8 * (weapon - 3)) for number in numbers}
+            pairs = []
+            for slot in OWN_SLOTS:
+                choice = MAPPING.get(slot, 0)
+                if isinstance(choice, dict):
+                    choice = choice.get(name, choice.get('*', 0))
+                if weapon:
+                    choice = armed(choice, slot, weapon, None)
+                number = choice if isinstance(choice, int) else choice[1] if isinstance(choice[1], int) else None
+                if number is not None and slot in slots and own(number):
+                    pairs.append((slot, slots[slot], own(number)))
+            use = WEAPON_USE_OWN.get((weapon, simpsons_kind), WEAPON_USE.get(weapon))
+            moves = [(move, number, box_x, box_half, None, False) for move, (number, box_x, box_half) in NATIVE_ATTACKS.items()]
+            moves += [(move, number, box_x, box_half, strikes, True)
+                      for move, (number, box_x, box_half, strikes) in NATIVE_AIR.items()]
+            for move, number, box_x, box_half, strikes, in_air in sorted(moves):
+                if (3, move) in slots:
+                    pairs.append(((3, move), slots[(3, move)],
+                                  attack(use if weapon else number, None if weapon else box_x,
+                                         WEAPON_HALF if weapon else box_half, None if weapon else strikes, in_air, move, weapon)))
+            if len(body) & 1:
+                body.append(0)
+            struct.pack_into('>I', out, 4 * (sets * index + set_number), base + head + len(body))
+            table_bytes = bytearray(4 * OWN_ANIMATIONS)
+            for number, at in shown.items():
+                struct.pack_into('>I', table_bytes, 4 * number, at)
+            table_bytes += struct.pack('>I', len(pairs))
+            table_bytes += b''.join(struct.pack('>HHII', slot[0] << 8 | slot[1], 0, turtle_animation, at)
+                                    for slot, turtle_animation, at in pairs)
+            body.extend(table_bytes)
+        g_own = None
+    return bytes(out + body)
 
 
 def pickups_block(p, sp, cells, bank, base, weapon_sets):
@@ -1077,7 +1222,7 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
         bank_s, table = Sp.anim_set(sp, kind)
         frames = [f for f in Sp.frames(sp, bank_s, Sp.anim_table(sp, bank_s, table)[number]) if not f['end']]
         if total is not None:
-            frames[-1] = dict(frames[-1], time=max(1, total - sum(max(1, f['time']) for f in frames[:-1])))
+            frames[-1] = dict(frames[-1], time=max(0, total - sum(ticks(f) for f in frames[:-1]) - 1))
         lists = [convert_list(cells, bank, Sp.sprites(sp, bank_s, f['sl'], f['n'])) or convert_sunk(cells, bank, [], 0)
                  for f in frames]
         if len(body) & 1:
@@ -1085,11 +1230,11 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
         at = base + head + len(body)
         lists_at = at + 10 * len(frames) + 2
         for f, entries in zip(frames, lists):
-            body.extend(struct.pack('>BBI', max(1, f['time']), len(entries) - 1, lists_at) + body_box + struct.pack('>h', -1))
+            body.extend(struct.pack('>BBI', ticks(f), len(entries) - 1, lists_at) + body_box + struct.pack('>h', -1))
             lists_at += 8 * len(entries)
         body.extend(b'\0\0' + b''.join(b''.join(entries) for entries in lists))
         marked = [i for i, f in enumerate(frames) if f['flip']]
-        return at, sum(max(1, f['time']) for f in frames[:marked[0] if marked else len(frames) - 1])
+        return at, sum(ticks(f) for f in frames[:marked[0] if marked else len(frames) - 1])
 
     gravity, x_speed, z_speed = jumping[0][2]
     out = bytearray(struct.pack('>IIIII', len(FOODS), len(jumping), gravity, x_speed, z_speed))
@@ -1664,7 +1809,7 @@ def team_block(p, sp, cells, bank, base):
             places, records = [], bytearray()
             for f, entries in zip(frames, lists):
                 places.append(len(records))
-                records += struct.pack('>BBI', max(1, f['time']), len(entries) - 1, 0) + body_box
+                records += struct.pack('>BBI', ticks(f), len(entries) - 1, 0) + body_box
                 if box and (box_name != 'marked' or f['flip']):
                     records += struct.pack('>hhhhh', box[0], box[1], box[2], box[3], box[4])
                 else:
@@ -1681,7 +1826,7 @@ def team_block(p, sp, cells, bank, base):
                 lists_at += 8 * len(entries)
             body += records + b''.join(b''.join(entries) for entries in lists)
             marked = [i for i, f in enumerate(frames) if f['flip']]
-            times = [max(1, f['time']) for f in frames]
+            times = [ticks(f) for f in frames]
             struct.pack_into('>IHH', out, 8 * (32 * simpsons_kind + number - 0x60), at, sum(times),
                              sum(times[:marked[0]]) if marked else 0)
         g_own = None
@@ -1828,7 +1973,7 @@ def main():
     # still animation each
     # and, after the profiles, the address of the goon's block, that of the things to pick up, and those of the
     # other goons' blocks (MORE_GOONS), and that of the players' blows
-    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4 + 4 + 4)
+    blob = bytearray(RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 4 + 4 + 4 * len(MORE_GOONS) + 4 + 4 + 4 + 4 + 4 + 4)
     profiles = []
     report = []
     global g_own
@@ -1990,6 +2135,17 @@ def main():
     report.append("the turtles' NES look: " + (f"{sum(len(pictures) for pictures, _ in nes)} pictures, "
                                                 f"{sum(bank.taken) - before} cells" if nes else
                                                 "no pictures (mod/build/nes_turtles: mod/tools/nes_turtles.py)"))
+    # ... and, its address after that, the extra characters' own animations (own_moves_block), in the bank's gaps (so
+    # that nothing made before them moves)
+    if len(blob) & 1:
+        blob += b'\0'
+    struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * len(MORE_GOONS) + 20,
+                     DATA_BASE + len(blob))
+    before = sum(bank.taken)
+    bank.gaps = True
+    blob += own_moves_block(p, sp, cells, bank, DATA_BASE + len(blob))
+    bank.gaps = False
+    report.append(f"the extra characters' own animations: {sum(bank.taken) - before} cells more")
     rows = G.palette_rows(simp_assets)
     palette = bytearray()
     for row in rows:
@@ -2073,6 +2229,12 @@ def main():
     for (page, row), colours in MORE_ROW_COLOURS.items():
         palette[(16 * page + row) * 32:(16 * page + row + 1) * 32] = b''.join(
             struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10) for c in colours)
+    # ... and Grampa's, Patty's and Selma's rows of the show's colours (SHOW_ROWS), for COLORS ORIGINAL their row in
+    # Springfield's page (6's 0)
+    for (page, row), colours in SHOW_ROWS.items():
+        at = (16 * page + row) * 32
+        off_rows[(page, row)] = bytes(palette[(16 * 6 + 0) * 32:(16 * 6 + 1) * 32])
+        palette[at:at + 32] = b''.join(word(c) for c in colours)
     # ... and Smithers' row of the show's colours, in its page (SMITHERS_ROW)
     at = (16 * SMITHERS_ROW[0] + SMITHERS_ROW[1]) * 32
     palette[at:at + 32] = b''.join(struct.pack('>H', int(c[0:2], 16) >> 3 | (int(c[2:4], 16) >> 3) << 5 | (int(c[4:6], 16) >> 3) << 10)

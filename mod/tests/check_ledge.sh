@@ -3,7 +3,9 @@
 # (mod/tests/ledge_krusty.txt): a player jumps onto the ticket booths' counters and must stand on them (its floor 0 to
 # 32), then walk off its end and come down (32 to 0). Springfield (mod/tests/ledge_spring.txt): a player jumps onto
 # the restaurant's awning, 80 up (0 to 80), walks off its end (80 to 0), and jumps onto the arcade's canopy, 88 up
-# (0 to 88): the jump on these stages is that game's, 112 high. A turtle and one of the other game's characters.
+# (0 to 88), jump held: the jump on these stages is that game's, 116 high held (60 at the shortest). A turtle and one
+# of the other game's characters.
+# Springfield is played without its opening (TMNT_NO_OPENING): the script's frames are counted from the stage's start.
 # Ends with 1 when a run is not so.
 here=$(cd "$(dirname "$0")" && pwd)
 tmnt=$(dirname "$(dirname "$here")")/tmnt-port
@@ -12,7 +14,7 @@ cd "$tmnt" || exit 1
 krusty=$(TMNT_STAGE=2 TMNT_STAGE_EMPTY=1 TMNT_STAGE_LOG=1 TMNT_CHARACTERS=4 build/bin/tmnt_game_headless \
 	--script "$here/ledge_krusty.txt" --frames 2200 2>&1 >/dev/null | grep "player 0's floor")
 spring() {
-	TMNT_STAGE=1 TMNT_STAGE_EMPTY=1 TMNT_STAGE_LOG=1 TMNT_CHARACTERS=$1 build/bin/tmnt_game_headless \
+	TMNT_NO_OPENING=1 TMNT_STAGE=1 TMNT_STAGE_EMPTY=1 TMNT_STAGE_LOG=1 TMNT_CHARACTERS=$1 build/bin/tmnt_game_headless \
 		--script "$here/ledge_spring.txt" --frames 1800 2>&1 >/dev/null | grep "player 0's floor"
 }
 bad=0

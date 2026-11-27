@@ -4,6 +4,7 @@
 # initials. After it the table must have all eight scores in their places among the table's own (850, 750, 650, 550,
 # 450, 350, then the table's 312 and 257, 250, 206 and 164, then 150: player 1's, 12th), player 8's initials DCA at
 # the top and player 5's B^A fourth, and the game must have gone on to BEST 10 PLAYERS. Ends with 1 when not so.
+# Played without Springfield's opening (TMNT_NO_OPENING): the initials are typed at frames counted from its start.
 #
 #   mod/tests/check_ranking.sh
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,7 +12,7 @@ tmnt=$(dirname "$(dirname "$here")")/tmnt-port
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-TMNT_NO_TEAM=1 TMNT_CHARACTERS=0,1,2,3,4,5,6,7 TMNT_STAGE=1 build/bin/tmnt_game_headless --script "$here/eight_ranking.txt" \
+TMNT_NO_OPENING=1 TMNT_NO_TEAM=1 TMNT_CHARACTERS=0,1,2,3,4,5,6,7 TMNT_STAGE=1 build/bin/tmnt_game_headless --script "$here/eight_ranking.txt" \
 	--frames 10089 --dump 10088 --dump-dir "$results" > /dev/null 2>&1
 python3 - "$results/10088_work_ram.bin" <<'EOF'
 import sys

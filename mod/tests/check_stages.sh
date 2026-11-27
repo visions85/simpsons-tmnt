@@ -16,9 +16,10 @@
 # characters: its elevator's enemies (15 or more), its six floors' plaques going by, a barrel of its corridor broken,
 # its boss, the two gangsters, out of their door, one carrying the other at least once, both beaten, its closing scene
 # (the players through the door), and then what follows it (Moe's Tavern). Moe's Tavern (TMNT_STAGE=5), with the other
-# game's characters: 40 or more enemies from its list, its locks, its things (its toilets' doors opening, its curtain
-# rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera at its
-# record's end, its boss, the football player, coming out, throwing and beaten, its closing scene over, and then the
+# game's characters (mod/tests/butte.txt: its players wander up and down the screen, so that one held off by a
+# wall's corner gets round it): 40 or more enemies from its list, its locks, its things (its toilets' doors opening,
+# its curtain rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera
+# at its record's end, its boss, the football player, coming out, throwing and beaten, its closing scene over, and then the
 # fifth stage. Springfield Butte (TMNT_STAGE=6), with the other game's characters (mod/tests/butte.txt): 40 or more
 # enemies from its list, its locks, its waves over, its camera climbing (up to 24 or more) and at its record's end
 # (1980 across), its tune's eight parts, its things (8 or more come: its tree, whose beehive falls and lets its swarm
@@ -27,10 +28,11 @@
 # scene (Maggie floating in and carried off) and its end scene over, and then the sixth stage. Dreamland
 # (TMNT_STAGE=7), with the other game's characters (mod/tests/butte.txt): 35 or more enemies from its list (its
 # donuts by their three ways in, its men in yellow suits, its saxophones, its devils on clouds), its Marge clouds
-# (6 or more rising, 4 or more beaten), its letters falling in (the star and the seven of MAGGIE!), the flag on its
-# school, its locks, its boss dropping in, through its four forms, its chain out, beaten and gone, the stage over,
-# its closing scene (the dream growing white, the family waking) over, the second bonus stage (its results and the
-# car scene after it), and then the seventh stage (12000 frames more than the others: its boss's fight is long).
+# (3 or more rising and beaten: one rises as a player comes near it, so how many is the players' way's), its
+# letters falling in (the star and the seven of MAGGIE!), the flag on its school, its locks, its boss dropping in,
+# through its four forms, its chain out, beaten and gone, the stage over, its closing scene (the dream growing white,
+# the family waking) over, the second bonus stage (its results and the car scene after it), and then the seventh
+# stage (12000 frames more than the others: its boss's fight is long).
 # Channel 6 (TMNT_STAGE=8), with the other game's characters (mod/tests/butte.txt): 60 or more enemies from its list
 # (its ninjas, 15 or more, one at least by its run and jump up onto the boss's platform; its robot, which brings its
 # tune), its locks, its things (3 or more doors opening, its lift coming down and rising away, Kent Brockman hit, its
@@ -99,7 +101,7 @@ run springfield 1 0,1,2,3 &
 run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
 run forest 3 4,5,6,7 &
 run cemetery 4 4,5,6,7 &
-run moes 5 4,5,6,7 &
+run moes 5 4,5,6,7 butte.txt &
 run butte 6 4,5,6,7 butte.txt &
 run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
 run channel6 8 4,5,6,7 butte.txt $((frames + 4000)) &      # (more: its closing scenes after its boss)
@@ -247,7 +249,7 @@ awk '
 	/the stage is over/ { over = 1 }
 	over && /the camera starts at 0, 0/ { after = 1 }      # (the seventh stage after it: Channel 6)
 	END {
-		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 6 || beaten < 4 \
+		bad = came < 35 || suits < 15 || saxophones < 1 || devils < 1 || !walk || !flight || !drop || risen < 3 || beaten < 3 \
 			|| letters < 8 || !flag || !boss || forms < 4 || !chain || !gone || !white || !wakes || !closing || !bonus_results || !car || !bonus || locks < 7 || !over || !after
 		printf "Dreamland, the other game'"'"'s characters: %s %d enemies from its list (%d men in yellow suits, %d saxophones, %d devils), its donuts %s, %s and %s, %d Marge clouds risen and %d beaten, %d letters, %s, %s, %d of its forms, %s, %s, %s, %s, %d locks, %s, %s\n",
 			bad ? "FAILED" : "passed", came, suits, saxophones, devils, walk ? "walking in" : "NOT WALKING IN",
