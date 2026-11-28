@@ -291,7 +291,7 @@ There:
   (its pauses, at once after 8 of its life), the Dreamland boss (its form sooner, knocked high every fourth hit, its
   ball's climb), Smithers (shorter invulnerability, a bomb a player on his runs), the Burns robot (its quick attacks,
   its speed kept into a lunge and its bombs, a 16th as it aims, stopped as it breaks, its lob every 480 frames, its
-  first form turning 8 a frame, an unshielded swing), and the screen's shake by 2.
+  first form turning 8 a frame, an unshielded swing, its turn back near the screen's top), and the screen's shake by 2.
 - **SCORES**: each enemy gives the Japanese set's points for it (its setup's entry of that set's table: 1 to 200), the
   bosses theirs (3 to 200), past the turtle game's one point.
 - **WEAPON DAMAGE**: a swing 12 of an enemy's 40 (not 8), a shot three times as hard, a weapon let fly twice as fast.
@@ -307,14 +307,30 @@ There:
 - **ITEM BOXES**: the Japanese lists' hidden boxes (24 of them, kept with the rest of that set's things in
   `japanese.bin`), each where its list puts it when the camera comes to it, many up in the air: nothing is seen there
   until a player's blow lands on it (the engine's own test of a blow), then a puff, its sound, and what it holds thrown
-  up out of it to lie: a food or a weapon, as that set's tables say.
+  up out of it to lie: a food or a weapon, as that set's tables say. Its stacks are hidden too: Krustyland's and
+  Dreamland's (behind the moon's eyes) give their two foods at the first blow (that set shows them first and drops
+  them at a second); Butte's leaves its thing to throw, a rock of that set's own pictures. Dreamland's one visible box
+  stands in that set's own picture (made by the converter from its program) and leaves its bomb when broken. Their
+  colours are that set's rows as it has them on the screen with them (from its program, in the extra palette's page
+  11's rows 8 to 10, which nothing else draws with).
 - **ATOMIC BOMBS**: the Japanese lists' bombs (that set's own and Smithers') lie where they put them, as the power plant's
   bomb of Smithers' to pick up and throw (its pictures for both); and a cemetery barrel that set's table marks leaves
   one when broken. Things the lists put further back than the floor reaches lie at its edge.
+- **STRONGBOX**: Butte's strongbox stands where that set's list puts it, in its own pictures; the players work at it
+  with their blows (Homer's count twice, as that set's lift counts his presses), and at the eighth it bursts open and
+  leaves its food (that set's own food 0B, which the World set has not: here the burger, as much life).
+- **LIFE OVER FULL**: food takes life past full on the other game's stages, to 120 (30 bars), and the panels' gauge is
+  that set's: 95 steps in three bars, the second and third over the last in that set's colours for them (its fixed
+  layer's palettes 1 and 2's pens 10 and 12, in two rows of the panels' own, so that the seats' rows and their
+  portraits keep theirs). (The turtle game's own boxes still show 10 bars at most.)
+- **LIFE BONUS**: at a stage's end (all but the forest's and the power plant's, as that set counts) VITAL BONUS over
+  the stage in that game's font and each player's life left counted into its score, a point for every 2 of a life of
+  40, with that set's sound for it (its effect 3B, its patches from its sound program, on the crossover's sound board).
+- **ENDING CAST**: at the power plant's reunion the Japanese set's seven more run in from the left and stop among the
+  family: Sherri and Terri, Nelson, Principal Skinner, Milhouse, Santa's Little Helper and Snowball II, from that
+  set's table, in the colours of that set's scene there. Their pictures are made by the converter as the goons' are,
+  into `japanese.bin`'s own block, their cells after all the others' (so that nothing of the World build's moves).
 - Already the Japanese set's way there: LIFE REFILL, GAME ENDS, CHARACTER CHOICE (the crossover's own choice).
-- Not there yet: the visible box (Dreamland's), the stacks, the strongbox, the VITAL BONUS count, LIFE OVER FULL, the
-  ending's cast and the Burns robot's turn back near the screen's top: they need that set's own pictures (or panels)
-  converted for the turtle game.
 
 **The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
 place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best

@@ -8,8 +8,10 @@ def place(bank, cpu):
     if cpu >= 0x8000: return 0x78000 + cpu - 0x8000
     return bank * 0x2000 + cpu - 0x6000
 def r16(p, a): return (p[a] << 8) | p[a + 1]
+SET_TABLES = (0x7E591, 0x7E5BB)        # (animation_sets, animation_sets_high: the World program's; simpjapan.py swaps in
+#                                          the Japanese program's while it makes its pictures)
 def anim_set(p, kind):
-    t = 0x7E591 if kind < 0x80 else 0x7E5BB
+    t = SET_TABLES[0] if kind < 0x80 else SET_TABLES[1]
     bank, idx = p[t + 2 * (kind & 0x7f)], p[t + 2 * (kind & 0x7f) + 1]
     return bank, r16(p, place(bank, 0x6000) + idx) if False else r16(p, bank * 0x2000 + idx)
 def anim_table(p, bank, cpu, maxn=256):

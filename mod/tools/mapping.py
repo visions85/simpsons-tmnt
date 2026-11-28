@@ -1078,6 +1078,35 @@ JAPANESE_OVERLAYS = [
     # Japanese set's longer table: JAPANESE_PIECES' score_additions), in every setup the converter copies
     ('SCORES', '*setups points*', None),
 ]
+# the pictures the Japanese features want that data.bin has not, made as the goons' blocks are (build_simpsons.py,
+# goon_block) into japanese.bin's own data, at JAPANESE_DATA, its cells after all the World's (so that none of theirs
+# moves): the mod's types 200 on, by their order here (runtime/src/mod_characters.c, mod_goon_block_of).
+# 200: the ending's seven more of the reunion (that set's stage_8_end_reunion_table, 025790: the sets A5 to A8, C5 and
+# 86, the World set's own), its looks (kt_look's, past the block's own first) each set's run and the animation it stops
+# on: A5's 08 and 0A, A6's 00 and 03, A7's 00 and 04, A8's 00 and 05, C5's 00 and 01, 86's 00 and 01, in the power
+# plant's page as the reunion's others
+JAPANESE_DATA = 0x500000
+JAPANESE_CAST = ((0xA5, 0x08, 0x0A), (0xA6, 0x00, 0x03), (0xA7, 0x00, 0x04), (0xA8, 0x00, 0x05), (0xC5, 0x00, 0x01),
+                 (0x86, 0x00, 0x01))
+JAPANESE_BLOCKS = [
+    dict(kind=0xA5, table_size=1, page=12, strikes={}, flying={},
+         extras=tuple((kind, number, None) for kind, run, stop in JAPANESE_CAST for number in (run, stop))),
+    # 201: that set's item box (its program's own set 12: 17 standing, 18 breaking), the visible one's, in Dreamland's
+    # page ('japanese': made from that program); its row 13 the page 11's 8 (JAPANESE_ROWS)
+    dict(kind=0x12, table_size=1, page=5, rows={13: (11, 8)}, strikes={}, flying={}, japanese=True,
+         extras=((0x12, 0x17, None), (0x12, 0x18, None))),
+    # 202: what Butte's stack throws out, a thing to throw (that set's obstacle 0C: its set 05's 0C lying, 0D flying,
+    # its 00 the burst), as Butte's stone's block is; its row 14 the page 11's 10
+    dict(kind=0x05, table_size=1, page=2, rows={14: (11, 10)}, strikes={}, flying={}, japanese=True,
+         extras=((0x05, 0x0C, None), (0x05, 0x0D, (0, 16, 4, 8, 16)))),
+    # 203: Butte's strongbox (its set 05's 36 standing, 37 bursting open, 00 the burst); its row 13 the page 11's 9
+    dict(kind=0x05, table_size=1, page=2, rows={13: (11, 9)}, strikes={}, flying={}, japanese=True,
+         extras=((0x05, 0x36, None), (0x05, 0x37, None), (0x05, 0x00, None))),
+]
+# ... and the rows those are drawn with as that set has them on the screen with them (its palette RAM then, its
+# program's rows), put in the extra palette's page 11's rows 8 to 10 (none of the game's draws with those) at each
+# stage's start: Dreamland's box's, the strongbox's, Butte's stack's thing's
+JAPANESE_ROWS = ((8, 0x05B9A0), (9, 0x05B8C0), (10, 0x05B8E0))
 # pieces of the Japanese program the turtle game's code reads by name (src/objects/mod_goon.c and others), where it
 # has the World's values in its own code: (name, place there or None for its layout's, length or None for its own)
 JAPANESE_PIECES = [
@@ -1091,6 +1120,11 @@ JAPANESE_PIECES = [
     ('screen_shake_steps', None, None),
     ('cemetery_obstacle_food', None, None),
     ('robot_object_setup', None, None),                  # (its life at +4)
+    ('stage_8_end_reunion_table', 0x025790, 63),         # (the ending's seven more: kind, run, stop, x, y, wait, run)
+    ('stage_8_end_reunion_rows', 0x05B280, 64),          # (... and its scene's sprite rows 5 and 6: the dog's, the cat's)
+    ('palette_sets_0_0_rest', None, None),               # (its fixed layer's palettes 1 to 3: the gauge's three bars)
+    ('palette_sets_0_0_rest_2', None, None),
+    ('palette_sets_0_0_rest_3', None, None),
     ('bear_attack_delays_by_players', None, 4),          # (with four players' after it: the next table's first)
     ('football_player_attack_delays_by_players', None, None),
     ('score_additions', None, None),                     # (its eleven entries: 0, 1, 2, 3, 5, 10 ... 200, in BCD)

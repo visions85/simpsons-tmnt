@@ -10,20 +10,29 @@ reads by name where it has the World's values as its own. runtime/src/mod_japane
     "JPF1", the patches' count, the pieces' count (32 bits each, big endian)
     each patch: its features (32 bits), its address in data.bin's space (32), its length (16), its bytes
     each piece: its name's length (8 bits), its name, its length (16), its bytes
+    then "JPD1", its data's address and length (32 bits each) and the data: the pictures' blocks (JAPANESE_BLOCKS,
+    goon_block's: how many, each one's address, then the blocks)
     then "SPW1" and the Japanese set's stage lists' things the World set's have not (JAPANESE_SPAWN_TYPES): their
     count (16 bits), then each: the stage (8: the mod's 1 to 9), when it is due (16: the camera's x), its place (16
     across, 16 the map's line, signed: some are further back than the World lists' any, 8 up), its type there (8), what
-    it holds (8: the mod's food or weapon, FF none), 1 when it is hidden (8), its feature's bit (8)
+    it holds (8: the mod's food or weapon, FF none), 1 when it is hidden, and with 2 more of it (bits 1 to 3; 8), its
+    feature's bit (8)
 
 No data of either game is in this file: it all comes from the player's ROM sets as the converter runs.
 """
 import os, struct, subprocess, sys, tempfile, zipfile, zlib
 import numpy as np
 from mapping import JAPANESE_BITS, JAPANESE_OVERLAYS, JAPANESE_PIECES, GOON_SETUP, MORE_GOONS, FOODS
+from mapping import JAPANESE_DATA, JAPANESE_BLOCKS, JAPANESE_ROWS
 
 DATA_BASE = 0x200000
 # the Japanese set's four program chips, by their CRC32, in the order of the World set's (16c, 17c, 13c, 15c)
 PROGRAM_CRCS = (0x265f7a47, 0x91de5c2d, 0xb326a9ae, 0x584d9d37)
+# ... and its sound program's (072-g03.6g, simpsons2p's): its own effects 39 to 3C, their three FM patches (25 bytes
+# each) and their priorities (effect_priorities' 38 to 3B), for LIFE BONUS's count's sound on the crossover's board
+SOUND_CRC = 0x76c1850c
+SOUND_PATCHES = (0x280A, 0x2899, 0x290B)
+SOUND_PRIORITIES = 0x1118 + 0x38
 
 
 def _files(source):
@@ -42,6 +51,14 @@ def _files(source):
         elif os.path.isdir(path):
             found.update({f'{name}/{k}': v for k, v in _files(path).items()})
     return found
+
+
+def load_sound_program(source):
+    """The Japanese set's sound program, found by its CRC32; None where it is not there"""
+    for data in _files(source).values():
+        if zlib.crc32(data) & 0xffffffff == SOUND_CRC:
+            return data
+    return None
 
 
 def load_program(source):
@@ -111,6 +128,34 @@ def overlaid(world_program, world_assets, japanese, feature):
     return bytes(program)
 
 
+JAPANESE_SET_TABLES = (0x7E52B, 0x7E555)     # (that program's animation_sets and animation_sets_high)
+
+
+def blocks(sp, cells, bank, p, goon_block, japanese):
+    """The pictures' blocks (JAPANESE_BLOCKS) as japanese.bin keeps them, at JAPANESE_DATA: their cells put in the bank
+    after all the others' (build_simpsons.py calls it before it writes sprites.bin); those 'japanese' from that set's
+    program, its animation sets' tables in place of the World's while they are made"""
+    import simpprog
+    japanese_program = load_program(japanese[0])
+    bank.gaps = False
+    bank.fill_from = None
+    blob = bytearray(4 + 4 * len(JAPANESE_BLOCKS))
+    struct.pack_into('>I', blob, 0, len(JAPANESE_BLOCKS))
+    for number, entry in enumerate(JAPANESE_BLOCKS):
+        entry = dict(entry)
+        own = entry.pop('japanese', False)
+        blob += b'\0' * (len(blob) & 1)
+        struct.pack_into('>I', blob, 4 + 4 * number, JAPANESE_DATA + len(blob))
+        world_tables = simpprog.SET_TABLES
+        if own:
+            simpprog.SET_TABLES = JAPANESE_SET_TABLES
+        try:
+            blob += goon_block(japanese_program if own else sp, cells, bank, JAPANESE_DATA + len(blob), p, **entry)
+        finally:
+            simpprog.SET_TABLES = world_tables
+    return bytes(blob)
+
+
 def _runs(world, other, gap=4):
     """[(offset, length)] where two byte strings differ, runs less than 'gap' apart joined"""
     a, b = np.frombuffer(world, np.uint8), np.frombuffer(other, np.uint8)
@@ -157,7 +202,12 @@ def _spawns(program):
                         what = 64 + holds
                     elif becomes == 0xDA:
                         what = 0xDA     # (a bomb)
-                elif typ in (0xD5, 0xD7, 0xE1, 0xDA):
+                elif typ == 0xD5:       # (a stack: its packages' food, two of them; Butte's pickup, an obstacle, not here)
+                    if param < 2:
+                        what, hidden = FOODS.index(0x0C if param == 0 else 0x0A), 1 | (1 << 1)
+                    else:
+                        what, hidden = 0xFE, 1  # (Butte's: its thing to throw, the pictures' 202)
+                elif typ in (0xD7, 0xE1, 0xDA):
                     what = param
                 out.append(struct.pack('>BHHhBBBBB', stage, max(0, x - SPAWN_LEAD), x, 8 * y - 24, z, typ,
                                        what, hidden, JAPANESE_BITS[JAPANESE_SPAWN_TYPES[typ]]))
@@ -165,7 +215,7 @@ def _spawns(program):
     return out
 
 
-def write(out, script, tmnt_rom, simp_rom, simp_assets, japanese):
+def write(out, script, tmnt_rom, simp_rom, simp_assets, japanese, pictures=b''):
     """japanese.bin into 'out' (where build_simpsons.py has just written data.bin from the World program)"""
     japanese_program = load_program(japanese[0])
     japanese_layout = layout(japanese[1])
@@ -209,10 +259,20 @@ def write(out, script, tmnt_rom, simp_rom, simp_assets, japanese):
             length = length or own_length
         piece = japanese_program[place:place + length]
         blob += struct.pack('>B', len(name)) + name.encode() + struct.pack('>H', len(piece)) + piece
+    sound = load_sound_program(japanese[0])
+    sound_pieces = [('sound_fm_patches', b''.join(sound[at:at + 25] for at in SOUND_PATCHES)),
+                    ('sound_effect_priorities', sound[SOUND_PRIORITIES:SOUND_PRIORITIES + 4])] if sound else []
+    # (the pictures' rows: page 11's, its row and its 32 bytes each)
+    sound_pieces.append(('palette_rows', b''.join(bytes([row]) + japanese_program[place:place + 32]
+                                                  for row, place in JAPANESE_ROWS)))
+    for name, piece in sound_pieces:
+        blob += struct.pack('>B', len(name)) + name.encode() + struct.pack('>H', len(piece)) + piece
+    struct.pack_into('>I', blob, 8, len(JAPANESE_PIECES) + len(sound_pieces))
+    blob += b'JPD1' + struct.pack('>II', JAPANESE_DATA, len(pictures)) + pictures
     spawns = _spawns(japanese_program)
     blob += b'SPW1' + struct.pack('>H', len(spawns)) + b''.join(spawns)
     open(os.path.join(out, 'japanese.bin'), 'wb').write(blob)
     counts = {feature: sum(1 for bit, _, _ in patches if bit == 1 << JAPANESE_BITS[feature]) for feature in features}
     print(f"japanese.bin {len(blob)} bytes: {len(patches)} patches of data.bin ("
-          + ', '.join(f'{feature} {count}' for feature, count in counts.items()) + f"), {len(JAPANESE_PIECES)} pieces, "
+          + ', '.join(f'{feature} {count}' for feature, count in counts.items()) + f"), {len(JAPANESE_PIECES) + len(sound_pieces)} pieces, "
           f"{len(spawns)} things of its stage lists")

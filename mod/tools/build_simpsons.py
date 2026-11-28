@@ -2299,6 +2299,11 @@ def main():
     open(os.path.join(out, 'sound_program.bin'), 'wb').write(open(os.path.join(simp_rom, SOUND_PROGRAM), 'rb').read())
     open(os.path.join(out, 'sound_samples.bin'), 'wb').write(
         b''.join(open(os.path.join(simp_rom, name), 'rb').read() for name in SOUND_SAMPLES))
+    # (the Japanese features' pictures, with the Japanese set: their cells after all the others', simpjapan.py)
+    japanese_data = b''
+    if japanese:
+        import simpjapan
+        japanese_data = simpjapan.blocks(sp, cells, bank, p, goon_block, japanese)
     open(os.path.join(out, 'sprites.bin'), 'wb').write(bank.data[:bank.next * 128])
     open(os.path.join(out, 'palette.bin'), 'wb').write(palette)
     open(os.path.join(out, 'pages.bin'), 'wb').write(bank.pages[:bank.next])
@@ -2318,7 +2323,7 @@ def main():
     # (and its Japanese set's features on its stages, from that set's program: japanese.bin, simpjapan.py)
     if japanese and not overlay:
         import simpjapan
-        simpjapan.write(out, os.path.abspath(sys.argv[0]), tmnt_rom, simp_rom, simp_assets, japanese)
+        simpjapan.write(out, os.path.abspath(sys.argv[0]), tmnt_rom, simp_rom, simp_assets, japanese, japanese_data)
     elif not japanese and os.path.exists(os.path.join(out, 'japanese.bin')):
         os.remove(os.path.join(out, 'japanese.bin'))    # (one from a build with that set, no longer this data.bin's)
 
