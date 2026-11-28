@@ -68,12 +68,14 @@ for candidate in tmnt-port/games/simpsonsj-decomp ../simpsonsj-decomp; do
 done
 [ -n "$simpsonsj" ] && simpsonsj=$(cd "$simpsonsj" && pwd)
 if [ -n "$simpsonsj" ] && [ ! -f "$simpsonsj/assets/eeprom.txt" ]; then
-	mkdir -p "$simpsonsj/rom/simpsons2pj"
+	mkdir -p "$simpsonsj/rom"
 	if [ -f roms/simpsons2pj.zip ]; then    # (a split set: the clone's files beside its parent's, loose)
+		mkdir -p "$simpsonsj/rom/simpsons2pj"
 		unzip -oqj roms/simpsons.zip -d "$simpsonsj/rom/simpsons2pj"
 		unzip -oqj roms/simpsons2pj.zip -d "$simpsonsj/rom/simpsons2pj"
 	else
 		cp roms/simpsons.zip "$simpsonsj/rom/"    # (a merged one: its clones' files are found by their hashes)
+		rmdir "$simpsonsj/rom/simpsons2pj" 2>/dev/null || true    # (an empty one, which its tools would read in its place)
 	fi
 	(cd "$simpsonsj" && SIMPSONS_SET=simpsons2pj python3 tools/verify_rom.py \
 		&& SIMPSONS_SET=simpsons2pj python3 tools/extract_assets.py) \

@@ -110,7 +110,7 @@ for kind in state video sound; do
 		bad=1
 	fi
 done
-echo "restart: $restart powered on again at its frame 1500, the same as a fresh run from there ($(wc -l < "$results/restart.state") frames)"
+echo "restart: $restart powered on again at its frame 1500, the same as a fresh run from there ($(wc -l < "$results/restart.state" | tr -d " ") frames)"
 
 line() { grep "^frame $1:" "$2" | sed 's/^[^:]*: //'; }
 g1=$(line 2290 "$results/game.out"); g2=$(line 2590 "$results/game.out"); g3=$(line 2690 "$results/game.out")

@@ -30,9 +30,32 @@ extraction tools and the converter here.
    characters and the stages, and builds both games. For The Simpsons' **Japanese set** too (MAME's `simpsons2pj`,
    below), have a merged `simpsons.zip` (or `simpsons2pj.zip` beside a split one): `setup.sh` extracts that set's
    assets with its decompilation's tools, and the game is built with it.
-4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
+4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game); on a Mac, the apps
+   below.
 
-The macOS build has not been tried yet. After changing the mod, `mod/build.sh` converts the assets and builds again.
+After changing the mod, `mod/build.sh` converts the assets and builds again.
+
+**On a Mac**, step by step (tested on Apple silicon, macOS 27.2: `./setup.sh` took a minute):
+1. Apple's command line tools, `xcode-select --install`, and [Homebrew](https://brew.sh), then
+   `brew install cmake ninja sdl3 numpy`.
+2. GitHub access over SSH for the private repositories (this one, the engine, the Simpsons decompilations): a key on
+   your GitHub account; `ssh -T git@github.com` greets you by name.
+3. `git clone git@github.com:visions85/simpsons-tmnt.git ~/code/simpsons-tmnt`, `cd ~/code/simpsons-tmnt`,
+   `mkdir roms`, and your `tmnt.zip` and `simpsons.zip` into `roms/` (a merged `simpsons.zip` carries the Japanese set
+   too).
+4. `./setup.sh`.
+5. `mod/package_mac.sh`: `dist/TMNT.app` and `dist/TMNT Arcade.app`, each with all it needs inside it (the Simpsons'
+   libraries and SDL 3 in `Contents/Frameworks`, the assets in `Contents/Resources/assets`), signed ad hoc, and the two
+   zipped in `dist/TMNT-macOS.zip`.
+6. Drag them into Applications and open them. Made on that Mac they open at once; copied to another (the zip, an Apple
+   silicon Mac too), macOS holds them back the first time: right-click, Open (or `xattr -dr com.apple.quarantine
+   /Applications/TMNT.app`). Settings (`tmnt.ini`), controls and The Simpsons' EEPROMs are kept in
+   `~/Library/Application Support/TMNT`.
+
+The turtles' NES look needs FCEUX and Xvfb, which a Mac does not have: copy `mod/build/nes_turtles` from a Linux machine
+that made it (your own NES ROM's pictures) into the same place before `./setup.sh`, or play without it. After changing
+the mod there, `mod/build.sh`, then `mod/package_mac.sh` again. (The `.app`s in `tmnt-port/build/bin` find their
+assets in the folder they are started from: `cd tmnt-port && build/bin/TMNT.app/Contents/MacOS/TMNT`.)
 
 **Changing the engine.** The port's code is the engine's repository, `tmnt-port/`: a private copy of cheviman's
 [tmnt-port](https://github.com/cheviman/tmnt-port) with this mod's changes as its commits, on its branch `mod`; his

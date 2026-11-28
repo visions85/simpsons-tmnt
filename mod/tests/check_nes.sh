@@ -42,10 +42,10 @@ sounds=$(grep -cE '^voice (25|26|27|28|29)$' "$results/cpu")
 if [ "$looks" = "NES looks 02" ] && [ "$slots" = "slots 0 1 2" ] && [ "$sounds" -gt 0 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "cpu: $verdict ${looks:-NO STATE}, ${slots:-NO SLOTS}, its sounds $sounds times (CPU seat 2 set up with START held, seat 3 tapped)"
 
-differ=$(cmp -l "$results/own.v" "$results/nes.v" 2>/dev/null | wc -l)
+differ=$(cmp -l "$results/own.v" "$results/nes.v" 2>/dev/null | wc -l | tr -d " ")
 same=$(grep '^cpu 1 frame' "$results/own" | sed 's/, inputs.*//' > "$results/own.play"; grep '^cpu 1 frame' "$results/nes" \
 	| sed 's/, inputs.*//' > "$results/nes.play"; cmp -s "$results/own.play" "$results/nes.play" && echo yes || echo no)
-seconds=$(wc -l < "$results/nes.play")
+seconds=$(wc -l < "$results/nes.play" | tr -d " ")
 if [ "$differ" -gt 0 ] && [ "$same" = yes ] && [ "$seconds" -gt 10 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "look: $verdict the pictures differ ($differ bytes of their hashes), the game the same ($same, $seconds seconds of seat 1)"
 

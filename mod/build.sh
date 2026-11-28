@@ -67,4 +67,10 @@ if [ "$simpsonsj" = "$tmnt/games/simpsonsj-decomp" ] && ! { cmake -S "$simpsonsj
 	&& cmake --build "$simpsonsj/build/native-jp" --parallel --target simpsons_game_headless >/dev/null; }; then
 	echo "(the Japanese set's simpsons_game_headless is not built: check_simpsons.sh's comparisons of it need it)"
 fi
-echo "Run: cd $tmnt && build/bin/TMNT   (TMNT Arcade: build/bin/\"TMNT Arcade\")"
+if [ "$(uname)" = Darwin ]; then
+	# (the .app in build/bin finds its assets in the folder it is started from: mod/package_mac.sh puts them inside it)
+	echo "Run: cd $tmnt && build/bin/TMNT.app/Contents/MacOS/TMNT   (TMNT Arcade: build/bin/\"TMNT Arcade.app\"/...)"
+	echo "Or mod/package_mac.sh: the two apps with everything inside them, in dist/, to open from the Finder"
+else
+	echo "Run: cd $tmnt && build/bin/TMNT   (TMNT Arcade: build/bin/\"TMNT Arcade\")"
+fi
