@@ -11,16 +11,16 @@
 #
 # It clones the engine (visions85/tmnt-port: cheviman's TMNT port, TMNT Arcade and the console version TMNT, with
 # this mod's changes as its commits; a private repository, cloned with your GitHub access as this one is) at the
-# commit this mod pins, with its submodules, among them the Simpsons decompilations (visions85/simpsons-decomp, also
-# private: cheviman's with the Japanese features, games/simpsons-decomp, and its branch japan, the Japanese set's,
-# games/simpsonsj-decomp), extracts both games' assets from your ROM sets, builds the extra characters' assets and the
+# commit this mod pins, with its submodules, among them the Simpsons decompilations (visions85/simpsons-decomp-mod,
+# private: cheviman's World one with the Japanese features, its branch mod, in games/simpsons-decomp; and the public
+# visions85/simpsonsj-decomp, the Japanese set's, its branch japan, in games/simpsonsj-decomp), extracts both games' assets from your ROM sets, builds the extra characters' assets and the
 # games.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 
 TMNT_PORT_REPO=${TMNT_PORT_REPO:-git@github.com:visions85/tmnt-port.git}
-TMNT_PORT_COMMIT=8ebf3d5369df51068746674ea20bac1fd33288a4      # (the engine's branch mod: mod/pin.sh moves it)
+TMNT_PORT_COMMIT=9800b10ed8146ca286306b0bbe14a89e7f28d121      # (the engine's branch mod: mod/pin.sh moves it)
 
 for zip in roms/tmnt.zip roms/simpsons.zip; do
 	if [ ! -f "$zip" ]; then

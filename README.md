@@ -38,8 +38,8 @@ After changing the mod, `mod/build.sh` converts the assets and builds again.
 **On a Mac**, step by step (tested on Apple silicon, macOS 27.2: `./setup.sh` took a minute):
 1. Apple's command line tools, `xcode-select --install`, and [Homebrew](https://brew.sh), then
    `brew install cmake ninja sdl3 numpy`.
-2. GitHub access over SSH for the private repositories (this one, the engine, the Simpsons decompilations): a key on
-   your GitHub account; `ssh -T git@github.com` greets you by name.
+2. GitHub access over SSH for the repositories (this one, the engine and the World Simpsons fork are private, the
+   Japanese decompilation public): a key on your GitHub account; `ssh -T git@github.com` greets you by name.
 3. `git clone git@github.com:visions85/simpsons-tmnt.git ~/code/simpsons-tmnt`, `cd ~/code/simpsons-tmnt`,
    `mkdir roms`, and your `tmnt.zip` and `simpsons.zip` into `roms/` (a merged `simpsons.zip` carries the Japanese set
    too).
@@ -62,11 +62,12 @@ assets in the folder they are started from: `cd tmnt-port && build/bin/TMNT.app/
 repository is its remote `upstream`. Commit there with git and push, then `mod/pin.sh` pins that commit in
 `setup.sh`; commit that here. His updates come in with `git fetch upstream && git merge upstream/main` in
 `tmnt-port/`. The Simpsons' own code is cheviman's [simpsons-decomp](https://github.com/cheviman/simpsons-decomp),
-in a private copy, `visions85/simpsons-decomp`, the engine's submodule `games/simpsons-decomp` (its branch `mod`: his
-code with the JAPANESE FEATURES beside it, each line of theirs under its switch), built into libraries of its own
+in a copy of its own, the private `visions85/simpsons-decomp-mod`, the engine's submodule `games/simpsons-decomp` on
+its branch `mod`: his code with the JAPANESE FEATURES beside it, each line of theirs under its switch. It is built into
+libraries of its own
 beside the turtle game's (its sound board and the game itself); his updates come in there as the engine's do (in
 `games/simpsons-decomp`, once `git remote add upstream https://github.com/cheviman/simpsons-decomp.git`, then `git
-fetch upstream && git merge upstream/main`, pushed, the submodule's new commit committed in the engine). The Japanese set's is its own decompilation, the same repository's branch `japan` (his, carried over to
+fetch upstream && git merge upstream/main`, pushed, the submodule's new commit committed in the engine). The Japanese set's is its own decompilation, the public `visions85/simpsonsj-decomp`'s branch `japan` (his, carried over to
 `simpsons2pj`'s programs), the engine's submodule `games/simpsonsj-decomp`, built the same way into a library of its
 own (CMakeLists.txt's `mod_simpsonsj_game`; `-DMOD_SIMPSONSJ_DECOMP=` builds another clone of it). Until 2026-11-26 the changes were kept here as one
 patch, `mod/tmnt-port.patch`, over his tmnt-port, with his simpsons-decomp cloned beside it; the engine's history has
@@ -210,7 +211,7 @@ on, or off when they all are; the page scrolls). They take the Japanese set's ow
 offered where the game is built with that set (CHARACTER CHOICE, the console's own, needs nothing). They are kept in
 `tmnt.ini` (`simpsons_japanese=scores,refill,...`), they take effect from the next game, and with SIMPSONS VERSION on
 JAPAN the line says JAPAN SET: that set plays as it is. The World program's side of them is a fork of cheviman's
-decompilation (`visions85/simpsons-decomp`, branch `mod`; `src/game/japanese_features.c` and the `japanese_*.c` files,
+decompilation (`visions85/simpsons-decomp-mod`, branch `mod`; `src/game/japanese_features.c` and the `japanese_*.c` files,
 each change beside the World code it replaces), which with every switch off is that decompilation exactly: its 25
 scenarios the same on every frame (`mod/tests/check_simpsons.sh`). What each does:
 
@@ -269,8 +270,51 @@ scenarios the same on every frame (`mod/tests/check_simpsons.sh`). What each doe
 Not brought: the attract's demos (recorded on the Japanese program, they would drift in the World one), PLAYER
 SELECT's animated portraits (the choice shows the panels' faces), the time bonus's box, the test mode's pages (its two
 seats' coin settings), the language (the Japanese set's texts are the same English), and a few lines of its screens'
-places (`put_sprite`, `story_1_redraw`, `dream_wave_draw_lines`). The features are for The Simpsons played as itself;
-CROSSOVER's stages are not changed.
+places (`put_sprite`, `story_1_redraw`, `dream_wave_draw_lines`).
+
+**In CROSSOVER too.** The same switches reach the turtle game on the other game's stages (`runtime/src/mod_japanese.c`;
+none in a LAN game), taken at each stage's start. What they change there comes from the Japanese set's own program, made
+from your ROM set as the mod is built: `mod/tools/simpjapan.py` runs the converter again for each feature on the World
+program with the Japanese program's pieces of the same name over its own, and the bytes of `data.bin` that come out
+other are that feature's patches, written in at a stage's start (`simpsons/japanese.bin`, with the pieces of that
+program the turtle game's own code reads by name). With every switch off the crossover is as it was, frame for frame.
+There:
+- **ENEMIES**: the goons' behaviour and strike waits (in every block that has them), the ninjas' delays, the robot's
+  reactions to a hit and its life, the knights' entrances, the umbrella goon falling faster, HURRY UP's reach a third
+  more, an enemy's height speed stopped as it is hit.
+- **HAT THROWERS**: the two kinds mixed: each hat thrower is the Japanese set's kind or the World set's by chance as it
+  comes in. The Japanese kind's hat hits for 4 (not 2), flies on off the screen instead of coming back, and its
+  thrower waits 16 frames after the throw, not 48.
+- **BOSSES**: the wrestler (its tables; no shield as it winds up or guards; backing off whatever life it lost; its
+  jump by the players), the Krusty balloon (its tables, boxes and hits; its clap from 80 away, unshielded), stage 3's
+  boss, the bear (rarer boulders, its pauses, an unshielded swipe, its boulders at later ranks), the football player
+  (its pauses, at once after 8 of its life), the Dreamland boss (its form sooner, knocked high every fourth hit, its
+  ball's climb), Smithers (shorter invulnerability, a bomb a player on his runs), the Burns robot (its quick attacks,
+  its speed kept into a lunge and its bombs, a 16th as it aims, stopped as it breaks, its lob every 480 frames, its
+  first form turning 8 a frame, an unshielded swing), and the screen's shake by 2.
+- **SCORES**: each enemy gives the Japanese set's points for it (its setup's entry of that set's table: 1 to 200), the
+  bosses theirs (3 to 200), past the turtle game's one point.
+- **WEAPON DAMAGE**: a swing 12 of an enemy's 40 (not 8), a shot three times as hard, a weapon let fly twice as fast.
+  **WEAPONS IN THE AIR**: a swing's blow is the far knock (thrown at 400, up at 500 or 700), the hammer heard as it
+  starts.
+- **FOOD VALUES**: the foods' life as the Japanese set gives it. **FOOD BY BUTTON**: food is taken with ATTACK (the
+  CPU players press for it). **OBSTACLES**: food that jumps out lies 128 frames, not 64; the barrel the woman in green
+  drops at Moe's breaks open and leaves its hot dog. **SMITHERS FRUIT**: apples and oranges jump out of Smithers through
+  his defeat's blasts.
+- **PLAYER MOVES**: a team-up offered after 24 frames, not 32; a team that does not move touches nothing; Marge and
+  Homer bounce from a lower fall; Lisa throws lower.
+- **BONUS GAMES**: no life for the winners; each point counted to its player's score, and the time left to the winner's.
+- **ITEM BOXES**: the Japanese lists' hidden boxes (24 of them, kept with the rest of that set's things in
+  `japanese.bin`), each where its list puts it when the camera comes to it, many up in the air: nothing is seen there
+  until a player's blow lands on it (the engine's own test of a blow), then a puff, its sound, and what it holds thrown
+  up out of it to lie: a food or a weapon, as that set's tables say.
+- **ATOMIC BOMBS**: the Japanese lists' bombs (that set's own and Smithers') lie where they put them, as the power plant's
+  bomb of Smithers' to pick up and throw (its pictures for both); and a cemetery barrel that set's table marks leaves
+  one when broken. Things the lists put further back than the floor reaches lie at its edge.
+- Already the Japanese set's way there: LIFE REFILL, GAME ENDS, CHARACTER CHOICE (the crossover's own choice).
+- Not there yet: the visible box (Dreamland's), the stacks, the strongbox, the VITAL BONUS count, LIFE OVER FULL, the
+  ending's cast and the Burns robot's turn back near the screen's top: they need that set's own pictures (or panels)
+  converted for the turtle game.
 
 **The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
 place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best

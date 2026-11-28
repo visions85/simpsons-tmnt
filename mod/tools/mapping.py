@@ -1033,3 +1033,65 @@ MORE_ROW_PENS = {(12, 5): {9: 'f34f29'}}
 SMITHERS_FLASH_THEIRS = {2: '807070', 5: 'e08050', 6: 'f0b888', 7: 'f0b0b8', 8: 'c0c850', 9: 'c8c0c8', 11: '4878b8',
                          12: '98c0f8', 13: 'f0f878', 14: 'e05830'}
 MORE_ROW_COLOURS = {SMITHERS_BOSS_ROW: SMITHERS_COLOURS, (12, 10): SMITHERS_FLASH, (12, 11): SMITHERS_ANGRY}
+
+# ---- the Japanese set's features on the other game's stages (CROSSOVER): simpjapan.py, japanese.bin ----
+# (each feature's bit, as runtime/include/game/mod_simpsons_api.h's MOD_SIMPSONS_JAPANESE_*)
+JAPANESE_BITS = dict(SCORES=0, LIFE_REFILL=1, LIFE_BONUS=2, BONUS_GAMES=3, LIFE_OVER_FULL=4, FOOD_BY_BUTTON=5,
+                     WEAPONS_IN_AIR=6, WEAPON_DAMAGE=7, HAT_THROWERS=8, BOSSES=9, ITEM_BOXES=10, ATOMIC_BOMBS=11,
+                     STRONGBOX=12, OBSTACLES=13, SMITHERS_FRUIT=14, CHARACTER_CHOICE=15, ENDING_CAST=16, ENEMIES=17,
+                     FOOD_VALUES=18, PLAYER_MOVES=19, GAME_ENDS=20)
+# the World program's pieces each feature reads as the Japanese program's of the same name (or at its place there,
+# where given), wherever the converter copies them into data.bin: as the World decompilation's own Japanese
+# features take them (its src/game/japanese_features.c, k_tables and k_overrides)
+JAPANESE_OVERLAYS = [
+    # the goons' waits before they strike, by the players, the ninja's (kind A1) delays; the robot's actions and
+    # states after a hit; the knights' entrances; the plain goon's behaviour record
+    ('ENEMIES', 'goon_strike_waits_by_players', None),
+    ('ENEMIES', 'shovel_goon_close_strike_waits_by_players', None),
+    ('ENEMIES', 'shovel_goon_far_strike_waits_by_players', None),
+    ('ENEMIES', 'fat_goon_strike_waits_by_players', None),
+    ('ENEMIES', 'kind_a1_attack_delays_by_players', None),
+    ('ENEMIES', 'robot_actions_after_hit', None),
+    ('ENEMIES', 'robot_status_after_hit', None),
+    ('ENEMIES', 'knight_entrances', None),
+    ('ENEMIES', 'goon_behaviour', None),
+    # the wrestler's quick attacks and guard by the players, its speeds by the rank; the Krusty balloon's boxes, its
+    # hits before it flies off and its throws; stage 3's boss's slow attacks, follow-ups and life where it is beaten;
+    # the Dreamland boss's levels where it changes form (that set's piece there has another name)
+    ('BOSSES', 'wrestler_quick_attack_chances_by_players', None),
+    ('BOSSES', 'wrestler_guard_chances_by_players', None),
+    ('BOSSES', 'wrestler_speeds_by_rank', 0x021EDD),
+    ('BOSSES', 'krusty_balloon_hit_boxes', None),
+    ('BOSSES', 'krusty_balloon_hit_limits_by_players', None),
+    ('BOSSES', 'krusty_balloon_throw_z_speeds', None),
+    ('BOSSES', 'stage_3_boss_slow_attack_chances_by_players', 0x03DF36),
+    ('BOSSES', 'stage_3_boss_follow_up_chances_by_players', None),
+    ('BOSSES', 'stage_3_boss_beaten_vitality', None),
+    ('BOSSES', 'object_1a_levels', 0x035699),
+    # the foods' kinds of hit, the life each kind gives, the foods' moves
+    ('FOOD_VALUES', 'food_hit_kinds', None),
+    ('FOOD_VALUES', 'pickup_vitality', None),
+    ('FOOD_VALUES', 'food_moves', None),
+    # the heights the characters throw at (Lisa's lower)
+    ('PLAYER_MOVES', 'player_throw_heights', None),
+    # each enemy's points: the byte after its life in its setup, the entry of the score table it gives (the
+    # Japanese set's longer table: JAPANESE_PIECES' score_additions), in every setup the converter copies
+    ('SCORES', '*setups points*', None),
+]
+# pieces of the Japanese program the turtle game's code reads by name (src/objects/mod_goon.c and others), where it
+# has the World's values in its own code: (name, place there or None for its layout's, length or None for its own)
+JAPANESE_PIECES = [
+    ('wrestler_jump_chances_by_players', 0x021ED1, 4),   # (by the players there, where the World's are by the rank)
+    ('stage_8_boss_invulnerable_times_by_players', None, None),
+    ('stage_8_boss_run_skip_attack_chances_by_players', None, 5),   # (with the next table's first: four players')
+    ('football_player_beaten_vitality', None, None),
+    ('burns_robot_quick_attack_chances_forms_0_to_3', None, None),
+    ('burns_robot_boxes', None, None),
+    ('stage_7_boss_hit_boxes', None, 48),                # (with its quick attacks' chances after them)
+    ('screen_shake_steps', None, None),
+    ('cemetery_obstacle_food', None, None),
+    ('robot_object_setup', None, None),                  # (its life at +4)
+    ('bear_attack_delays_by_players', None, 4),          # (with four players' after it: the next table's first)
+    ('football_player_attack_delays_by_players', None, None),
+    ('score_additions', None, None),                     # (its eleven entries: 0, 1, 2, 3, 5, 10 ... 200, in BCD)
+]

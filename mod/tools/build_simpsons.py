@@ -1956,9 +1956,22 @@ def turtle_poses_block(p, base, poses, pictures=()):
 
 
 def main():
-    tmnt_rom, simp_rom, simp_assets, out = sys.argv[1:5]
+    # (--japanese FOLDER LAYOUT: the Japanese set's ROMs, a folder or a .zip, and its decompilation's data/layout.txt,
+    #  for japanese.bin: simpjapan.py; --overlay FEATURE: one of its runs, the World program with that feature's
+    #  pieces of the Japanese program over its own)
+    args, japanese, overlay = sys.argv[1:], None, None
+    if '--japanese' in args:
+        at = args.index('--japanese')
+        japanese, args = args[at + 1:at + 3], args[:at] + args[at + 3:]
+    if '--overlay' in args:
+        at = args.index('--overlay')
+        overlay, args = args[at + 1], args[:at] + args[at + 2:]
+    tmnt_rom, simp_rom, simp_assets, out = args[:4]
     p = T.load_prog(tmnt_rom)
     sp = Sp.load_prog(simp_rom)
+    if overlay:
+        import simpjapan
+        sp = simpjapan.overlaid(sp, simp_assets, japanese, overlay)
     cells = G.Cells(simp_rom)
     bank_d, table_d = Sp.anim_set(sp, 0x0E)         # (the digits for the places' signs 5 to 8: nth_pens)
     for digit in range(5, 9):
@@ -2302,6 +2315,12 @@ def main():
     build_stage.write(simp_rom, out)
     import simptitle                    # (its title screen, for the console's title: simptitle.py)
     simptitle.write(simp_rom, out)
+    # (and its Japanese set's features on its stages, from that set's program: japanese.bin, simpjapan.py)
+    if japanese and not overlay:
+        import simpjapan
+        simpjapan.write(out, os.path.abspath(sys.argv[0]), tmnt_rom, simp_rom, simp_assets, japanese)
+    elif not japanese and os.path.exists(os.path.join(out, 'japanese.bin')):
+        os.remove(os.path.join(out, 'japanese.bin'))    # (one from a build with that set, no longer this data.bin's)
 
 
 if __name__ == '__main__':

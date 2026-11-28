@@ -34,7 +34,14 @@ if [ -f "$nes_rom" ] && [ ! -f "$here/build/nes_turtles/turtle3.npz" ]; then
 		echo "(the NES look needs fceux and xvfb-run: Arch: pacman -S fceux xorg-server-xvfb)"
 	fi
 fi
-(cd "$here/tools" && python3 build_simpsons.py "$tmnt/rom/x" "$simpsons/rom/x" "$simpsons/assets" "$tmnt/assets/simpsons")
+# (with the Japanese set's decompilation and its assets, that set's program too: its features on the other game's
+#  stages, japanese.bin, mod/tools/simpjapan.py)
+set -- "$tmnt/rom/x" "$simpsons/rom/x" "$simpsons/assets" "$tmnt/assets/simpsons"
+if [ -n "$simpsonsj" ] && [ -f "$simpsonsj/assets/data/layout.txt" ] && [ -f "$simpsonsj/assets/eeprom.txt" ] \
+	&& ! cmp -s "$simpsonsj/assets/eeprom.txt" "$simpsons/assets/eeprom.txt"; then
+	set -- "$@" --japanese "$simpsonsj/rom" "$simpsonsj/assets/data/layout.txt"
+fi
+(cd "$here/tools" && python3 build_simpsons.py "$@")
 # (the other game itself, for its attract in this one's place: its decompilation's assets, made from its ROM set by
 #  its own tools, copied beside the mod's: runtime/src/mod_attract.c)
 if [ -f "$simpsons/assets/eeprom.txt" ]; then
