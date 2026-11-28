@@ -25,12 +25,11 @@ extraction tools and the converter here.
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
 3. Run `./setup.sh`. It clones the engine (`visions85/tmnt-port`, private: tmnt-port with this mod's changes as its
-   commits) at the commit this mod pins, with its submodules, cheviman's Simpsons decompilation among them
-   (`tmnt-port/games/simpsons-decomp`), extracts both games' assets, converts the extra characters and the stages,
-   and builds both games. For The Simpsons' **Japanese set** too (MAME's `simpsons2pj`, below), have its
-   decompilation beside this folder as `simpsonsj-decomp` (or give its path as `SIMPSONSJ_DECOMP=`), and a merged
-   `simpsons.zip` (or `simpsons2pj.zip` beside a split one): `setup.sh` extracts that set's assets with its tools, and
-   the game is built with it.
+   commits) at the commit this mod pins, with its submodules, the Simpsons decompilations among them
+   (`tmnt-port/games/simpsons-decomp` and `games/simpsonsj-decomp`), extracts both games' assets, converts the extra
+   characters and the stages, and builds both games. For The Simpsons' **Japanese set** too (MAME's `simpsons2pj`,
+   below), have a merged `simpsons.zip` (or `simpsons2pj.zip` beside a split one): `setup.sh` extracts that set's
+   assets with its decompilation's tools, and the game is built with it.
 4. Play: `cd tmnt-port && build/bin/TMNT` (or `"build/bin/TMNT Arcade"` for the cabinet's game).
 
 The macOS build has not been tried yet. After changing the mod, `mod/build.sh` converts the assets and builds again.
@@ -40,11 +39,13 @@ The macOS build has not been tried yet. After changing the mod, `mod/build.sh` c
 repository is its remote `upstream`. Commit there with git and push, then `mod/pin.sh` pins that commit in
 `setup.sh`; commit that here. His updates come in with `git fetch upstream && git merge upstream/main` in
 `tmnt-port/`. The Simpsons' own code is cheviman's [simpsons-decomp](https://github.com/cheviman/simpsons-decomp),
-the engine's submodule `games/simpsons-decomp`, built as it is (its sound board and the game itself, each in a library
-of its own beside the turtle game's); a newer commit of his comes in as the submodule's (`git -C
-games/simpsons-decomp checkout ...`, committed in the engine). The Japanese set's is its own decompilation,
-`simpsonsj-decomp` (his, carried over to `simpsons2pj`'s programs; not yet a submodule), built the same way into a
-library of its own (CMakeLists.txt's `mod_simpsonsj_game`, `-DMOD_SIMPSONSJ_DECOMP=`, which `mod/build.sh` gives). Until 2026-11-26 the changes were kept here as one
+in a private copy, `visions85/simpsons-decomp`, the engine's submodule `games/simpsons-decomp` (its branch `mod`: his
+code with the JAPANESE FEATURES beside it, each line of theirs under its switch), built into libraries of its own
+beside the turtle game's (its sound board and the game itself); his updates come in there as the engine's do (in
+`games/simpsons-decomp`, once `git remote add upstream https://github.com/cheviman/simpsons-decomp.git`, then `git
+fetch upstream && git merge upstream/main`, pushed, the submodule's new commit committed in the engine). The Japanese set's is its own decompilation, the same repository's branch `japan` (his, carried over to
+`simpsons2pj`'s programs), the engine's submodule `games/simpsonsj-decomp`, built the same way into a library of its
+own (CMakeLists.txt's `mod_simpsonsj_game`; `-DMOD_SIMPSONSJ_DECOMP=` builds another clone of it). Until 2026-11-26 the changes were kept here as one
 patch, `mod/tmnt-port.patch`, over his tmnt-port, with his simpsons-decomp cloned beside it; the engine's history has
 each version of the patch as a commit, which names the commit here it comes from (`simpsons-tmnt: ...`; the last is
 tagged `patch-history-end`). The checks take `TMNT_PORT=` to test another checkout of the engine, such as a worktree
@@ -179,6 +180,75 @@ is the one in TMNT's attract, and SIMPSONS SETTINGS opens its own test mode (its
 DIFFICULTY); its EEPROM is kept apart, `simpsons2pj.eeprom`. It is the same game as its decompilation's own runner on
 every frame (`mod/tests/check_simpsons.sh`).
 
+**The Japanese set's features in the World set.** OPTIONS > MOD > **JAPANESE FEATURES** brings into the World set what
+the Japanese set does and the World set does not, a switch each (21) (ON or OFF, all OFF to begin with; ALL turns every one
+on, or off when they all are; the page scrolls). They take the Japanese set's own data from its assets
+(`assets/simpsons/game_japan`: its tables, its stages' rows, its animations, its palettes, its texts), so they are
+offered where the game is built with that set (CHARACTER CHOICE, the console's own, needs nothing). They are kept in
+`tmnt.ini` (`simpsons_japanese=scores,refill,...`), they take effect from the next game, and with SIMPSONS VERSION on
+JAPAN the line says JAPAN SET: that set plays as it is. The World program's side of them is a fork of cheviman's
+decompilation (`visions85/simpsons-decomp`, branch `mod`; `src/game/japanese_features.c` and the `japanese_*.c` files,
+each change beside the World code it replaces), which with every switch off is that decompilation exactly: its 25
+scenarios the same on every frame (`mod/tests/check_simpsons.sh`). What each does:
+
+- **SCORES**: each enemy and boss is worth its own points (1 to 200 by its record, the bosses 3 to 10; a knight's
+  to the one who beat it), shown with two zeros after them on the gauges, the name entry and the ranking.
+- **LIFE REFILL**: each stage's title card fills every player's life to a whole bar.
+- **LIFE BONUS**: at the stages' ends, Dreamland's too, VITAL BONUS panels count each character's life left into its
+  score, a point for every two, with the Japanese set's own sound for it (its sound program's effects 39 to 3C, which
+  the World one does not have: their routines ported, their patches from that set's assets).
+- **BONUS GAMES**: the bonus games show their timer and their big sign, and pay points by result and time, no life.
+- **LIFE OVER FULL**: food past a full life fills a second bar and a third (up to 78), each in its colour.
+- **FOOD BY BUTTON**: food is eaten with ATTACK over it, not by walking onto it.
+- **FOOD VALUES**: each food its own life (10, 0C, 08 or 04, by its kind; the foods' first move's 08), where every food
+  gives 0C in the World set.
+- **PLAYER MOVES**: a player standing still is offered a team-up sooner (18 frames, not 20), a team that does not
+  move hits nothing, a team lands as the Japanese set has it (a fall of FC bounces), a player who dies is out of the
+  hits at once, and Lisa throws lower.
+- **WEAPONS IN THE AIR**: the hammer and the mop swing in a jump, and a weapon's blow is the Japanese set's far knock
+  (its hit of kind 15): the enemy is thrown twice as fast and high, past the screen's edge if it goes that far.
+- **WEAPON DAMAGE**: weapons hit harder (0C for 08; the slingshot's shot 0C11 for 0411), their swing heard at its start.
+- **HAT THROWERS**: a goon's thrown hat does not come back; it hits harder (4, not 2), and the goon throws again
+  sooner.
+- **ENEMIES**: the enemies' waits before they strike, by the number of players, the Japanese set's; the goons'
+  behaviour and the knights' entrances its; a knight dropped while carried fights at once; the robot's reactions to
+  a hit; HURRY UP's reach (30, not 24).
+- **BOSSES**: no boss has less life (as is sometimes said of that set): their wind-ups lose their shield and they strike at once
+  more often (the wrestler, Kabuki, the Burns robot); the Krusty balloon flies off after three hits, the Dreamland
+  boss goes up at every fourth, Smithers' invulnerability is shorter, the bear and the football player are tougher;
+  the Burns robot keeps its speed into a lunge, a held part's attack or its bombs, slows to a 16th as it aims a lob
+  and stops as it breaks (the World robot slows to a quarter each time), and turns back near the screen's top; the
+  wrestler gets faster with the rank, stage 3's boss attacks slowly less often, the Dreamland boss changes form
+  sooner, and the screen shakes by 2 where the World set's shakes by 3.
+- **ITEM BOXES**: things to break in the stages, 25 boxes (one in sight, in Dreamland; the others hidden in the
+  scenery, many up in the air, where a jump's blow finds them: in a tree in Springfield, for one) and 3 stacks. A box
+  gives the pickup its row names (a food, the broom, the hammer, the slingshot, a throwable, a bomb); a stack breaks
+  into packages of fruit where it hides, which stay there until a blow brings them down: in Dreamland, behind the eyes
+  of Krusty's moon, a blow at the eyes shows the fruit in them.
+- **ATOMIC BOMBS**: four bombs and three of Smithers' lie in the stages, to pick up and throw: they go off where they
+  land. Smithers' bombs, his own in his fight too, go off as the atomic one does and hit harder (0C). Some of the
+  cemetery's tombstones leave one of his when broken.
+- **STRONGBOX**: a boulder in the gorge (Springfield Butte) that one player works at with ATTACK, lifts, and that
+  bursts with a food.
+- **OBSTACLES**: a load whose carrier is knocked down (the woman in green's barrel) breaks open and leaves a food; one
+  player lifts a heavy thing alone; food shaken out of the scenery lies twice as long; the bouncing prop has its
+  shadow; the obstacles' heights the Japanese set's.
+- **SMITHERS' FRUIT**: fruit scatters as Smithers is beaten.
+- **CHARACTER CHOICE**: a player coming in during a game, or continuing, picks any character nobody plays, where the
+  World set gives the first free seat: "2P < HOMER > 5" over the game, with the character's face from its panel,
+  LEFT and RIGHT among the free ones, ATTACK or START to take one, and at the end of its count (the Japanese set's 5)
+  the one shown.
+- **ENDING CAST**: Santa's Little Helper, two cats and more join the family's reunion at the ending (seven figures
+  more), the family a little closer together.
+- **GAME ENDS**: after the ending the game is over, its scores into the ranking (the name entry), where the World game
+  goes round again from the first story for the players still in.
+
+Not brought: the attract's demos (recorded on the Japanese program, they would drift in the World one), PLAYER
+SELECT's animated portraits (the choice shows the panels' faces), the time bonus's box, the test mode's pages (its two
+seats' coin settings), the language (the Japanese set's texts are the same English), and a few lines of its screens'
+places (`put_sprite`, `story_1_redraw`, `dream_wave_draw_lines`). The features are for The Simpsons played as itself;
+CROSSOVER's stages are not changed.
+
 **The attract** is the chosen game's: with SIMPSONS chosen, the other game's whole attract plays in the turtles'
 place, its own picture and sound (its opening with its theme, the family's profiles, its demo, its title, its best
 players), in TMNT's attract (after the presentation, or after a while on the menu with nothing pressed) and in TMNT
@@ -210,6 +280,8 @@ a key are its, as ever.
 - **SIMPSONS VERSION**: **WORLD** (the default) or **JAPAN**: which of the other game's sets ARCADE plays on its title,
   its attract and its settings (above, *The Simpsons, Japanese*), kept in `tmnt.ini`; WORLD alone where the game is
   built without the Japanese set.
+- **JAPANESE FEATURES**: the Japanese set's features the World set takes, a switch each (above, *The Japanese set's
+  features in the World set*), kept in `tmnt.ini`.
 - **HUD**: FULL (the default) or MINIMAL, the boxes while players 5 to 8 are about. In 4:3 they are always the
   compact row of eight (below, *Eight players*). In WIDE, FULL spreads the eight boxes in one row across the whole
   window, each with its character's icon beside its label (the turtle's head in its colours, as the game's box shows
@@ -1379,7 +1451,9 @@ mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEAL
 mod/tests/check_simpsons.sh   The Simpsons as itself: its own scenarios the same in this game as in its decompilation's
                               runner on every frame (state, picture, sound; all 25 with ALL=1), and after a power-on; its
                               ARCADE from the menus with Homer, a second player's START, QUIT GAME; its game over back to
-                              the menus; SIMPSONS SETTINGS' difficulty kept in simpsons.eeprom. Its Japanese set the same
+                              the menus; SIMPSONS SETTINGS' difficulty kept in simpsons.eeprom. JAPANESE FEATURES: every
+                              one on through its first stage, the Japanese set's tables taken and its things put in, no
+                              stop; CHARACTER CHOICE from the menus (console_simpsons_choice.txt). Its Japanese set the same
                               (when built with it): its scenarios the same as its decompilation's runner's, Homer and Bart
                               picked on its PLAYER SELECT (console_simpsons_japan.txt, simpsons_japan.txt), its
                               difficulty kept in simpsons2pj.eeprom (simpsons_settings_japan.txt), and SIMPSONS VERSION

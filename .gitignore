@@ -11,3 +11,6 @@ simpsons-decomp/
 # Review sheets and test output, drawn from the ROMs
 mod/build/
 __pycache__/
+
+# The macOS apps mod/package_mac.sh makes, with the assets inside
+dist/

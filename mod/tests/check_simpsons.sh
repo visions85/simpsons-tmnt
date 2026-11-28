@@ -12,6 +12,13 @@
 #   settings   OPTIONS > MOD > SIMPSONS SETTINGS (console_simpsons_settings.txt): its test mode, its difficulty set to EASY
 #              (simpsons_settings.txt), the pause's QUIT GAME back to OPTIONS > MOD; its EEPROM written
 #              (--simpsons-eeprom): the factory one but the difficulty (68's fifth, 6C: EASY, 00) and its sum (7F)
+#   japanese features  the Japanese set's features in the World set (OPTIONS > MOD > JAPANESE FEATURES), when the game is
+#              built with that set's assets: every one on (--simpsons-japanese all) through its stage1 scenario, every
+#              table and piece of that set's taken, its things put in and VITAL BONUS's count with that set's sound 3B
+#              (SIMPSONS_JAPANESE_LOG); with a hammer given to each player at frame 2600, the far knock; through stage6,
+#              Dreamland's count; through stage8, the ending's cast and the game over after it (GAME ENDS); no stop of
+#              the program in any (every one off is the exactness above); CHARACTER CHOICE from the menus
+#              (console_simpsons_choice.txt): player 2's START in the game, RIGHT twice, LEFT, attack: Bart's seat
 # and its Japanese set (MAME's simpsons2pj, its own decompilation and library: --simpsons-version japan), when the game is
 # built with it (assets/simpsons/game_japan) and that decompilation's simpsons_game_headless is (build/bin-jp):
 #   japanese exactness  its own control scripts (its tests/controls/: attract, one_player and stage1 of them, or its first
@@ -137,6 +144,39 @@ if echo "$s1" | grep -q "simpsons settings test mode" && echo "$s2" | grep -q "^
 	&& echo "$changes" | grep -q "^6C:01>00 7F:"; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "settings: $verdict its test mode, back to $(echo "$s2" | grep -o '^page [a-z]*'), its EEPROM's changes: ${changes:-none}"
 
+# ---- the Japanese set's features in the World set ----
+if [ ! -f "$tmnt/assets/simpsons/game_japan/eeprom.txt" ]; then
+	echo "japanese features: skipped (the game is built without the Japanese set)"
+else
+	japanese_run() {    # (a scenario with every feature on, the features' log)
+		SIMPSONS_JAPANESE_LOG=1 build/bin/tmnt_console_headless --assets assets --simpsons-japanese all \
+			--simpsons-script "$1" --simpsons-frames "$2" 2>&1 > /dev/null
+	}
+	stage1="$simpsons/tests/controls/stage1.txt"
+	features=$(japanese_run "$stage1" "$(frames_of "$stage1")")
+	taken=$(echo "$features" | grep -c " the Japanese set's$")
+	put=$(echo "$features" | grep -c "a spawn of type .. at .... into")
+	counted=$(echo "$features" | grep -c "sound effect 3B")
+	{ cat "$stage1"; for object in 4A80 4B40 4C00 4CC0; do echo "2600 poke $object 07"; done; } > "$results/hammers.txt"
+	far=$(japanese_run "$results/hammers.txt" 4000)
+	knocks=$(echo "$far" | grep -c "a far knock of")
+	stage6=$(japanese_run "$simpsons/tests/controls/stage6.txt" "$(frames_of "$simpsons/tests/controls/stage6.txt")")
+	dreamland=$(echo "$stage6" | grep -c "stage 6's count on that set's script")
+	stage8=$(japanese_run "$simpsons/tests/controls/stage8.txt" "$(frames_of "$simpsons/tests/controls/stage8.txt")")
+	ends=$(echo "$stage8" | grep -c "the ending's cast\|the game ends after the ending")
+	stops=$(printf '%s\n%s\n%s\n%s\n' "$features" "$far" "$stage6" "$stage8" | grep -c "stopped")
+	choice=$(TMNT_STAGE_LOG=1 build/bin/tmnt_console_headless --assets assets --simpsons-japanese choice \
+		--actions "$here/console_simpsons_choice.txt" --frames 2720 2>&1 > /dev/null | grep -o "player 2 takes seat [0-9]")
+	if [ "$taken" -ge 24 ] && [ "$put" -ge 1 ] && [ "$counted" -ge 1 ] && [ "$knocks" -ge 1 ] && [ "$dreamland" = 1 ] \
+		&& [ "$ends" = 2 ] && [ "$stops" = 0 ] && [ "$choice" = "player 2 takes seat 3" ]; then
+		verdict=passed
+	else
+		verdict=FAILED
+		bad=1
+	fi
+	echo "japanese features: $verdict every one on through stage 1 ($taken of that set's tables and pieces taken, $put of its things put in, its count's sound $counted times), $knocks far knocks with hammers, Dreamland's count $dreamland, the ending's cast and the game's end $ends of 2, $stops stops; CHARACTER CHOICE: ${choice:-none} (Bart's)"
+fi
+
 # ---- the Japanese set ----
 simpsonsj=${SIMPSONSJ_DECOMP:-}
 for candidate in "$tmnt/games/simpsonsj-decomp" "$root/tmnt-port/games/simpsonsj-decomp" "$(dirname "$root")/simpsonsj-decomp"; do
@@ -152,8 +192,8 @@ else
 	for scenario in attract one_player stage1; do
 		[ -f "$simpsonsj/tests/controls/$scenario.txt" ] && jscenarios="$jscenarios $scenario"
 	done
-	[ -z "$jscenarios" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | head -3 | sed 's/\.txt$//')
-	[ -n "$ALL" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | sed 's/\.txt$//')
+	[ -z "$jscenarios" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | head -3 | sed 's/\.txt$//' | tr '\n' ' ' | sed 's/^/ /; s/ $//')
+	[ -n "$ALL" ] && jscenarios=$(cd "$simpsonsj/tests/controls" && ls *.txt | sed 's/\.txt$//' | tr '\n' ' ' | sed 's/^/ /; s/ $//')
 	for scenario in $jscenarios; do
 		script="$simpsonsj/tests/controls/$scenario.txt"
 		frames=$(frames_of "$script")

@@ -3,8 +3,7 @@
 #
 #   1. Put MAME's tmnt.zip and simpsons.zip in roms/ beside this script (and, for the turtles' NES look, the NES
 #      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with fceux and xorg-server-xvfb installed). For The
-#      Simpsons' Japanese set (MAME's simpsons2pj), its decompilation as SIMPSONSJ_DECOMP (or simpsonsj-decomp beside
-#      this folder), and a merged simpsons.zip, or simpsons2pj.zip beside a split one.
+#      Simpsons' Japanese set (MAME's simpsons2pj) too, a merged simpsons.zip, or simpsons2pj.zip beside a split one.
 #   2. Have git, cmake, ninja, SDL3 and python3 with NumPy:
 #        macOS:  xcode-select --install;  brew install cmake ninja sdl3 numpy
 #        Arch:   pacman -S cmake ninja sdl3 python-numpy
@@ -12,14 +11,16 @@
 #
 # It clones the engine (visions85/tmnt-port: cheviman's TMNT port, TMNT Arcade and the console version TMNT, with
 # this mod's changes as its commits; a private repository, cloned with your GitHub access as this one is) at the
-# commit this mod pins, with its submodules, among them cheviman's Simpsons decompilation (games/simpsons-decomp),
-# extracts both games' assets from your ROM sets, builds the extra characters' assets and the games.
+# commit this mod pins, with its submodules, among them the Simpsons decompilations (visions85/simpsons-decomp, also
+# private: cheviman's with the Japanese features, games/simpsons-decomp, and its branch japan, the Japanese set's,
+# games/simpsonsj-decomp), extracts both games' assets from your ROM sets, builds the extra characters' assets and the
+# games.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 
 TMNT_PORT_REPO=${TMNT_PORT_REPO:-git@github.com:visions85/tmnt-port.git}
-TMNT_PORT_COMMIT=55893164361e3a0146bf7057a43938c55cff9493      # (the engine's branch mod: mod/pin.sh moves it)
+TMNT_PORT_COMMIT=8ebf3d5369df51068746674ea20bac1fd33288a4      # (the engine's branch mod: mod/pin.sh moves it)
 
 for zip in roms/tmnt.zip roms/simpsons.zip; do
 	if [ ! -f "$zip" ]; then
@@ -42,10 +43,11 @@ fetch() {    # a repository (its folder, its URL) at its commit, with its submod
 		git -C "$1" remote add origin "$2"
 		git -C "$1" stash push -q -u -m "setup.sh: the old checkout's changes, before the engine's repository" || true
 	fi
-	(cd "$1" && { git fetch -q origin "$3" 2>/dev/null || git fetch -q origin; } && git checkout -q "$3" && git submodule update --init --recursive)
+	(cd "$1" && { git fetch -q origin "$3" 2>/dev/null || git fetch -q origin; } && git checkout -q "$3" && git submodule sync -q --recursive \
+		&& git submodule update --init --recursive)
 }
 fetch tmnt-port "$TMNT_PORT_REPO" "$TMNT_PORT_COMMIT"
-simpsons=tmnt-port/games/simpsons-decomp    # (the engine's submodule: cheviman's, at the commit the engine pins)
+simpsons=tmnt-port/games/simpsons-decomp    # (the engine's submodule, at the commit the engine pins)
 
 # both games' assets from the ROM sets, with the port's and the decompilation's own tools
 mkdir -p tmnt-port/rom "$simpsons/rom"
@@ -55,8 +57,9 @@ if [ -f roms/tmnt2.nes ]; then cp roms/tmnt2.nes tmnt-port/rom/; fi    # (the tu
 (cd tmnt-port && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
 (cd "$simpsons" && python3 tools/verify_rom.py && python3 tools/extract_assets.py)
 
-# The Simpsons' Japanese set, when its decompilation is there: its assets from the same ROMs, with its own tools (once:
-# a decompilation beside this folder is its own work, and keeps what it made)
+# The Simpsons' Japanese set (the engine's submodule games/simpsonsj-decomp, or SIMPSONSJ_DECOMP): its assets from the
+# same ROMs, with its own tools (once: a decompilation given or beside this folder is its own work, and keeps what it
+# made)
 simpsonsj=${SIMPSONSJ_DECOMP:-}
 for candidate in tmnt-port/games/simpsonsj-decomp ../simpsonsj-decomp; do
 	if [ -z "$simpsonsj" ] && [ -f "$candidate/tools/extract_assets.py" ]; then
