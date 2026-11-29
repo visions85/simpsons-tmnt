@@ -1266,13 +1266,13 @@ def pickups_block(p, sp, cells, bank, base, weapon_sets):
 # goes on to another, as E2 to E6, is held: the code puts the next). A frame strikes with its animation's box
 # (TEAM_BOXES), while the pair hits: every frame, or its marked ones. Each kind's with its own colours, as its set's
 # (own_row: Bart's in the show's)
-TURTLE_CARRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'turtle_carry')
+TURTLE_CARRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'turtle_carry')
 CARRY_POINT = (40, 88)          # (where the object's point is in each 96 by 96 picture of TURTLE_CARRY)
 
 
 def carry_pictures():
-    """The turtles' pictures of carrying a thing overhead, if made (mod/build/turtle_carry, not in the repository:
-    redrawn from the turtle game's own): standing, the four of walking, the throw. Each is 96 by 96 pens of the
+    """The turtles' pictures of carrying a thing overhead, if there (mod/art/turtle_carry: redrawn from the turtle
+    game's own with PixelLab; their work files are in mod/build/turtle_carry, not in the repository): standing, the four of walking, the throw. Each is 96 by 96 pens of the
     turtles' sixteen, the same pens for all four (each its own colours: BOARD_PAGE); pen 15 under the feet is the
     shadow, as in the turtles' own. None when they are not there"""
     names = ('0', '1', '2', '3', '4', 'throw')
@@ -1369,13 +1369,13 @@ def turtle_carry_block(p, bank, base, pictures):
     return bytes(out + body)
 
 
-# The turtles' pictures with a weapon in hand (mod/build/turtle_weapons, not in the repository: redrawn from the
-# turtle game's own, as TURTLE_CARRY's, with empty fists): 128 by 112 pens each, the turtle's point at WEAPON_POINT;
+# The turtles' pictures with a weapon in hand (mod/art/turtle_weapons: redrawn from the turtle game's own, as
+# TURTLE_CARRY's, with empty fists; their work files in mod/build/turtle_weapons, not in the repository): 128 by 112 pens each, the turtle's point at WEAPON_POINT;
 # the weapon itself the other game's own, as Marge holds and uses it there (WEAPON_PIECES), drawn behind the turtle
 # (its fists over the handle) where weapons.json there puts it. By the other game's kind of the weapon (6 the mop,
 # 8 the slingshot; the hammer has none): standing, the four of walking, then its use's, each a picture of the
 # turtle's and a piece of the weapon's with where Marge's point goes in the picture; the use's times and its strike
-TURTLE_WEAPONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build', 'turtle_weapons')
+TURTLE_WEAPONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'turtle_weapons')
 WEAPON_POINT = (48, 100)
 # the weapon's pieces, by name: the character's kind (0 Marge), animation, frame, the pieces of its sprite list
 # (None: all of them), and where the weapon's pixels are when it is drawn into her (None: those pieces are the
@@ -2122,7 +2122,7 @@ def main():
                          DATA_BASE + len(blob))
         blob += turtle_carry_block(p, bank, DATA_BASE + len(blob), pictures)
     report.append("turtles carrying: " + (f"{sum(bank.taken)} cells taken" if pictures else
-                                          "no pictures (mod/build/turtle_carry), as they always were"))
+                                          "no pictures (mod/art/turtle_carry), as they always were"))
     # ... and, its address after that, the turtles' sets with a weapon in hand (turtle_weapon_block); 0 without
     # their pictures
     armed_pictures = turtle_weapon_pictures(sp, cells)
@@ -2134,7 +2134,7 @@ def main():
         blob += turtle_weapon_block(p, bank, DATA_BASE + len(blob), armed_pictures, tmnt_rom)
     report.append("turtles with weapons: " + (', '.join({6: 'mop', 7: 'hammer', 8: 'slingshot'}[k] for k in sorted(armed_pictures))
                                               + f", {sum(bank.taken)} cells taken" if armed_pictures else
-                                              "no pictures (mod/build/turtle_weapons): the slingshot alone, unseen"))
+                                              "no pictures (mod/art/turtle_weapons): the slingshot alone, unseen"))
     # ... and, its address after that, the turtles' NES look (nes_turtle_block); 0 without their pictures
     import nes_turtles
     nes = nes_turtles.load_turtles(NES_TURTLES)

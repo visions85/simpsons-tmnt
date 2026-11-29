@@ -1328,8 +1328,9 @@ behaviours and the one with a hat with another, and the robot.
   does, and its own attack is the throw. The turtle game has no pictures of carrying (its own throw is a grab and
   a flip, not a lift); the mod's are made for it, if they are there: a turtle standing with the thing overhead,
   four of walking with it and one of throwing it, redrawn from Leonardo's own with PixelLab and drawn in each
-  turtle's colours (`mod/build/turtle_carry/pens_*.npy`, 96 by 96 pens of the turtles' sixteen, the object's
-  point at 40, 88; not in the repository, as they are made from the game's pictures). The converter makes each
+  turtle's colours (`mod/art/turtle_carry/pens_*.npy`, 96 by 96 pens of the turtles' sixteen, the object's
+  point at 40, 88; their work files, made from the game's pictures, stay in `mod/build/turtle_carry`, out of the
+  repository). The converter makes each
   turtle a copy of its set with them (`turtle_carry_block`), shown while it carries (`mod_animation`), the thing
   61 up and 4 ahead the way it faces, on its hands, and in its throw 34 up and 28 ahead, in its hands out in front. Without them it walks as it always does with the thing 52 up.
 - **Turtles with the mop and the slingshot** hold them as the extra characters do, with the other game's own
@@ -1337,8 +1338,8 @@ behaviours and the one with a hat with another, and the robot.
   four of the swing as they are, the slingshot cut out of her frames held and aimed, and its own piece letting go.
   The turtles' pictures are the mod's, if they are there: standing, four of walking and the use's (the swing four,
   the shot three), redrawn from Leonardo's own with PixelLab with empty fists, in the pens the four share
-  (`mod/build/turtle_weapons/pens_remove_*.npy`, 128 by 112, the turtle's point at 48, 100; not in the
-  repository) and `weapons.json` there, which says which weapon piece goes in each and where (fitted where
+  (`mod/art/turtle_weapons/pens_remove_*.npy`, 128 by 112, the turtle's point at 48, 100; their work files in
+  `mod/build/turtle_weapons`, out of the repository) and `weapons.json` there, which says which weapon piece goes in each and where (fitted where
   PixelLab's own weapon had been, then by eye). The weapon is drawn behind the turtle, its fists over the handle,
   in that game's colours. The converter makes each turtle a copy of its set with each (`turtle_weapon_block`):
   standing and walking with it, and every attack but the throw of a held enemy the weapon's use, at that game's
