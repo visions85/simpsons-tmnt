@@ -556,8 +556,10 @@ game's come on the turtle game's: in turn bare-handed, with a sword, a hammer, k
 boomerang and stars, one each 192 pixels the screen moves on or after 8 seconds while it is held, three in four from
 the side it moves toward and the rest from behind, at a player's depth; none while as many are about as the players
 allow (2 for one or two, then one a player), none from the boss's part on, and those about are gone when the stage
-is won. There a Foot soldier is as hard to beat as a plain goon there: two ordinary blows. OPTIONS > MOD >
-CROSS-GAME ENEMIES OFF (or `TMNT_NO_FOOT=1`) leaves them out.
+is won. The power plant, all scenes and its two bosses, has them while Smithers fights and while Mr. Burns' robot
+does, and none in its scenes: those about go when a fight is over. There a Foot soldier is as hard to beat as a
+plain goon there: two ordinary blows. OPTIONS > MOD > CROSS-GAME ENEMIES OFF (or `TMNT_NO_FOOT=1`) leaves them out.
+Every stage of both games has the other game's enemies (`mod/tests/check_cross.sh`).
 
 **Blows and life go by the stage.** On the other game's stages every player's blow takes what that game's blow
 for the move takes, whoever makes it: the combo's blows and the attacks from a jump 4 of an enemy's life there,
@@ -567,7 +569,9 @@ turtle game's own damage, by the move), the extra characters' too: a swung weapo
 the other game's enemies have as much life as the turtle game's own: a plain goon has a Foot soldier's (3 bars
 and 6 of health, three ordinary blows; a jump kick beats it, a blow from behind takes its bars), and the others
 half as much again of their life in that game as now (a fat goon five ordinary blows, a man in a suit's helmet
-18 of a turtle's 4s, the robot half as much again).
+18 of a turtle's 4s, the robot half as much again). On the skateboard ride every one has as much as that ride's own
+Foot soldiers on their rocket skateboards: 3 bars and 6 of health, three ordinary blows (a man in a suit's helmet
+two, and the one that beats him).
 
 **Their blows on the players go by the stage too.** On the other game's stages a player's 10 bars are that game's
 life of 40, a bar each 4 of it, and that game's enemies take of it what they take there, on every hit (their hit
@@ -1251,9 +1255,12 @@ Arcade, `TMNT_GOONS=1 "build/bin/TMNT Arcade"`): the Foot soldiers all stay, and
 the goons come in beside them on their own timing, from the screen's sides: one each 192 pixels the screen moves
 on, or after 8 seconds without one while it is held, three in four from the side it moves toward and the rest
 from behind, at the depth of a player in play (those that come up out of the ground come up on the screen near
-that player); none while as many are about as the players allow (2 for one or two players, 3, 4), none once the
-area's own list of enemies is through (its end and its boss), and none on the highway, where the screen moves on
-by itself faster than a walker keeps up. Every third is an animal or a thing to throw. In turn the plain goon, the goons
+that player); none while as many are about as the players allow (2 for one or two players, 3, 4), and none once the
+area's own list of enemies is through (its end and its boss), but in the last area, Krang's android body and
+Shredder, which is all bosses, they come while its own enemies are about. On the skateboard ride they ride on with
+the screen, 6 pixels a frame, as its own Foot soldiers and their things do (and what they throw with them), and
+ride its Foot soldiers' rocket skateboards, the flame flickering (not the fliers, the ghost on a rope, the swarm or
+the clown on its ball). Every third is an animal or a thing to throw. In turn the plain goon, the goons
 with a hat, with an umbrella, with a shovel and with bombs, the four fat goons, the zombie, the lumberjack, the
 gorilla, the one-eared rabbit, the three ninjas, the zombie that takes hold, the donut, the zombie that goes
 under the ground, the devil on a cloud, the saxophone, the three men in yellow suits, the clown on a ball, the
@@ -1515,6 +1522,10 @@ mod/tests/check_stages.sh     plays the other game's stages through on its engin
                               camera, the locks, the waves, the teacup ride, the bosses beaten, the ends, players 5
                               to 8's spawn level, and the stages' order
 mod/tests/check_ledge.sh      jumps onto Krustyland's booths' counters and Springfield's awning and canopy, and off their ends
+mod/tests/check_cross.sh      CROSS-GAME ENEMIES on every stage: the turtle game's Foot soldiers on each of the other
+                              game's nine stages (the power plant's while its bosses fight, none in its scenes), and
+                              the other game's enemies in each of the turtle game's ten areas (the engine's
+                              tests/controls/area0.txt to area9.txt), the skateboard ride and the last area among them
 mod/tests/check_opening.sh    Springfield's opening, with four of the other game's characters and with a turtle: its MAGGIE!
                               81 frames on, its end 160 after its start, and no enemy of the stage's before it
 mod/tests/check_team.sh       the team-ups: each of the four moves made by its pair (team_up.txt), and a pair's blows on
