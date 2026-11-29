@@ -19,8 +19,8 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 
-TMNT_PORT_REPO=${TMNT_PORT_REPO:-git@github.com:visions85/tmnt-port.git}
-TMNT_PORT_COMMIT=6e2173d7e5c9b492526e876e8d6bd1f8cd5d8454      # (the engine's branch mod: mod/pin.sh moves it)
+TMNT_PORT_REPO=${TMNT_PORT_REPO:-https://github.com/visions85/tmnt-port.git}
+TMNT_PORT_COMMIT=2e8a47dc4e6b1585e75760d26bdc509706420582      # (the engine's branch mod: mod/pin.sh moves it)
 
 for zip in roms/tmnt.zip roms/simpsons.zip; do
 	if [ ! -f "$zip" ]; then
@@ -33,10 +33,14 @@ if ! python3 -c "import numpy" 2>/dev/null; then
 	exit 1
 fi
 
+same_repository() {    # (two addresses of one GitHub repository: over SSH or https, with .git or without)
+	[ "$(printf '%s' "$1" | sed 's#^git@github.com:#https://github.com/#; s#\.git$##')" \
+		= "$(printf '%s' "$2" | sed 's#^git@github.com:#https://github.com/#; s#\.git$##')" ]
+}
 fetch() {    # a repository (its folder, its URL) at its commit, with its submodules
 	if [ ! -d "$1/.git" ]; then
 		git clone "$2" "$1"
-	elif [ "$(git -C "$1" remote get-url origin)" != "$2" ]; then
+	elif ! same_repository "$(git -C "$1" remote get-url origin)" "$2"; then
 		# (a checkout from before the engine had its own repository: cheviman's tmnt-port with the mod's patch applied.
 		#  His is kept as 'upstream'; the patch's changes, which the engine's commits hold, are stashed, not lost)
 		git -C "$1" remote rename origin upstream 2>/dev/null || git -C "$1" remote remove origin

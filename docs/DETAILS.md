@@ -24,7 +24,7 @@ extraction tools and the converter here.
 2. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
-3. Run `./setup.sh`. It clones the engine (`visions85/tmnt-port`, private: tmnt-port with this mod's changes as its
+3. Run `./setup.sh`. It clones the engine (`visions85/tmnt-port`: tmnt-port with this mod's changes as its
    commits) at the commit this mod pins, with its submodules, the Simpsons decompilations among them
    (`tmnt-port/games/simpsons-decomp` and `games/simpsonsj-decomp`), extracts both games' assets, converts the extra
    characters and the stages, and builds both games. For The Simpsons' **Japanese set** too (MAME's `simpsons2pj`,
@@ -38,9 +38,8 @@ After changing the mod, `mod/build.sh` converts the assets and builds again.
 **On a Mac**, step by step (tested on Apple silicon, macOS 27.2: `./setup.sh` took a minute):
 1. Apple's command line tools, `xcode-select --install`, and [Homebrew](https://brew.sh), then
    `brew install cmake ninja sdl3 numpy`.
-2. GitHub access over SSH for the repositories (this one, the engine and the World Simpsons fork are private, the
-   Japanese decompilation public): a key on your GitHub account; `ssh -T git@github.com` greets you by name.
-3. `git clone git@github.com:visions85/simpsons-tmnt.git ~/code/simpsons-tmnt`, `cd ~/code/simpsons-tmnt`,
+2. Nothing to set up on GitHub: this repository, the engine and both Simpsons decompilations are public.
+3. `git clone https://github.com/visions85/simpsons-tmnt.git ~/code/simpsons-tmnt`, `cd ~/code/simpsons-tmnt`,
    `mkdir roms`, and your `tmnt.zip` and `simpsons.zip` into `roms/` (a merged `simpsons.zip` carries the Japanese set
    too).
 4. `./setup.sh`.
@@ -57,7 +56,7 @@ that made it (your own NES ROM's pictures) into the same place before `./setup.s
 the mod there, `mod/build.sh`, then `mod/package_mac.sh` again. (The `.app`s in `tmnt-port/build/bin` find their
 assets in the folder they are started from: `cd tmnt-port && build/bin/TMNT.app/Contents/MacOS/TMNT`.)
 
-**Changing the engine.** The port's code is the engine's repository, `tmnt-port/`: a private copy of cheviman's
+**Changing the engine.** The port's code is the engine's repository, `tmnt-port/`: a public copy of cheviman's
 [tmnt-port](https://github.com/cheviman/tmnt-port) with this mod's changes as its commits, on its branch `mod`; his
 repository is its remote `upstream`. Commit there with git and push, then `mod/pin.sh` pins that commit in
 `setup.sh`; commit that here. His updates come in with `git fetch upstream && git merge upstream/main` in

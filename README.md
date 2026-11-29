@@ -17,21 +17,23 @@ A crossover mod of [tmnt-port](https://github.com/cheviman/tmnt-port), the nativ
 
 **No game data is included.** Everything is made on your machine from your own ROMs.
 
-## Status
-
-The mod's game code lives in its engine repository, `visions85/tmnt-port`, which is private for now. Without
-access to it, `setup.sh` can't build the game.
-
 ## Setting up (Linux or macOS)
 
-1. Put your MAME `tmnt.zip` and `simpsons.zip` in a `roms/` folder next to `setup.sh`. A merged `simpsons.zip`
-   also gives you the Japanese version.
-2. Install the tools:
+1. Get the mod:
+
+   ```bash
+   git clone https://github.com/visions85/simpsons-tmnt.git && cd simpsons-tmnt
+   ```
+
+2. Put your MAME `tmnt.zip` and `simpsons.zip` in a `roms/` folder there. A merged `simpsons.zip` also gives you
+   the Japanese version.
+3. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch Linux: `pacman -S cmake ninja sdl3 python-numpy`
-3. Run `./setup.sh`. It fetches the engine, extracts both games' data from your ROMs, converts the Simpsons'
-   characters and stages, and builds everything.
-4. Play:
+4. Run `./setup.sh`. It fetches the engine ([visions85/tmnt-port](https://github.com/visions85/tmnt-port), where
+   the mod's game code lives), extracts both games' data from your ROMs, converts the Simpsons' characters and
+   stages, and builds everything.
+5. Play:
 
    ```bash
    cd tmnt-port && build/bin/TMNT
