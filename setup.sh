@@ -2,7 +2,7 @@
 # Sets the game up on a new machine (macOS or Linux) from your own ROM sets, and builds it.
 #
 #   1. Put MAME's tmnt.zip and simpsons.zip in roms/ beside this script (and, for the turtles' NES look, the NES
-#      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with fceux and xorg-server-xvfb installed). For The
+#      game's TMNT II: The Arcade Game (USA) as roms/tmnt2.nes, with FCEUX installed). For The
 #      Simpsons' Japanese set (MAME's simpsons2pj) too, a merged simpsons.zip, or simpsons2pj.zip beside a split one.
 #   2. Have git, cmake, ninja, SDL3 and python3 with NumPy:
 #        macOS:  xcode-select --install;  brew install cmake ninja sdl3 numpy

@@ -42,7 +42,7 @@ A crossover mod of [tmnt-port](https://github.com/cheviman/tmnt-port), the nativ
    On a Mac, `mod/package_mac.sh` makes `TMNT.app` and `TMNT Arcade.app` in `dist/`.
 
 For the turtles' NES look, also put your dump of the NES *Teenage Mutant Ninja Turtles II: The Arcade Game* in
-`roms/` as `tmnt2.nes`, and install FCEUX and Xvfb (Linux only).
+`roms/` as `tmnt2.nes`, and install FCEUX (Arch Linux: `pacman -S fceux`; macOS: `brew install fceux`).
 
 ## Playing
 

@@ -2,8 +2,8 @@
 look in this game: a player who holds START on a turtle on TMNT's choice plays it with the NES game's pictures
 (mod/tools/build_simpsons.py, nes_turtle_block).
 
-There is no disassembly of that game, so its pictures are taken from it as it plays: FCEUX runs it (headless, under
-Xvfb) with nes_moves.lua, which plays each turtle to its first stage, keeps a save state there, and from it plays each
+There is no disassembly of that game, so its pictures are taken from it as it plays: FCEUX runs it with no display
+(fceux_run: Qt's offscreen platform, SDL's dummy drivers, the same on Linux and macOS) with nes_moves.lua, which plays each turtle to its first stage, keeps a save state there, and from it plays each
 move alone (MOVES), logging each frame's sprite table, sprite palettes, RAM and the MMC3's bank switches. Each frame's
 sprites are rebuilt from the ROM's CHR as the NES draws them (the banks in effect on their lines); the turtle's are
 those in its palette (0, player 1's) and its weapon's (palette 2) about them, less its shadow (tile 3B's pair at its
@@ -86,37 +86,100 @@ def check_rom(rom):
         raise SystemExit(f'nes_turtles: {rom} is not TMNT II: The Arcade Game (USA) (CRC {ROM_CRC:08X} without its header)')
 
 
+def fceux():
+    """FCEUX's program: on the PATH, or Homebrew's on a Mac (brew install fceux) where the PATH has not its folder"""
+    import shutil
+    found = shutil.which('fceux')
+    for candidate in ('/opt/homebrew/bin/fceux', '/usr/local/bin/fceux'):
+        if not found and os.path.exists(candidate):
+            found = candidate
+    if not found:
+        raise SystemExit('nes_turtles: FCEUX is not installed (Arch: pacman -S fceux; macOS: brew install fceux)')
+    return found
+
+
+def fceux_run(rom, home, env):
+    """FCEUX with nes_moves.lua on the ROM, with no display: Qt's offscreen platform and SDL's dummy drivers, and
+    settings of its own in 'home' (FCEUX_HOME: the player's own untouched), its picture drawn by Qt (SDL.VideoDriver 2;
+    the offscreen platform has no OpenGL, FCEUX's default). The emulation is the same as in a window: the pictures
+    taken are those an Xvfb run took (moves logged byte for byte but for the bank writes' cycles late in the idle run,
+    the pictures the same)"""
+    os.makedirs(os.path.join(home, '.fceux'), exist_ok=True)
+    open(os.path.join(home, '.fceux', 'fceux.cfg'), 'w').write('SDL.VideoDriver = 2\n')
+    env = dict(os.environ, FCEUX_HOME=home, QT_QPA_PLATFORM='offscreen', SDL_VIDEODRIVER='dummy',
+               SDL_AUDIODRIVER='dummy', **env)
+    return subprocess.Popen([fceux(), '--sound', '0', '--loadlua', os.path.join(HERE, 'nes_moves.lua'), rom], env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+STALL = 150         # (seconds a run may go without writing a log before it is started again: a log is due ~30 s in)
+TRIES = 3
+
+
 def capture(rom, out):
-    """the four turtles' moves, in FCEUX under Xvfb, at once"""
+    """the four turtles' moves, in FCEUX with no display, at once. A run that writes nothing for STALL seconds is
+    stopped and started again, up to TRIES times: FCEUX 2.8 (macOS) now and then locks up as it starts, its emulation
+    thread waiting for a lock nothing gives up"""
+    import time
     check_rom(rom)
     moves = os.path.join(out, 'moves.txt')
     os.makedirs(out, exist_ok=True)
     open(moves, 'w').write(MOVES)
-    runs = []
+    jobs = []           # (name, its folder, its last log, its FCEUX home, its environment)
     for turtle in range(4):
         folder = os.path.join(out, f'turtle{turtle}')
-        os.makedirs(folder, exist_ok=True)
-        env = dict(os.environ, NES_OUT=folder, NES_TURTLE=str(turtle), NES_AT=str(AT), NES_MOVES=moves)
-        runs.append(subprocess.Popen(['xvfb-run', '-a', 'fceux', '--sound', '0', '--loadlua',
-                                      os.path.join(HERE, 'nes_moves.lua'), rom], env=env,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        jobs.append((f'turtle{turtle}', folder, 'moves_idle.bin', os.path.join(out, 'fceux', f'turtle{turtle}'),
+                     dict(NES_OUT=folder, NES_TURTLE=str(turtle), NES_AT=str(AT), NES_MOVES=moves)))
     # (the sounds: Leonardo's runs, the sound in place of the first hurt, and the music alone)
     folder = os.path.join(out, 'sounds')
-    os.makedirs(folder, exist_ok=True)
     plan = os.path.join(folder, 'moves.txt')
+    jobs.append(('sounds', folder, 'apu_safe.txt', os.path.join(out, 'fceux', 'sounds'),
+                 dict(NES_OUT=folder, NES_TURTLE='0', NES_AT=str(AT), NES_MOVES=plan, NES_SOUNDS='1',
+                      **{f'NES_SWAP_sound_{n:02x}': f'{n:02x}' for _, n in SOUNDS})))
+    os.makedirs(folder, exist_ok=True)
     open(plan, 'w').write(''.join(f'sound_{n:02x} {SOUND_RUN}\n' for _, n in SOUNDS) + f'safe {SOUND_RUN}\n')
-    env = dict(os.environ, NES_OUT=folder, NES_TURTLE='0', NES_AT=str(AT), NES_MOVES=plan, NES_SOUNDS='1',
-               **{f'NES_SWAP_sound_{n:02x}': f'{n:02x}' for _, n in SOUNDS})
-    runs.append(subprocess.Popen(['xvfb-run', '-a', 'fceux', '--sound', '0', '--loadlua',
-                                  os.path.join(HERE, 'nes_moves.lua'), rom], env=env,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-    for run in runs:
-        run.wait(timeout=900)
-    missing = [t for t in range(4) if not os.path.exists(os.path.join(out, f'turtle{t}', 'moves_idle.bin'))]
-    if not os.path.exists(os.path.join(out, 'sounds', 'apu_safe.txt')):
-        missing.append('sounds')
-    if missing:
-        raise SystemExit(f'nes_turtles: the capture of turtles {missing} did not finish (fceux, xvfb-run?)')
+
+    def logs(folder):
+        return [name for name in os.listdir(folder) if name != 'moves.txt']
+
+    def start(job):
+        name, folder, last, home, env = job
+        os.makedirs(folder, exist_ok=True)
+        for name_ in logs(folder):
+            os.remove(os.path.join(folder, name_))
+        return [fceux_run(rom, home, env), time.monotonic()]
+
+    running = {job[0]: start(job) for job in jobs}
+    tries = {job[0]: 1 for job in jobs}
+    failed = []
+    while running:
+        time.sleep(1)
+        for job in jobs:
+            name, folder, last = job[:3]
+            if name not in running:
+                continue
+            run, since = running[name]
+            finished = run.poll() is not None
+            stalled = not finished and not logs(folder) and time.monotonic() - since > STALL
+            late = not finished and time.monotonic() - since > 900
+            if finished and os.path.exists(os.path.join(folder, last)):
+                del running[name]
+                continue
+            if not (finished or stalled or late):
+                continue
+            if not finished:
+                run.kill()
+                run.wait()
+            if tries[name] < TRIES:
+                tries[name] += 1
+                print(f'nes_turtles: {name}: FCEUX ' + ('wrote nothing' if stalled else 'stopped short' if finished else 'took too long')
+                      + f'; started again (try {tries[name]} of {TRIES})', file=sys.stderr)
+                running[name] = start(job)
+            else:
+                failed.append(name)
+                del running[name]
+    if failed:
+        raise SystemExit(f'nes_turtles: the capture of {failed} did not finish in {TRIES} tries (fceux?)')
 
 
 # ---- the logs read ----

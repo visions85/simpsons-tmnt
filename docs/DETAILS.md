@@ -20,7 +20,8 @@ extraction tools and the converter here.
 
 1. Put your `tmnt.zip` and `simpsons.zip` in a `roms/` folder beside `setup.sh`. For the turtles' NES look (below),
    also your dump of the NES game *Teenage Mutant Ninja Turtles II: The Arcade Game* (USA) there as `tmnt2.nes`, and
-   install FCEUX and Xvfb (Arch: `pacman -S fceux xorg-server-xvfb`); without them the turtles have only their own look.
+   install FCEUX (Arch: `pacman -S fceux`; macOS: `brew install fceux`); without them the turtles have only their own
+   look.
 2. Install the tools:
    - macOS: `xcode-select --install`, then `brew install cmake ninja sdl3 numpy`
    - Arch: `pacman -S cmake ninja sdl3 python-numpy`
@@ -51,8 +52,8 @@ After changing the mod, `mod/build.sh` converts the assets and builds again.
    /Applications/TMNT.app`). Settings (`tmnt.ini`), controls and The Simpsons' EEPROMs are kept in
    `~/Library/Application Support/TMNT`.
 
-The turtles' NES look needs FCEUX and Xvfb, which a Mac does not have: copy `mod/build/nes_turtles` from a Linux machine
-that made it (your own NES ROM's pictures) into the same place before `./setup.sh`, or play without it. After changing
+The turtles' NES look is made on a Mac too: `brew install fceux` and your `tmnt2.nes` in `roms/` before `./setup.sh`
+(FCEUX runs with no window; its pictures and sounds are byte for byte a Linux machine's). After changing
 the mod there, `mod/build.sh`, then `mod/package_mac.sh` again. (The `.app`s in `tmnt-port/build/bin` find their
 assets in the folder they are started from: `cd tmnt-port && build/bin/TMNT.app/Contents/MacOS/TMNT`.)
 
@@ -109,7 +110,7 @@ has the music alone. The channels whose writes differ (the noise channel for the
 noise for the rest), and only while they do, are the sound's.
 
 There is no disassembly of the NES game, so the pictures are taken from it as it plays (`mod/tools/nes_turtles.py`,
-`nes_moves.lua`): FCEUX runs it headless under Xvfb, each turtle to its first stage, keeps a save state there, and
+`nes_moves.lua`): FCEUX runs it with no display (Qt's offscreen platform), each turtle to its first stage, keeps a save state there, and
 from it plays each move alone (standing, walking, an attack, the combo, the jump, the jump's attack, and 15 seconds
 standing among the Foot soldiers for the blows), logging every frame's sprite table, sprite palettes, RAM and the
 cartridge's (MMC3) bank switches with the cycle of each. Each frame's sprites are then drawn again from the ROM's
