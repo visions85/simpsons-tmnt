@@ -1631,5 +1631,5 @@ mop from their samples (`sounds.bin`) and the turtle game's sounds in the others
 ## Legal
 
 The port and the decompilations are their authors' (BSD-3-Clause); the engine's repository changes files of theirs under
-the same terms. The games, their characters and their data belong to their owners. Not affiliated with Konami or with
+the same terms, and this repository is under that license too (`LICENSE`). The games, their characters and their data belong to their owners. Not affiliated with Konami or with
 either game's licensors.

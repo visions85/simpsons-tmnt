@@ -61,5 +61,6 @@ and the checks.
 Built on Sebastian Toyos's ([cheviman](https://github.com/cheviman)) tmnt-port and
 [simpsons-decomp](https://github.com/cheviman/simpsons-decomp) (BSD-3-Clause). The Japanese Simpsons comes from
 [visions85/simpsonsj-decomp](https://github.com/visions85/simpsonsj-decomp), and its features from
-[visions85/simpsons-decomp-mod](https://github.com/visions85/simpsons-decomp-mod). The games, their characters and
-their data belong to their owners. This project is not affiliated with Konami or with either game's licensors.
+[visions85/simpsons-decomp-mod](https://github.com/visions85/simpsons-decomp-mod). The mod is under the same
+BSD 3-Clause License as cheviman's projects (`LICENSE`). The games, their characters and their data belong to their
+owners. This project is not affiliated with Konami or with either game's licensors.
