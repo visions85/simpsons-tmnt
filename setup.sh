@@ -47,8 +47,10 @@ fetch() {    # a repository (its folder, its URL) at its commit, with its submod
 		git -C "$1" remote add origin "$2"
 		git -C "$1" stash push -q -u -m "setup.sh: the old checkout's changes, before the engine's repository" || true
 	fi
-	(cd "$1" && { git fetch -q origin "$3" 2>/dev/null || git fetch -q origin; } && git checkout -q "$3" && git submodule sync -q --recursive \
-		&& git submodule update --init --recursive)
+	# (the repository first without its submodules: an older checkout's may be at addresses of before, which the
+	#  submodule sync after the checkout brings up to date, and a fetch would follow them first)
+	(cd "$1" && { git fetch -q --no-recurse-submodules origin "$3" 2>/dev/null || git fetch -q --no-recurse-submodules origin; } \
+		&& git checkout -q "$3" && git submodule sync -q --recursive && git submodule update --init --recursive)
 }
 fetch tmnt-port "$TMNT_PORT_REPO" "$TMNT_PORT_COMMIT"
 simpsons=tmnt-port/games/simpsons-decomp    # (the engine's submodule, at the commit the engine pins)
