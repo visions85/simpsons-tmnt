@@ -62,7 +62,7 @@ assets in the folder they are started from: `cd tmnt-port && build/bin/TMNT.app/
 repository is its remote `upstream`. Commit there with git and push, then `mod/pin.sh` pins that commit in
 `setup.sh`; commit that here. His updates come in with `git fetch upstream && git merge upstream/main` in
 `tmnt-port/`. The Simpsons' own code is cheviman's [simpsons-decomp](https://github.com/cheviman/simpsons-decomp),
-in a copy of its own, the private `visions85/simpsons-decomp-mod`, the engine's submodule `games/simpsons-decomp` on
+in a copy of its own, the public [visions85/simpsons-decomp-mod](https://github.com/visions85/simpsons-decomp-mod), the engine's submodule `games/simpsons-decomp` on
 its branch `mod`: his code with the JAPANESE FEATURES beside it, each line of theirs under its switch. It is built into
 libraries of its own
 beside the turtle game's (its sound board and the game itself); his updates come in there as the engine's do (in
