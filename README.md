@@ -318,7 +318,8 @@ There:
   one when broken. Things the lists put further back than the floor reaches lie at its edge.
 - **STRONGBOX**: Butte's strongbox stands where that set's list puts it, in its own pictures; the players work at it
   with their blows (Homer's count twice, as that set's lift counts his presses), and at the eighth it bursts open and
-  leaves its food (that set's own food 0B, which the World set has not: here the burger, as much life).
+  leaves its food: that set's own food 0B, which the World set has not, a heap of apples and oranges (its pictures
+  made by the converter from that set's program), giving 16 of a life of 40 as that set's tables say.
 - **LIFE OVER FULL**: food takes life past full on the other game's stages, to 120 (30 bars), and the panels' gauge is
   that set's: 95 steps in three bars, the second and third over the last in that set's colours for them (its fixed
   layer's palettes 1 and 2's pens 10 and 12, in two rows of the panels' own, so that the seats' rows and their

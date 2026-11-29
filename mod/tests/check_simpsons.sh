@@ -34,13 +34,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$(dirname "$here")")
 tmnt=${TMNT_PORT:-$root/tmnt-port}    # (TMNT_PORT: another checkout of the engine, as a worktree of it)
 simpsons=${SIMPSONS_DECOMP:-}
+# (the first with its simpsons_game_headless built and its assets extracted, which it reads: a worktree's copy can
+#  have the one without the other)
 for candidate in "$tmnt/games/simpsons-decomp" "$root/tmnt-port/games/simpsons-decomp" "$root/simpsons-decomp"; do
-	if [ -z "$simpsons" ] && [ -x "$candidate/build/bin/simpsons_game_headless" ]; then
+	if [ -z "$simpsons" ] && [ -x "$candidate/build/bin/simpsons_game_headless" ] && [ -f "$candidate/assets/tiles/tiles.txt" ]; then
 		simpsons=$candidate
 	fi
 done
 if [ -z "$simpsons" ]; then
-	echo "the Simpsons decompilation's simpsons_game_headless is not built (mod/build.sh): skipped"
+	echo "the Simpsons decompilation's simpsons_game_headless is not built, or its assets not extracted (mod/build.sh): skipped"
 	exit 0
 fi
 results=$(mktemp -d) || exit 1
@@ -180,7 +182,7 @@ fi
 # ---- the Japanese set ----
 simpsonsj=${SIMPSONSJ_DECOMP:-}
 for candidate in "$tmnt/games/simpsonsj-decomp" "$root/tmnt-port/games/simpsonsj-decomp" "$(dirname "$root")/simpsonsj-decomp"; do
-	if [ -z "$simpsonsj" ] && [ -x "$candidate/build/bin-jp/simpsons_game_headless" ]; then
+	if [ -z "$simpsonsj" ] && [ -x "$candidate/build/bin-jp/simpsons_game_headless" ] && [ -f "$candidate/assets/tiles/tiles.txt" ]; then
 		simpsonsj=$candidate
 	fi
 done

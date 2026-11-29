@@ -1102,6 +1102,10 @@ JAPANESE_BLOCKS = [
     # 203: Butte's strongbox (its set 05's 36 standing, 37 bursting open, 00 the burst); its row 13 the page 11's 9
     dict(kind=0x05, table_size=1, page=2, rows={13: (11, 9)}, strikes={}, flying={}, japanese=True,
          extras=((0x05, 0x36, None), (0x05, 0x37, None), (0x05, 0x00, None))),
+    # 204: the food the strongbox leaves, that set's own food 0B (its set 09's 16 lying, 17 eaten: a heap of the
+    # apple's and the orange's cells, in their row of the foods' page, as the pickups' own; no body box, as theirs)
+    dict(kind=0x09, table_size=1, page=0, strikes={}, flying={}, japanese=True, body_box=0,
+         extras=((0x09, 0x16, None), (0x09, 0x17, None))),
 ]
 # ... and the rows those are drawn with as that set has them on the screen with them (its palette RAM then, its
 # program's rows), put in the extra palette's page 11's rows 8 to 10 (none of the game's draws with those) at each
@@ -1128,4 +1132,6 @@ JAPANESE_PIECES = [
     ('bear_attack_delays_by_players', None, 4),          # (with four players' after it: the next table's first)
     ('football_player_attack_delays_by_players', None, None),
     ('score_additions', None, None),                     # (its eleven entries: 0, 1, 2, 3, 5, 10 ... 200, in BCD)
+    ('food_hit_kinds', None, None),                      # (a food's kind of hit by its number: its 0B's, the strongbox's)
+    ('pickup_vitality', None, None),                     # (... and what each kind gives of a life of 40)
 ]
