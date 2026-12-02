@@ -17,6 +17,19 @@ A crossover mod of [tmnt-port](https://github.com/cheviman/tmnt-port), the nativ
 
 **No game data is included.** Everything is made on your machine from your own ROMs.
 
+## Screenshots
+
+Eight players at once, in 16:9:
+
+| | |
+|---|---|
+| ![The character select with all eight characters picked](docs/screenshots/character-select.png) | ![Eight players in Krustyland](docs/screenshots/krustyland.png) |
+| The character select: four turtles and four Simpsons | Krustyland |
+| ![Eight players in the turtles' burning building](docs/screenshots/burning-building.png) | ![Eight players in Dreamland](docs/screenshots/dreamland.png) |
+| The turtles' burning building | Dreamland |
+| ![Eight players at Springfield Butte](docs/screenshots/springfield-butte.png) | ![Eight players on the skateboard ride, the goons on rocket skateboards](docs/screenshots/skateboard-ride.png) |
+| Springfield Butte | The skateboard ride, the goons on rocket skateboards |
+
 ## Setting up (Linux or macOS)
 
 1. Get the mod:

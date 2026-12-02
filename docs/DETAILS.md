@@ -549,7 +549,10 @@ before they let the screen go on, one more teacup goon may be out at once, the w
 goons' rank (their speed and their readiness to strike) goes on rising by its step for a player, 3, to 25 with
 eight. On the turtle stages one more of the other game's enemies comes a player, with the same rank. Where a table
 of that game's has only four players' entries (a goon's waits before its blows), past four it is as for four. The
-turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players).
+turtle game's own enemies come as they always do (its spawns go by its difficulty, not its players). On the
+skateboard ride players 5 to 8 ride boards as the four do, whoever they play, each on the board of its seat among
+the four's (5 on player 1's colour, 6 on 2's...). Bart rides his own skateboard there, in any seat; Marge, Homer and
+Lisa stand in the middle of their boards, as the turtles do.
 
 On the other game's stages the turtle game's Foot soldiers come too, beside that stage's own enemies, as the other
 game's come on the turtle game's: in turn bare-handed, with a sword, a hammer, knives, a spear, an axe, a gun, a

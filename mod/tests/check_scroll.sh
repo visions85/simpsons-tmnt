@@ -48,7 +48,9 @@ check() {
 }
 
 # (the four at once, each writing its line to a file)
-check "turtles, food" landed taken lay -- TMNT_PICKUPS=0 > "$results/1" &
+# (the goons with more life where their blows must land: coming in at the screen's side, where the players walking on
+#  hammering attack meet them, with their own life most are beaten before they strike)
+check "turtles, food, goons with more life" landed taken lay -- TMNT_PICKUPS=0 TMNT_GOONS_LIFE=12 > "$results/1" &
 check "the extra characters, slingshots" landed taken pellets lay -- TMNT_CHARACTERS=4,5,6,7 TMNT_PICKUPS=66 > "$results/2" &
 check "the extra characters, food, goons with more life" landed taken -- TMNT_CHARACTERS=4,5,6,7 TMNT_PICKUPS=0 TMNT_GOONS_LIFE=12 > "$results/3" &
 check "turtles, every goon a plain one that grabs" holds -- TMNT_GOONS_ACTION=f TMNT_GOONS_TYPE=0 TMNT_GOONS_LIFE=12 > "$results/4" &
