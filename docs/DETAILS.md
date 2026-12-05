@@ -405,7 +405,7 @@ game controllers (the eight in the order they are plugged). OPTIONS > CONTROLS g
 **WIDE** (OPTIONS > VIDEO): the other game's stages are drawn as wide as the screen, from their own maps, as far as
 each map and the stage's camera go (black past their ends, and the board's 320 columns for the cliff scene's
 pictures; the bonus stages' pictures with sides of their own, below); its enemies, the Foot soldiers and the goons come in and go off past the wider screen's sides, and its
-things on the map (its props, Krustyland's things, the parked car's top) are put in earlier by the side's width, so
+things on the map (its props, Krustyland's things) are put in earlier by the side's width, so
 none of them shows up from nothing. The boxes stay in the middle as the port's do; with eight players, one row across
 the window with the characters' icons, unless OPTIONS > MOD > HUD is MINIMAL.
 
@@ -644,10 +644,12 @@ other game's stages that follow); its tune, on its sound
 board; its floor, from that game's floor map, with two raised strips at its back.
 
 Its things that are only seen are there too, where its list has them: the shops' doors and the fence's gates
-(gone when they open), the fire station's shutter (gone when it goes up), the lamp posts, the tree, the clouds, the
+(gone when they open), the fire station's shutter, the lamp posts, the tree, the clouds, the
 parked police car, and those who stand about (a woman in an apron, a boy, a man with a broom, a schoolboy, a girl
-with a burger, two men in hats, a pig in a window). Two of its things to throw lie where it has them, and its
-bluebird comes. Its
+with a burger, a pig in a window). Two of its things to throw lie where it has them, and its bluebird comes. The
+two men in hats, a tall one and a short one (that game's police car object, its gangsters' looks), walk in from the
+screen's right once it is at 672, stand taunting 128 frames and walk off to the right; a blow makes them flinch and
+walk off at once. Krustyland's pair do the same, where their stop starts its teacup ride. Its
 title shows in place of the turtle game's, and the screen scrolls as far as that game's does, to the bridge.
 
 It starts and ends as that game's stage. It starts with **its opening** (that game's `stage_1_events`, its story
@@ -684,8 +686,13 @@ when the police car stops and run off; the pig poses in the pet shop's window. T
 it comes on the screen (the third swooping from the front, four times its size), perch on it, look about, and fly
 off when hit or once the tree has scrolled by. The girl with the burger walks in, the tree drops an apple each time
 it is hit, one for each player (up to eight) and the girl drops her burger, all four of its things to throw lie where it has them (a sign, a round
-street sign, a flower pot, a bowling ball), and the parked police car can be stood on (one of the turtle game's own
-solid things, its cabin and the near halves of its hood and trunk: its top is the roof, 46 up). The turtle game's
+street sign, a flower pot, a bowling ball), and the parked police car is solid as there: its shape is in the
+stage's floor as that game writes it (its hood and trunk 24 high, its roof 40), so it stops whoever walks into it,
+and one who jumps onto it stands on it. The lamp posts and the tree are solid too, as there: each walls off three
+cells of the floor where it stands (that game's `scenery_block_floor`; the trees that drop food on Krustyland,
+Springfield Butte and Channel 6 the same). The fire station's shutter rolls up when the screen reaches it, with its
+sound, behind the building's front, and the fire engine is behind it. The clouds over the bridge drift left, each at
+its own speed, and come round again from the screen's right, as there (that game's looping scenery). The turtle game's
 HURRY arrow does not show there; that game's own HURRY UP comes (the stage engine, below). The doors that swing out strike as there, with their boxes' reach: the shop's
 knocks down whoever is in front of it as it opens, and the restaurant's hits on every swing and knocks down on
 every other (it can be hit, and strikes, from right in front of it, between the raised strips). A leaf drifts off
@@ -776,7 +783,12 @@ goons (plain, with a hat that never throws it, with an umbrella walking in, runn
 throwing one as they run in, the striker, the one that keeps away), the zombies, which come up out of the ground
 where its list has them, the one that takes hold of a player, and the ghost on a rope; its seven locks while more
 than two enemies are about, its four waves of zombies, its last lock until none are; the turtle game's Foot soldiers
-beside them; its tune (that game's song 84) and its title, STAGE 3, DISCOUNT CEMETERY. It has no boss: at its end the
+beside them; its tune (that game's song 84) and its title, STAGE 3, DISCOUNT CEMETERY. Its things are its own
+(`src/objects/mod_goon.c`, the forest's things, on that game's object scripts): the frog on the cemetery's sign,
+which hops down onto the ground when the screen brings it close and hops off into the distance; the small frogs that
+sit on the path and hop over it to the right; the birds that fly off far back at its end; the moon, which comes
+into the sky from the right near its end, behind its trees, with a cloud going by; its skulls to pick up and throw;
+and the slingshot lying where its list has it. It has no boss: at its end the
 lightning lights the screen white with that game's thunder (its story actor's stage cue), and the stage is over. Then **the cemetery itself** (`stage4.bin`; its step 7, map scene 87): an elevator going down a crypt's
 shaft, as there. Its front layer is the elevator, which stays where it is, its back layer the shaft, 2048 pixels high,
 going up past it: the speed growing a step every other frame, holding, then slowing to a stop 1280 down, with that
@@ -1466,7 +1478,7 @@ foot of the one with a hat, 7 the goon's and the fat goon's walk up the screen),
 suits, 22, 24 and 26 the same without their helmets, 27 the clown on a ball, 28 the goon with a hose, 29 the
 man with a mallet, 30 the ghost on a rope, 31 the swarm, 32 to 34 the goon with its other behaviours, 35 the
 one with a hat with its other, 36 the robot, 37 to 39 the cat, the squirrel and the dog, 40 the bluebird, 41 the rabbit that stands about, 42 to 44 the newspaper box, the sign and the barrel, 45
-Springfield's things only seen, 46 to 48 its round sign, flower pot and bowling ball, 49 its parked car's top, 50 the
+Springfield's things only seen, 46 to 48 its round sign, flower pot and bowling ball, 49 a solid thing to stand on, 50 the
 wrestler, 51 Krustyland's teacup goon, which comes only with its ride, 52 the Krusty balloon, which comes only at
 Krustyland's end; `TMNT_NO_BOSS=1` leaves both stages' bosses out).
 

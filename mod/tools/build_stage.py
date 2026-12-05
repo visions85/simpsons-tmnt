@@ -33,8 +33,6 @@ LEFT, WEAK, BEHIND, PLACED = 1, 2, 4, 8         # (... 8: at its place on the ma
 PROP = 0xFE
 OBSTACLES = {0x04: 43, 0x0A: 46}                # (the set 05's animation lying: the mod's thing to throw)
 THROWABLES = {0x01: 47, 0x2D: 48}               # (the list's other things to throw, by their type: a flower pot, a bowling ball)
-CAR_STAND = 49                                  # (the parked police car's top, to stand on)
-CAR_LIFT = 14                                   # (its body's foot off the street: its top, 32 above that, is the roof)
 # a thing only seen that does something: its doing in its flags' top four bits, and its other look's number (in
 # STAGE1_PROPS) in the 'level': 1 a door that opens at its scroll (its look opening, then the next, open), 2 a gate
 # that breaks there and is gone, 3 one who walks in from 64 to the right, 4 one who runs off to the right, 5 the tree
@@ -48,14 +46,26 @@ CAR_LIFT = 14                                   # (its body's foot off the stree
 # in eights) it is startled ('level' that look) and flees to the left (its record's players that look); 10 the woman
 # in the apron (woman_in_apron, type 08): she walks in, then wanders about her place ('level' her look standing), and
 # runs to her restaurant's door when a player hits it; 11 that door (her child, type 26): hit, it calls her, and as she
-# comes it swings open ('level') and shuts again (the next).
+# comes it swings open ('level') and shuts again (the next). (12 is the runtime's own: a leaf off the tree.)
+# 13 one of the two men in hats (that game's police car object, type E9 in Springfield and EC in Krustyland, kinds C4
+# and C3 as its arrivals give them): he walks in left from the record's place, his speed (256ths of a pixel a frame)
+# in the number, times 8, for his frames (the record's players), arrives ('level' that look, the next taunting, the
+# one after hurt), taunts 128 frames and walks off to the right; hit once he has arrived, he flinches and walks off.
 DOOR, GATE, WALKER, RUNNER, TREE, GIRL, CAR_DOORS, SHOP_DOOR, BYSTANDER, WOMAN, HER_DOOR = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+MAN_IN_HAT = 13
+# 14 a cloud (looping_scenery, type 25): it comes in from that game's x 1A0 on the screen (whatever its record's place)
+# and goes left at its speed (256ths of a pixel a frame: that game's looping_scenery_moves by its param, in the number,
+# times 8) as well as with the scroll, and comes round again 512 further right once it is 32 left of the screen's side
+# (that game's x 0000 to 01FF); 15 the shutter (rising_scenery, type 16): at its scroll (the number, in eights) it
+# rises, two pixels a frame (with its sound 4600, its param 0's) for 64 frames, and is gone
+CLOUD, RISING = 14, 15
+LOOPING_SCENERY_MOVES = 0x2FA12                 # (x speed, animation, attributes: by the param)
 BYSTANDERS, BYSTANDERS_FLEE = 0x2FBCB, 672      # (that game's table of them: kind, place, animations; the scroll the car stops at)
 TREE_LEAF = (0x09, 0x0E)                        # (the tree's: shaking_scenery_drop_bit, its bit_1 for kind 0F; its record's players)
 RANDOM_POSE_FIGURES = 0x2FFAD                   # (kind, attributes, poses: the posing figure's, all four the same here)
 SHOP_DOOR_OPENING = 8                           # (its opening's animation, in frames)
 DOINGS = {0x12: (CAR_DOORS, 0x0A), 0x0C: (SHOP_DOOR, 0x0F), 0x1A: (GATE, 0x15), 0x08: (WOMAN, 0x00), 0x2A: (RUNNER, 0x02),
-          0x06: (TREE, None), 0x30: (GIRL, None)}
+          0x06: (TREE, None), 0x30: (GIRL, None), 0x25: (CLOUD, None), 0x16: (RISING, None)}
 ENEMIES = {0x00: (0, PLAIN), 0x03: (32, PLAIN), 0x0C: (33, PLAIN), 0xEB: (34, PLAIN), 0x25: (0, RUN), 0x0D: (3, PLAIN)}
 
 
@@ -113,18 +123,19 @@ def spawns(rom_dir):
                 if doing in (CAR_DOORS, SHOP_DOOR):
                     let_out = sum(min(3, sum(1 for child in record.get('children', []) if (child.get('min_players') or 1) <= players))
                                   << 2 * (players - 1) for players in range(1, 5))
+                number = (gone(timing) + 7) // 8 if gone else 0
+                if doing == CLOUD:              # (its speed, by its param)
+                    number = -Sp_s16(prog, LOOPING_SCENERY_MOVES + 4 * record["param"]) // 8
                 add(due, x + moved, map_y, z + (record.get('start_adjust') or {}).get('dz', 0), PROP, STAGE1_PROPS.index(shown),
-                    (gone(timing) + 7) // 8 if gone else 0, STAGE1_PROPS.index((record['kind'], other)) if other is not None else 0,
+                    number, STAGE1_PROPS.index((record['kind'], other)) if other is not None else 0,
                     let_out, PLACED | doing << 4)
             if record['type'] == 0x08:          # (the woman in the apron's restaurant door, her child)
                 for child in record.get('children', []):
                     add(due, child['x'], child['map_y'], child['z'], PROP, STAGE1_PROPS.index((0x0F, 0x06)), 0,
                         STAGE1_PROPS.index((0x0F, 0x07)), 1, PLACED | HER_DOOR << 4)
-            if record['type'] == 0x05:          # (the parked car: its top, to stand on)
-                add(due, x + moved, map_y, CAR_LIFT, CAR_STAND, PLAIN, 0, 0, 1, PLACED)
-        elif record['list'] == 0 and record['type'] == 0xE9:    # the two men in hats: where they stop
-            shown = (record['kind'], 0x01)
-            add(due, x - (64 if record['kind'] == 0xC4 else 40), map_y, z, PROP, STAGE1_PROPS.index(shown), 0, 0, 1, PLACED)
+        elif record['list'] == 0 and record['type'] == 0xE9:    # the two men in hats: they walk in from there
+            add(due, x, map_y, z, PROP, STAGE1_PROPS.index((record['kind'], 0x01)), -timing['x_speed'] // 8,
+                STAGE1_PROPS.index((record['kind'], 0x09)), timing['drive_frames'], PLACED | MAN_IN_HAT << 4)
         elif record['list'] == 1 and record['type'] == 0x00 and record.get('animation') in OBSTACLES:   # a thing to throw, lying
             add(due, x, map_y, 0, OBSTACLES[record['animation']], PLAIN, 0, 0, 1, PLACED)
         elif record['list'] == 1 and record['type'] in THROWABLES:
@@ -206,6 +217,11 @@ def palette_effect(prog, number, rows):
 
 def Sp_r16(prog, at):
     return prog[at] << 8 | prog[at + 1]
+
+
+def Sp_s16(prog, at):
+    value = Sp_r16(prog, at)
+    return value - 0x10000 if value & 0x8000 else value
 
 
 def shade_block(rom_dir, rows, kind=0x94, hurt_row=HURT_ROW, effects=BOSS_EFFECTS, page=None):
@@ -366,10 +382,11 @@ def krustyland_spawns(rom_dir):
             add(due, x, 0, 0, WAVES, 0, KRUSTYLAND_WAVES.index(record['param']))   # number which of WAV1's lists
         elif record['list'] == 1 and record['type'] == 0x0F:        # the teacup ride (its hub: 64 right of its record)
             add(due, x + 64, map_y, 0, RIDE, 0)
-        elif record['list'] == 1 and record['type'] == 0xEC:        # the police car: seen where it stops, as in
-            arrival = POLICE_CAR_ARRIVALS + 4 * record['param']     # Springfield, and its stop, which starts the ride,
-            kind = prog[arrival + 3]                                 # its frames after it is due
-            add(due, x - (64 if kind == 0xC4 else 40), map_y, 0, PROP, STAGE1_PROPS.index((kind, 0x01)), 0, 0, 1, PLACED)
+        elif record['list'] == 1 and record['type'] == 0xEC:        # the police car: the two men in hats, who walk in
+            arrival = POLICE_CAR_ARRIVALS + 4 * record['param']     # as in Springfield, and their stop, which starts
+            kind, x_speed = prog[arrival + 3], Sp_s16(prog, arrival)  # the ride, its frames after it is due
+            add(due, x, map_y, 0, PROP, STAGE1_PROPS.index((kind, 0x01)), -x_speed // 8, STAGE1_PROPS.index((kind, 0x09)),
+                prog[arrival + 2], PLACED | MAN_IN_HAT << 4)
             add(due, x, 0, 0, CAR_STOPS, 0, 0, 0, 1, 0, prog[arrival + 2])
         elif record['list'] == 1 and record['type'] == 0x00 and record.get('animation') in KRUSTYLAND_OBSTACLES:   # a thing
             add(due, x, map_y, 0, KRUSTYLAND_OBSTACLES[record['animation']], PLAIN, 0, 0, 1, PLACED)    # to throw, lying
@@ -398,19 +415,72 @@ def krustyland_spawns(rom_dir):
 BLOCK_TILE_FLAGS, FLOOR_TOP, FLOOR_ROWS = 0x7F67C, 128, 16
 
 
-def floor_block(rom_dir, layer):
+def floor_block(rom_dir, layer, raised=None):
     import simpprog as Sp
     prog = Sp.load_prog(rom_dir)
     patterns = layer['floor_pattern']
     columns = patterns.shape[1] * 4
+    raised = raised or {}
     out = bytearray(struct.pack('>HB', columns, FLOOR_ROWS))
     for column in range(columns):
         for row in range(FLOOR_ROWS):
             y = FLOOR_TOP // 8 + row
             pattern = int(patterns[y // 4][column // 4])
             cell = prog[BLOCK_TILE_FLAGS + 16 * pattern + 4 * (y % 4) + column % 4]
-            out.append(0xFF if cell & 0x80 else cell & 0x0F)
+            out.append(raised.get((column, row), 0xFF if cell & 0x80 else cell & 0x0F))
     return block(b'FLR1', out)
+
+
+# Springfield's parked police car (that game's platform_scenery, list 1's type 05): as it comes in it writes its shape
+# into the floor map (floor_scenery.c, platform_scenery_write_cells), five parts of 4 columns by 3 rows (02DCE1 on:
+# the row above it, its own, the one in front), from 7 columns left of the cell under it less 2 to 12 right of that:
+# its hood and trunk 3 high (24 pixels), its roof 5 (40), so that a player walks into none of it and stands on it
+# only once jumped up there. Here those cells are in the stage's floor from its start, under the car where it is seen
+# (its place 47 right of its record's, as the thing only seen is put: a column of the floor is 8 pixels from 26 left
+# of the layer's start, the layer 32 right of the scroll, so the column of a place across is (across + 6) // 8; its
+# row (y - 2) // 8 less the floor's top's 16).
+CAR_SHAPE, CAR_SHAPE_PARTS, CAR_MOVED = 0x2DCE1, 5, 47
+
+
+# The things that wall off the floor where they stand as they come in (shaking_scenery.c, scenery_block_floor): the
+# three columns from two left of the cell under it to that cell, in its row. Springfield's lamp posts (that game's
+# solid_scenery, list 1's type 11), and the trees that drop food (shaking_scenery, type 06: Springfield's,
+# Krustyland's, Springfield Butte's and Channel 6's), which are first moved 2 toward the front. Here those cells are
+# walls in the stage's floor from its start (its column and row as the car's, CAR_MOVED's note), so that no one
+# walks through them.
+WALLING = {0x11: 0, 0x06: 2}                    # (by the type: how far it is moved toward the front first)
+WALLED_COLUMNS = 3
+
+
+def scenery_walls(rom_dir, scene):
+    import simpspawns
+    walls = {}
+    for record in simpspawns.decode_spawns(rom_dir, scene):
+        if record['list'] != 1 or record['type'] not in WALLING:
+            continue
+        column = (record['x'] + 6) // 8
+        row = (record['map_y'] + WALLING[record['type']] - 2) // 8 - FLOOR_TOP // 8
+        for across in range(WALLED_COLUMNS):
+            walls[(column - 2 + across, row)] = 0xFF
+    return walls
+
+
+def car_floor(rom_dir):
+    import simpprog as Sp
+    import simpspawns
+    prog = Sp.load_prog(rom_dir)
+    raised = {}
+    for record in simpspawns.decode_stage1_spawns(rom_dir):
+        if record['list'] != 1 or record['type'] != 0x05:
+            continue
+        column = (record['x'] + CAR_MOVED + 6) // 8 - 2 - 7
+        row = (record['map_y'] - 2) // 8 - FLOOR_TOP // 8
+        for part in range(CAR_SHAPE_PARTS):
+            shape = prog[CAR_SHAPE + 12 * part:CAR_SHAPE + 12 * part + 12]
+            for across in range(4):
+                for down in range(3):
+                    raised[(column + 4 * part + across, row - 1 + down)] = shape[4 * down + across]
+    return raised
 
 
 # A stage's camera and its settings, as 'CAM1': where its camera starts (x, y), the players' scroll lines (that game's
@@ -550,7 +620,7 @@ def write_stage2(rom_dir, out_dir):
     out += pit_block(pit, rows, used)
     out += cliff_block(cliff, used)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0x9D, BALLOON_HURT_ROW, BALLOON_EFFECTS)[4:])
-    out += floor_block(rom_dir, layers['b'])
+    out += floor_block(rom_dir, layers['b'], scenery_walls(rom_dir, KRUSTYLAND_SCENE))
     out += camera_block(rom_dir, 2)
     out += waves_block(rom_dir, KRUSTYLAND_WAVES, KRUSTYLAND_ENEMIES)
     with open(os.path.join(out_dir, 'stage2.bin'), 'wb') as file:
@@ -572,6 +642,14 @@ FOREST_ENEMIES = {0x00: (0, PLAIN), 0x03: (32, PLAIN), 0x08: (2, 5), 0x0A: (2, P
                   0x11: (30, PLAIN), 0x14: (16, PLAIN), 0x25: (0, RUN), 0x2A: (2, RUN), 0x2E: (4, 3), 0x34: (33, RUN),
                   0x3B: (4, PLAIN), 0xE7: (35, PLAIN), 0xEB: (34, PLAIN)}
 FOREST_RISING = (0x10, 0x14)    # (the zombies: they come up out of the ground at their place)
+# its things of its list 1 (src/objects/mod_goon.c, the forest's things): a record of type THING each, its 'way' which,
+# its number that game's param, its height its z, at its place on the map: 48 one on that game's scripts (E9: 0 the frog
+# on the sign, 6 the small frogs hopping over the path, 7 to 9 the birds flying off at its end), 49 a piece of the moon
+# (E8, looping_scenery_leaving: by its param, 4 and 7), 50 the slingshot lying (FC: a weapon's number, 64 and its
+# param); and its rocks (type 01, the set 04's 06), a thing to throw of its own (the mod's type 114)
+FOREST_SCRIPT, FOREST_MOON, FOREST_LAID_ITEM = 48, 49, 50
+FOREST_THINGS = {0xE9: FOREST_SCRIPT, 0xE8: FOREST_MOON}
+FOREST_THROWABLES = {0x06: 114}
 
 
 def forest_spawns(rom_dir):
@@ -589,6 +667,12 @@ def forest_spawns(rom_dir):
             add(due, x, 0, 0, 0xFF, 0, record['param'], lst=3)
         elif record['list'] == 3 and record['type'] == 0x01:        # its waves
             add(due, x, 0, 0, WAVES, 0, FOREST_WAVES.index(record['param']), lst=3)
+        elif record['list'] == 1 and record['type'] in FOREST_THINGS:
+            add(due, x, map_y, z, THING, FOREST_THINGS[record['type']], record['param'] or 0, 0, players, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0xFC:
+            add(due, x, map_y, z, THING, FOREST_LAID_ITEM, 64 + (record['param'] or 0), 0, players, PLACED, lst=1)
+        elif record['list'] == 1 and record['type'] == 0x01 and record.get('animation') in FOREST_THROWABLES:
+            add(due, x, map_y, z, FOREST_THROWABLES[record['animation']], PLAIN, 0, 0, 1, PLACED, lst=1)
         elif record['list'] == 0 and record['type'] in FOREST_ENEMIES:
             kind, way = FOREST_ENEMIES[record['type']]
             add(due, x, map_y, 0, kind, way, timing.get('run_in_frames', 0), level, players,
@@ -851,7 +935,7 @@ def write_stage6(rom_dir, out_dir):
     end_rows = [None] * len(rows) + list(BUTTE_END_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xA2, BUTTE_HURT_ROW,
                                       BUTTE_EFFECTS + ((0x10, end_rows), (0x11, end_rows), (0x12, end_rows), (0x13, end_rows)))[4:])
-    out += floor_block(rom_dir, layers['a'])
+    out += floor_block(rom_dir, layers['a'], scenery_walls(rom_dir, BUTTE_SCENE))
     out += cor_block([(len(rows) + BUTTE_END_ROWS.index(83), 7, BART_SHIRT, end_colours[83][7])])   # (Bart's shirt in its
     #                                                                       end picture, the family falling)
     out += camera_block(rom_dir, 6)
@@ -1063,7 +1147,7 @@ def write_stage8(rom_dir, out_dir):
     out += channel6_spawns(rom_dir)
     out += butte_end_block(pictures, used, len(rows), len(rows) + len(CHANNEL6_END_ROWS), CHANNEL6_END_ROWS)
     out += block(b'SHD2', shade_block(rom_dir, rows, 0xA3, CHANNEL6_HURT_ROW, CHANNEL6_EFFECTS)[4:])
-    out += floor_block(rom_dir, layers['b'])
+    out += floor_block(rom_dir, layers['b'], scenery_walls(rom_dir, CHANNEL6_SCENE))
     out += camera_block(rom_dir, 8)
     out += waves_block(rom_dir, CHANNEL6_WAVES, CHANNEL6_ENEMIES, CHANNEL6_NINJAS)
     with open(os.path.join(out_dir, 'stage8.bin'), 'wb') as file:
@@ -1313,7 +1397,7 @@ def write_stage1(rom_dir, out_dir):
     out, rows, used = layers_block(layers, simpstage.stage1_graphics(rom_dir))
     out += spawns(rom_dir)
     out += block(b'SHD2', shade_block(rom_dir, rows)[4:])
-    out += floor_block(rom_dir, layers['b'])
+    out += floor_block(rom_dir, layers['b'], {**car_floor(rom_dir), **scenery_walls(rom_dir, 0)})
     out += camera_block(rom_dir, 1)
     with open(os.path.join(out_dir, 'stage.bin'), 'wb') as file:
         file.write(out)

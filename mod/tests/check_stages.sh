@@ -20,7 +20,7 @@
 # wall's corner gets round it): 40 or more enemies from its list, its locks, its things (its toilets' doors opening,
 # its curtain rising, its shops' fronts swinging open, its booths' scenery coming down, Moe coming out), its camera
 # at its record's end, its boss, the football player, coming out, throwing and beaten, its closing scene over, and then the
-# fifth stage. Springfield Butte (TMNT_STAGE=6), with the other game's characters (mod/tests/butte.txt): 40 or more
+# fifth stage. Springfield Butte (TMNT_STAGE=6), with the other game's characters as four CPU players (mod/tests/cpu_stage.txt): 40 or more
 # enemies from its list, its locks, its waves over, its camera climbing (up to 24 or more) and at its record's end
 # (1980 across), its tune's eight parts, its things (8 or more come: its tree, whose beehive falls and lets its swarm
 # out, Nelson, the gorge rocks, the bluebird, the boulder landing, the bear peeking, Sideshow Bob, his roast eaten),
@@ -55,9 +55,10 @@ frames=${1:-40000}
 results=$(mktemp -d) || exit 1
 cd "$tmnt" || exit 1
 
-# run NAME STAGE CHARACTERS [SCRIPT [FRAMES]]: the run's log lines that count
+# run NAME STAGE CHARACTERS [SCRIPT [FRAMES [CPU]]]: the run's log lines that count (CPU: TMNT_CPU's players, when
+# CPU players play it)
 run() {
-	TMNT_NO_TEAM=1 TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
+	env ${6:+TMNT_CPU=$6} TMNT_NO_TEAM=1 TMNT_STAGE=$2 TMNT_CHARACTERS=$3 TMNT_GOONS_LOG=1 TMNT_STAGE_LOG=1 TMNT_STAGE_TRACE=1 build/bin/tmnt_game_headless \
 		--script "$here/${4:-stages.txt}" --frames "${5:-$frames}" 2>&1 >/dev/null \
 		| grep -E "comes in on the other game's stage|starts its way in|forest.s lightning|^stage: wanted|^simpsons stage: |closing scene is over|cliff scene is over|teacup ride|^trace |Krusty balloon (rises|lands beaten)|^thing |Foot soldier of kind|gangster|football player|the bear|end scene|Butte.s closing scene|Marge cloud|Dreamland.s flag|Dreamland.s boss|Dreamland.s closing|bonus stage|Channel 6|power plant|Smithers (walks in|speaks|throws|goes on|jumps|dashes|is beaten|is gone)|scene after Smithers|wall bursts|Mr. Burns|power plant.s closing scenes" > "$results/$1"
 }
@@ -102,7 +103,7 @@ run krusty_eight 2 0,1,2,3,4,5,6,7 stages_eight.txt &
 run forest 3 4,5,6,7 &
 run cemetery 4 4,5,6,7 &
 run moes 5 4,5,6,7 butte.txt &
-run butte 6 4,5,6,7 butte.txt &
+run butte 6 4,5,6,7 cpu_stage.txt "$frames" 1:8,2:8,3:8,4:8 &     # (four CPU players: cpu_stage.txt)
 run dreamland 7 4,5,6,7 butte.txt $((frames + 12000)) &
 run channel6 8 4,5,6,7 butte.txt $((frames + 4000)) &      # (more: its closing scenes after its boss)
 run plant 9 4,5,6,7 butte.txt 26000 &

@@ -308,7 +308,9 @@ STAGE1_PROPS = ((0x0F, 0x00), (0x0F, 0x04), (0x0F, 0x06), (0x0F, 0x09), (0x0F, 0
                 (0xA8, 0x05), (0xA8, 0x04), (0xA8, 0x06), (0xB5, 0x01),  # the man waiting, startled, fleeing, the boy
                 (0x0F, 0x26),   # fleeing (his waiting is his startled); the figure's pose; the woman in the apron standing,
                 (0x87, 0x00), (0x0F, 0x07), (0x0F, 0x08),   # her restaurant's door swinging open and shut; a leaf
-                (0x09, 0x0E))   # falling off the tree)
+                (0x09, 0x0E),   # falling off the tree; and the two men in hats arriving, taunting and hurt, the
+                (0xC4, 0x09), (0xC4, 0x00), (0xC4, 0x05),   # first, then the second: build_stage.py's MAN_IN_HAT)
+                (0xC3, 0x09), (0xC3, 0x00), (0xC3, 0x05))
 # Krustyland's things (that game's list 1 there: its objects/stage_props.c, shaking_scenery.c, floor_scenery.c,
 # krustyland_bear.c, items.c, scripted_object.c), their looks: the entrance's two little heads and the train's smoke;
 # the orange tree, shaking, and its "all gone" rabbit's four; the ice-cream cart; the caged gorilla peeking (two)
@@ -992,6 +994,15 @@ MORE_GOONS = (
          extras=((0x00, 0x1E, None), (0x01, 0x1E, None), (0x02, 0x1E, None), (0x03, 0x1E, None), (0x01, 0x68, None),
                  (0x9C, 0x07, None), (0x80, 0x00, None), (0x80, 0x01, None), (0xC9, 0x00, None), (0xC9, 0x01, None),
                  (0xC9, 0x02, None), (0xC9, 0x03, None), (0xCA, 0x00, None), (0xCA, 0x01, None))),
+    # The forest's things (src/objects/mod_goon.c, the forest's things), the mod's type 113, in the forest's palette
+    # (page 1): the frog sitting and hopping (CF's 00 and 02: that game's scripted objects, scripts 0 and 6), a bird
+    # flying (A0's 02: its scripts 7 to 9) and the moon's two pieces (0F's 18 and 1B: its looping scenery that leaves,
+    # E8's params 4 and 7), look n the set's animation n + 1; the frog in the row its scripts force (their attributes
+    # A9: row 9, for its frames' 8) and the moon in its row (AD: 13, for their 7), the bird in its frames' own
+    dict(kind=0xCF, table_size=1, page=1, strikes={}, flying={}, gaps=True, set_rows={0xCF: {8: 9}, 0x0F: {7: 13}},
+         extras=((0xCF, 0x00, None), (0xCF, 0x02, None), (0xA0, 0x02, None), (0x0F, 0x18, None), (0x0F, 0x1B, None))),
+    # ... and its rock, a thing to throw as Krustyland's soda can (the set 04's 06 lying, 07 flying), the mod's type 114
+    dict(kind=0x05, table_size=1, page=1, strikes={}, flying={}, gaps=True, extras=((0x04, 0x06, None), (0x04, 0x07, (0, 16, 4, 8, 16)))),
 )
 GOON_FLYING = {0x2A: (0, 8, -16, 32)}
 
