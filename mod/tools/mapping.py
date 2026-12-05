@@ -532,10 +532,10 @@ CHANNEL6_CLOSING = tuple((who, number) for who in range(4) for number in (0x1F, 
     ((0xA4, 0x03), (0xA4, 0x04), (0xA4, 0x05), (0xA4, 0x06), (0xA4, 0x07), (0x12, 0x0D), (0x12, 0x0E), (0x9C, 0x01), (0xB1, 0x03))
 # The bonus stages' turtles, in their own frames held (build_simpsons.turtle_poses_block): a turtle's (routine,
 # state) slot and the frame of it: asleep (down on the ground, its last), getting up (from its back, its first four),
-# up but dazed, standing; and at the pump crouched and up, and hanging (its jump's first). After them, each turtle's
-# picture of the choice screen, its balloon in bonus stage 1
+# up but dazed, standing; and hanging (its jump's first). After them, each turtle's head, its balloon in bonus stage
+# 1 (mod/art/turtle_heads), and the turtles at the pump and the pump (mod/art/turtle_pump)
 TURTLE_POSES = (((4, 12), -1), ((4, 24), 0), ((4, 24), 1), ((4, 24), 2), ((4, 24), 3), ((4, 11), 0), ((0, 0), 0),
-                ((4, 27), 0), ((4, 27), 1), ((2, 0), 0))
+                ((2, 0), 0))
 # Dreamland's letters (the set 05's animations, flying: its star, M, A, G, I, E, !), the mod's types 78 to 84, and its
 # things' looks: the flag on its school's pole (the prop 3D's 7: 12's 12, waving)
 DREAMLAND_LETTERS = (0x16, 0x1A, 0x1E, 0x22, 0x2A, 0x26, 0x2E)

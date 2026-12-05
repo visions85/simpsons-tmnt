@@ -54,10 +54,8 @@ YO = (0, 2, 8, 10, 32, 34, 40, 42)
 SIZE_CODE = {(1, 1): 0, (2, 1): 1, (1, 2): 2, (2, 2): 3, (4, 2): 4, (2, 4): 5, (4, 4): 6, (8, 8): 7}
 ALIGN = {(1, 1): 1, (2, 1): 2, (1, 2): 4, (2, 2): 4, (4, 2): 8, (2, 4): 16, (4, 4): 16, (8, 8): 64}
 SET_STARTS = (0x208D0, 0x231F8, 0x25CD4, 0x2883E)
-TURTLE_PICTURES = 0x8BEA     # (the choice screen's pictures of the turtles: two sprites each, 8 bytes a sprite)
-PICTURE_ROWS = (0xC2E4, 0xC344, 0xC324, 0xC304)  # (... their palette rows, the turtles' in turn, as that screen has them)
+PICTURE_ROWS = (0xC2E4, 0xC344, 0xC324, 0xC304)  # (the choice screen's palette rows of the turtles, in turn: TURTLE_HEADS')
 PICTURE_PAGE = 11           # (... the extra palette's page they are drawn with: those rows its first four)
-PICTURE_BACKGROUND = (14, 15)   # (... and the pens of their backgrounds, two shades of the turtle's colour)
 RECORD = 40                 # a character's record in data.bin's header
 PORTRAIT_KIND, PORTRAIT_ANIMATION = 0x0A, 6
 ICON_ANIMATION, ICON_EYE_PEN = 5, 10     # the set's small head; the pen of the whites of its eyes
@@ -1893,30 +1891,78 @@ def player_markers(p, tmnt_rom, bank, base):
     return bytes(out)
 
 
-def turtle_pictures(tmnt_rom, p, bank):
-    """Each turtle's picture of the choice screen as a sprite list of the extra palette's (bonus stage 1's balloons):
-    the game's two sprites of 64 by 64 (TURTLE_PICTURES), one above the other, the pieces of one sprite (to be zoomed
-    as one), the point at the middle of its bottom edge; without its background (PICTURE_BACKGROUND's pens, then none),
-    drawn with the choice screen's colours (PICTURE_ROWS, in their page PICTURE_PAGE: a row the turtle's number, the
-    object's colour)"""
-    import tmntgfx as TG
-    longs, _ = TG.unscramble(TG.load_sprite_region(tmnt_rom), open(os.path.join(tmnt_rom, '963a30.g7'), 'rb').read())
-    tiles = TG.tiles16(longs)
+# The turtles' heads blown up as balloons, bonus stage 1's (mod/art/turtle_heads: drawn with PixelLab in the 1987
+# cartoon's look, each its own face: Leonardo smiling, Michelangelo laughing, Donatello grinning, Raphael winking).
+# Each is 128 by 128 pens of the choice screen's rows (PICTURE_ROWS: 1 to 3 the bandana, each turtle's own colour,
+# 4 to 6 the mouth's yellows, 7 to 9 greys, 10 black, 11 to 13 greens), its balloon's knot the lowest of it about
+# its middle (the picture's point, under it, where the hose meets it)
+TURTLE_HEADS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'turtle_heads')
+
+
+def turtle_pictures(bank):
+    """Each turtle's head (TURTLE_HEADS) as a sprite list of the extra palette's (bonus stage 1's balloons): one sprite
+    of 128 by 128, the point under the middle of its knot, drawn with the choice screen's colours (PICTURE_ROWS, in
+    their page PICTURE_PAGE: a row the turtle's number, the object's colour)"""
     lists = []
     for turtle in range(4):
-        entries = []
-        for half in range(2):
-            at = TURTLE_PICTURES + 16 * turtle + 8 * half
-            code = (p[at + 1] & 0x1F) << 8 | p[at + 2]
-            im = np.zeros((64, 64), dtype=np.uint8)
-            for y in range(4):
-                for x in range(4):
-                    im[y * 16:y * 16 + 16, x * 16:x * 16 + 16] = tiles[(code + XO[x] + YO[y]) % len(tiles)]
-            im[np.isin(im, PICTURE_BACKGROUND)] = 0
-            cell = CELL_BASE + bank.place(im, PICTURE_PAGE)
-            entries.append(struct.pack('>BBBBhh', SIZE_CODE[(4, 4)] << 5 | (cell >> 8) & 0x1F, cell & 0xFF,
-                                       turtle | ((cell >> 13) & 7) << 4, 8 | (1 + half), -32, 128 - 64 * half))
-        lists.append(b''.join(entries))
+        im = np.load(os.path.join(TURTLE_HEADS, f'pens_{turtle}.npy')).astype(np.uint8)
+        cell = CELL_BASE + bank.place(im, PICTURE_PAGE)
+        # (its point under its knot, where the hose meets it: the middle of the lowest pixels about its middle)
+        ys, xs = np.nonzero(im[:, 40:88])
+        knot = xs[ys == ys.max()] + 40
+        lists.append(struct.pack('>BBBBhh', SIZE_CODE[(8, 8)] << 5 | (cell >> 8) & 0x1F, cell & 0xFF,
+                                 turtle | ((cell >> 13) & 7) << 4, 0, -((knot.min() + knot.max() + 1) // 2), int(ys.max()) + 1))
+    return lists
+
+
+# The turtles at the pump in bonus stage 1, as the family's (their 'at the pump' and 'pumping' looks): facing out,
+# fists on the pump's handle, standing and then a stroke's three frames, each crouching lower (mod/art/turtle_pump:
+# drawn with PixelLab, Leonardo's and then the others' with their own weapons; its work files in mod/build/turtle_pump,
+# not in the repository). Each turtle's own, pens_TURTLE_FRAME: 80 by 80 pens of the turtles' sixteen (each in its
+# own colours, as TURTLE_CARRY's), the pump's foot at PUMP_POINT. In front of each, the other game's pump (the
+# family's look 15, alone) with its handle as far down as the fists: PUMP_DROPS pixels for each frame (12 at most:
+# its handle all the way in)
+TURTLE_PUMP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'art', 'turtle_pump')
+PUMP_POINT = (42, 73)
+PUMP_DROPS = (0, 4, 6, 12)
+PUMP_HANDLE = 14                # (the rows of the pump's picture above its body: its T-bar and rod)
+
+
+class PumpCells:
+    """The other game's cells with the pump's (the family's look 15's one sprite) handle 'drop' pixels lower: its
+    rows above the body moved down, behind the body where they meet it"""
+    def __init__(self, cells, code, drop):
+        self.cells, self.code, self.drop = cells, code, drop
+
+    def sprite(self, code, size):
+        im = self.cells.sprite(code, size)
+        if code != self.code or not self.drop:
+            return im
+        moved = im.copy()
+        moved[:PUMP_HANDLE] = 0
+        handle = im[:PUMP_HANDLE]
+        moved[self.drop:PUMP_HANDLE] = handle[:PUMP_HANDLE - self.drop]
+        return moved
+
+
+def turtle_pump_pictures(p, sp, cells, bank):
+    """The turtles at the pump (TURTLE_PUMP) as sprite lists: each turtle's frames in turn, in its own palette row,
+    then the pump at each frame's stroke, in the family's palette (page 10)"""
+    lists = []
+    for turtle, start in enumerate(SET_STARTS):
+        _, slots, runs, _ = walk_set(p, start, turtle)
+        row = p[T.u32(p, runs[slots[(0, 0)]][0] + 2) + 2] & 0x0F
+        for frame in range(len(PUMP_DROPS)):
+            pens = np.load(os.path.join(TURTLE_PUMP, f'pens_{turtle}_{frame}.npy')).astype(np.uint8)
+            lists.append(b''.join(carry_list(bank, pens, row, PUMP_POINT)))
+    bank_f, table_f = Sp.anim_set(sp, 0x0A)
+    frame = [f for f in Sp.frames(sp, bank_f, Sp.r16(sp, Sp.place(bank_f, table_f) + 2 * 15)) if not f['end']][0]
+    sprites = Sp.sprites(sp, bank_f, frame['sl'], frame['n'])
+    pumps = {}
+    for drop in PUMP_DROPS:
+        if drop not in pumps:
+            pumps[drop] = b''.join(convert_list(PumpCells(cells, sprites[0]['code'], drop), bank, sprites, None, 10))
+        lists.append(pumps[drop])
     return lists
 
 
@@ -1933,18 +1979,20 @@ def turtle_poses_block(p, base, poses, pictures=()):
             at = frames[min(index, len(frames) - 1) if index >= 0 else len(frames) + index]
             length = 18 if T.s16(p, at + 8) >= 0 else 10
             records.append(bytes([1]) + p[at + 1:at + length] + b'\0\0')
-    # then each turtle's picture of the choice screen (bonus stage 1's balloons: turtle_pictures)
-    for _ in pictures:
-        records.append(None)
+    # then the pictures (bonus stage 1's: each turtle's head, its balloon, turtle_pictures; the turtles at the pump
+    # and the pump, turtle_pump_pictures)
+    records += [None] * len(pictures)
     count = 1 + len(records)
     out = bytearray(struct.pack('>I', count) + bytes(4 * count))
     places = []
     lists = len(out) + sum(12 if record is None else len(record) + (len(record) & 1) for record in records)
+    pending = list(pictures)
     for record in records:
         places.append(base + len(out))
         if record is None:      # (a picture's frame: its list, after the frames)
-            record = struct.pack('>BBIHh', 1, 1, base + lists, 0, -1) + b'\0\0'
-            lists += len(pictures[0])
+            picture = pending.pop(0)
+            record = struct.pack('>BBIHh', 1, len(picture) // 8 - 1, base + lists, 0, -1) + b'\0\0'
+            lists += len(picture)
         out += record
         if len(out) & 1:
             out += b'\0'
@@ -2085,7 +2133,8 @@ def main():
             blob += b'\0'
         struct.pack_into('>I', blob, RECORD * len(CHARACTERS) + 4 + 8 * PROFILES_MAX + 8 + 4 * number, DATA_BASE + len(blob))
         if 'turtle_poses' in goon:
-            blob += turtle_poses_block(p, DATA_BASE + len(blob), goon['turtle_poses'], turtle_pictures(tmnt_rom, p, bank))
+            blob += turtle_poses_block(p, DATA_BASE + len(blob), goon['turtle_poses'],
+                                          turtle_pictures(bank) + turtle_pump_pictures(p, sp, cells, bank))
         else:
             bank.gaps = bool(goon.get('gaps'))      # (in the others' gaps: Bank)
             blob += goon_block(sp, cells, bank, DATA_BASE + len(blob), p, **goon)

@@ -1139,7 +1139,9 @@ longer take the bank's two extra code bits from their colour byte (`MOD_SPRITE_C
 That game's two bonus stages (its `src/stages/bonus_1.c`, `bonus_2.c`, `src/bonus/`; `src/objects/mod_goon.c`, the
 bonus stages), for up to eight players: the first after Springfield, the second after Dreamland, before the next
 stage. Their pictures and their fixed layer come from their own files (`bonus1.bin`, `bonus2.bin`), their sprites
-from blocks of their own in their palette. `TMNT_NO_BONUS=1` leaves them out.
+from blocks of their own in their palette. The fixed layer (HIT BUTTONS, the results' boxes, their texts and points)
+is in front of the sprites, as there, so the balloons and heads never cover the scores. `TMNT_NO_BONUS=1` leaves
+them out.
 
 So far, as there: the title card (the TV set, its BONUS STAGE board rising behind its screen, its two buttons being
 hit, HIT BUTTONS blinking, and the stage's title in a speech balloon, spoken; attack or jump skips it), the
@@ -1178,18 +1180,26 @@ eyes jumping aside, bouncing). The first level full, or the time up, ends it; th
 V (a turtle stands up). On the title card the first player's character shows how. Then the scene after it, as
 there: the family in their car on the road to Channel 6 (those nobody plays left out); attack or jump skips it.
 
-**The first bonus stage**, the balloons (`src/bonus/balloon.c`): each player's own character at a pump, its balloon
-its own head (one of the family's), or a turtle's its picture from this game's character choice, in that screen's
-colours and without its background, about as tall as that game's Krusty head (the turtle pumps in its own frames
-beside the pump); a seat nobody plays the computer's, as in the second. Each press pumps, and for a moment the balloon grows,
-up or across by chance (up three times in four, the other way once that one is at its most); with no presses it
-shrinks. The first balloon full, or the time up, ends it. On the title card the first player's character shows how,
-a press every 4 frames. After the results each balloon still too small is pumped up by itself, and each flies off
-with its character hanging from it, in the order of their places. With more than four players everyone is drawn three
-quarters their size, players 5 to 8 just behind on the road and a little to the right; their balloons, on longer hoses,
-float above the front row's, every balloon at most a band's height when full (not twice its height, as with four), so
-the two rows' balloons never meet. (That game's computer stand-ins, whose balloons pop, are not used: the computer
-plays a character as the players do.)
+**The first bonus stage**, the balloons (`src/bonus/balloon.c`): each player's own character at a pump, its balloon its
+own head (one of the family's), or a turtle's its own head blown up, in the look of the 1987 cartoon: the mod's
+pictures, drawn with PixelLab, each turtle its own face (Leonardo smiling, Michelangelo laughing, Donatello grinning,
+Raphael winking) and its own bandana's colour (`mod/art/turtle_heads/pens_*.npy`, 128 by 128 pens of the character
+choice screen's palette rows; the picture's point under the balloon's knot, so that the hose meets it however big it
+grows). A turtle's head is drawn three quarters as big as its zooms say, so that full it is as wide as its seat's room,
+as the family's heads are. A turtle pumps as the family do: facing out with its fists on the handle, standing, then
+crouching lower in each of a stroke's three frames, 4 ticks each, the other game's pump in front of it with its handle
+as far down as the fists (`mod/art/turtle_pump/pens_TURTLE_FRAME.npy`, drawn with PixelLab, each turtle its own with
+its own weapons, 80 by 80 pens of the turtles' sixteen in its own colours). A seat nobody plays is the computer's, as
+in the second. Each press pumps, and for a moment the balloon grows, up or across by chance (up three times in four,
+the other way once that one is at its most); with no presses it shrinks. The first balloon full, or the time up, ends
+it. On the title card the first player's character shows how, a press every 4 frames. After the results each balloon
+still too small is pumped up by itself, and each flies off with its character hanging from it, in the order of their
+places. With more than four players everyone is drawn three quarters their size (the balloons as much lower and nearer
+their pumps, so that the hoses still meet them), players 5 to 8 just behind on the road and a little to the right;
+their balloons, on longer hoses, float above the front row's, every balloon at most a band's height when full (not
+twice its height, as with four), so the two rows' balloons never meet (a turtle's head as much less wide, so that its
+face keeps its shape). (That game's computer stand-ins, whose balloons pop, are not used: the computer plays a
+character as the players do.)
 
 ### The other game's stage engine
 
