@@ -68,8 +68,8 @@ bring_libraries() {
 	done
 }
 
-rm -rf "$dist"
-mkdir -p "$dist"
+mkdir -p "$dist"     # (what it made before, not the folder: the Finder, open on it, writes its .DS_Store there meanwhile)
+rm -rf "$dist/TMNT.app" "$dist/TMNT Arcade.app" "$dist/TMNT-macOS.zip"
 for name in "TMNT" "TMNT Arcade"; do
 	app=$dist/$name.app
 	ditto "$bin/$name.app" "$app"
