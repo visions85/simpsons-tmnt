@@ -20,7 +20,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 
 TMNT_PORT_REPO=${TMNT_PORT_REPO:-https://github.com/visions85/tmnt-port.git}
-TMNT_PORT_COMMIT=508da5144e1eff4ac977f960034a741b3a2b50e7      # (the engine's branch mod: mod/pin.sh moves it)
+TMNT_PORT_COMMIT=2685ef53799c4e133ec584a1cbe96884b16ef4cd      # (the engine's branch mod: mod/pin.sh moves it)
 
 for zip in roms/tmnt.zip roms/simpsons.zip; do
 	if [ ! -f "$zip" ]; then

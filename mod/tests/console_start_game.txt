@@ -1,0 +1,11 @@
+# tmnt_console_headless --actions --start-button (mod/tests/check_console.sh): ARCADE by player 1; player 1 picks at
+# once, the game waits; down: he adds a CPU player (on seat 2), picks it; player 2's START: he comes in on seat 2, the
+# CPU player moved to seat 3; player 2 picks; still waiting till player 1's START (START GAME) at 1000
+200 accept
+520 accept
+600 accept
+700 down
+750 accept
+800 start 2
+850 accept 2
+1000 start

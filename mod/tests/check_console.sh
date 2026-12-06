@@ -11,6 +11,8 @@
 #              beaten, its closing and cliff scenes, Foot soldiers beside its own (CROSS-GAME ENEMIES on by default).
 #   wide       four players (console_four.txt) on Springfield in 20:9 (stages_wide.txt): its closing scene, Krustyland after
 #              it, and all of Krustyland's as above.
+#   start      START GAME (console_start_game.txt, --start-button): player 1 picks, then adds a CPU player and player 2
+#              comes in and picks, the game not started meanwhile; it starts on player 1's START, the three in it.
 #   title      the menu's title (title_switch.txt): RIGHT shows the other game's title, plays its theme (8000) and
 #              chooses its stages; LEFT the turtles' again (its theme stopped); RIGHT again; the Konami code's LEFT
 #              switches nothing; then, nothing pressed, the attract: the other game's in the turtles' place. And
@@ -46,6 +48,8 @@ TMNT_SOUND_LOG=1 TMNT_STAGE_LOG=1 build/bin/tmnt_console_headless --assets asset
 	--video-dump 800 1100 1300 1500 --video-dir "$results" > "$results/title" 2>&1 &
 # (and TMNT Arcade's attract switched between the two games')
 TMNT_STAGE_LOG=1 build/bin/tmnt_game_headless --script "$here/attract_arcade.txt" --frames 7800 > "$results/arcade_attract" 2>&1 &
+build/bin/tmnt_console_headless --assets assets --actions "$here/console_start_game.txt" --start-button --frames 1300 \
+	--video-dump 990 1200 --video-dir "$results" > "$results/start" 2>&1 &
 TMNT_STAGE=2 run eight "$frames" console_eight.txt stages_eight.txt 900 --wide 2 &
 TMNT_STAGE=1 run wide "$((frames + 8000))" console_four.txt stages_wide.txt 900 --wide 2 &    # (more: the first bonus stage between)
 wait
@@ -115,8 +119,19 @@ awk '
 			bad ? "FAILED" : "passed", start, at, loud
 	}' "$results/arcade_attract" > "$results/5"
 
-cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5"
-if grep -q FAILED "$results/1" "$results/2" "$results/3" "$results/4" "$results/5"; then
+# START GAME: the choice still at 990 (everyone in picked since 850), the game from player 1's START with players 1
+# and 2 and the CPU player on seat 3
+awk '
+	/^frame 990: page choice/ { waited = 1 }
+	/^frame 1200: page game, .*slots 0 1 2 -1, coins 1 1 / { started = 1 }
+	END {
+		printf "START GAME: %s %s, %s\n", waited && started ? "passed" : "FAILED",
+			waited ? "the choice waited with everyone in picked" : "THE GAME DID NOT WAIT",
+			started ? "the game started on START with players 1 and 2" : "THE GAME DID NOT START SO"
+	}' "$results/start" > "$results/6"
+
+cat "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"
+if grep -q FAILED "$results/1" "$results/2" "$results/3" "$results/4" "$results/5" "$results/6"; then
 	echo "(the runs' logs: $results)"
 	exit 1
 fi

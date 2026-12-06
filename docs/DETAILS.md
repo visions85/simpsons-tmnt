@@ -77,14 +77,17 @@ of it (its `assets/` and `rom/` linked to the main one's).
 
 ## Playing TMNT
 
-**ARCADE** (or SPLINTER WAY) opens the choice: **CHOOSE YOUR FIGHTER**, the eight characters in a row, half their
-size, their short names under them (LEO, MIKE, DON, RAPH, LISA, BART, MARGE, HOMER). The player who opened it is in;
-any other comes in with START or attack. Left and right go among the characters no one has picked; attack or
-START picks (a character one picks is no other's), jump takes the pick back. The game starts once everyone in has
-picked, each player on a seat of their own: players 5 to 8 play in the mod's second bank of seats, with the compact
-row of eight boxes. In a game, START brings in another player at once, on their last character or the next free
-one; a player out of lives who presses START chooses again ("1P < LISA >", left and right, attack or START), as
-the console's continue does with turtles. Without the other game's data, the choice is the four turtles as ever.
+**ARCADE** (or SPLINTER WAY) opens the choice: **CHOOSE YOUR FIGHTER**, the eight characters in a row, half their size,
+their short names under them (LEO, MIKE, DON, RAPH, LISA, BART, MARGE, HOMER). The player who opened it is in; any
+other comes in with START or attack. Left and right go among the characters no one has picked; attack or START picks (a
+character one picks is no other's), jump takes the pick back. Picking does not start the game: with a pick made a
+player still adds and sets up CPU players (down and up), and others still come in. The game starts on **START GAME**,
+the button under the heading, lit (its frame blinking) once everyone in has picked, a player among them: a picked
+player's START or attack (PRESS START TO START THE GAME shows by turns); RONIN's one player at once. Each player is on
+a seat of their own: players 5 to 8 play in the mod's second bank of seats, with the compact row of eight boxes. In a
+game, START brings in another player at once, on their last character or the next free one; a player out of lives who
+presses START chooses again ("1P < LISA >", left and right, attack or START), as the console's continue does with
+turtles. Without the other game's data, the choice is the four turtles as ever.
 
 **The turtles' NES look**: a player who **holds START** on a turtle on the choice (two thirds of a second; KEEP
 HOLDING START: NES LOOK shows meanwhile) plays it with the NES game TMNT II's pictures of it, in that game's colours;
@@ -132,12 +135,12 @@ player moved to the first free seat as it is (set up or not); only with every se
 player over. In a game, any controller's START drops its player in: on its own seat if free, else on the first free one
 (beside one player and six CPU players, the eighth); only with all eight characters in the game does it take a CPU
 player over, its own seat's first, its character as it stands, played on (in play) or brought in as a START brings a
-player back. A CPU player taken over is not on the next choice. The game starts once everyone in has picked, a player
-among them, and the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:character,...`, with
-`:nes` after one with the NES look, and `cpu_level=`). The player who opened the choice, not picked yet, takes them
-away with **jump**, the last first, and they stay away from the choices after; with none left, jump goes back to the
-menu as ever. While there are some, JUMP REMOVES A CPU PLAYER (in that player's colour) and UP CHANGES A CPU PLAYER
-show by turns. Not in RONIN or a LAN game.
+player back. A CPU player taken over is not on the next choice. The game starts on START GAME once everyone in has
+picked, a player among them, and the next choice starts with the same CPU players (`tmnt.ini`:
+`cpu=seat:level:character,...`, with `:nes` after one with the NES look, and `cpu_level=`). The player who opened the
+choice, not picked yet, takes them away with **jump**, the last first, and they stay away from the choices after; with
+none left, jump goes back to the menu as ever. While there are some, JUMP REMOVES A CPU PLAYER (in that player's
+colour) and UP CHANGES A CPU PLAYER show by turns. Not in RONIN or a LAN game.
 
 In a game a CPU player makes its own controls each frame, from the game's memory, as a player's would come: it goes for
 the nearest enemy on the screen within its level's reach (a low level only those near it or a player), comes to it a
@@ -1566,12 +1569,15 @@ mod/tests/check_team.sh       the team-ups: each of the four moves made by its p
                               (mod/tests/ledge_krusty.txt, ledge_spring.txt)
 mod/tests/check_ranking.sh    eight players with set scores to the ranking of eight, two of them typing their initials
                               (mod/tests/eight_ranking.txt), and checks the table after it
-mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken by
-                              the game (console_mod_page.txt), eight players in on its choice playing Krustyland
-                              through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in
-                              20:9 (console_four.txt, stages_wide.txt), and the menu's title switched between the
-                              two games, with the other game's theme (title_switch.txt), and TMNT Arcade's attract's
-                              attract switched between the two games' (title_arcade.txt)
+mod/tests/check_console.sh    the console version, TMNT (tmnt_console_headless): OPTIONS > MOD through its menus taken
+                              by the game (console_mod_page.txt), eight players in on its choice playing Krustyland
+                              through in 20:9 (console_eight.txt), and four playing Springfield then Krustyland in 20:9
+                              (console_four.txt, stages_wide.txt), and the menu's title switched between the two games,
+                              with the other game's theme (title_switch.txt), and TMNT Arcade's attract's attract
+                              switched between the two games' (title_arcade.txt); and START GAME
+                              (console_start_game.txt, the runner's --start-button: its scripts' choice otherwise
+                              starts the game once everyone in has picked, as they were made for): the game waiting,
+                              players 1 and 2 and a CPU player picked, till player 1's START
 mod/tests/check_cheats.sh     OPTIONS > CHEATS: a game with LIVES INFINITE, HEALTH INFINITE and ONE-HIT KILLS turned on
                               there (console_cheats.txt) keeps player 1's health full and his lives at 5 and scores
                               more than one without them (console_no_cheats.txt), where the blows take both; and with
