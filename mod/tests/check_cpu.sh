@@ -7,7 +7,10 @@
 #               600 frames (TMNT_CPU_COOL): it runs out of lives and comes back in, 600 frames (and its join) later
 #   choice      TMNT's choice (console_cpu.txt): down adds a CPU player on seat 2, set to level 8, and one on seat 3,
 #               set to level 1; both in the game at those levels, playing beside player 1
-#   specials    in the levels' games: level 1 makes no special attack, level 8 as many at a boss as elsewhere or more
+#   remove      TMNT's next choice (console_cpu_remove.txt): the last game's CPU player is back on it, in the game
+#               when player 1 picks; the jump of player 1 (who opened the choice) takes it away, and it stays away
+#               when the choice is left and opened again
+#   specials   in the levels' games: level 1 makes no special attack, level 8 as many at a boss as elsewhere or more
 #   team        on Springfield a level-6 CPU player as Homer beside a player's Marge standing still (cpu_alone.txt, its
 #               player 1 standing): it goes to her and they team up
 #   no team     the same with a level-8 CPU player as Leonardo beside Marge, and as Homer beside a player's Leonardo:
@@ -34,6 +37,12 @@ TMNT_CPU=2:1 TMNT_CPU_COOL=600 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --scr
 	2> "$results/comeback" >/dev/null &
 TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu.txt" --frames 4000 \
 	> "$results/choice" 2>&1 &
+grep -v ' back$' "$here/console_cpu_remove.txt" > "$results/kept.txt"
+mkdir -p "$results/remove_frames" "$results/kept_frames"
+build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_remove.txt" --frames 3700 \
+	--video-dump 1990 3600 --video-dir "$results/remove_frames" > "$results/remove" 2>&1 &
+build/bin/tmnt_console_headless --assets assets --actions "$results/kept.txt" --frames 3700 \
+	--video-dump 3600 --video-dir "$results/kept_frames" > "$results/kept" 2>&1 &
 TMNT_STAGE=1 TMNT_CHARACTERS=6,7 TMNT_CPU=2:6 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
 	--frames 9000 2> "$results/team" >/dev/null &
 TMNT_STAGE=1 TMNT_CHARACTERS=6,0 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
@@ -69,6 +78,13 @@ three=$(grep -c '^cpu 3 frame [0-9]*: level 1 at [1-9]' "$results/choice")
 one=$(grep -c '^cpu 1 frame [0-9]*: level 0 at [1-9]' "$results/choice")
 if [ "$two" -gt 10 ] && [ "$three" -gt 10 ] && [ "$one" -gt 10 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "choice: $verdict seat 2 in play at level 8 ($two seconds), seat 3 at level 1 ($three), player 1 ($one)"
+
+first=$(grep -c '^frame 1990: page game.*slots 0 1 -1 -1,' "$results/remove")
+kept=$(grep -c '^frame 3600: page game.*slots 0 1 -1 -1,' "$results/kept")
+gone=$(grep -c '^frame 3600: page game.*slots 0 -1 -1 -1,' "$results/remove")
+if [ "$first$kept$gone" = 111 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "remove: $verdict a CPU player on seat 2 in the first game ($first), back in the next one picked as it was ($kept)," \
+	"out of it once player 1's jump took it away on the choice ($gone)"
 
 none=$(cat "$results"/one? | grep -c ': special attack')
 at_boss=$(cat "$results"/eight? | grep -c ': special attack at a boss$')

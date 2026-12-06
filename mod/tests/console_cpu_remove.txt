@@ -1,0 +1,15 @@
+# tmnt_console_headless --actions (mod/tests/check_cpu.sh): ARCADE by player 1; down: a CPU player on seat 2, picked;
+# player 1 picks; the pause's QUIT GAME; ARCADE again: the CPU player back on seat 2, picked; jump (player 1's, who
+# opened the choice) takes it away, jump again back to the menu; ARCADE again: no CPU player; player 1 picks. Without
+# the jumps (the check leaves them out) player 1 picks at 2800, beside the CPU player kept
+200 accept
+520 accept
+600 down
+700 accept
+860 accept
+2000 quit
+2200 accept
+2500 back
+2600 back
+2800 accept
+3100 accept

@@ -123,14 +123,16 @@ the sprite bank's gaps, and their colours in rows 4 to 7 of the pictures' palett
 
 **CPU players** (`src/system/mod_cpu.c`) are seats the game plays itself, each at a level from 1 (it does not help
 much) to 8 (it does all the work). On the choice, a player who has not picked yet presses **down**: a CPU player comes
-in on the first free seat, on a character no one has, at the level the last one was given. That player sets it up:
-left and right its character, up and down its level, attack or START picks it, jump takes it away; START held on a
-turtle picks it with the NES look (HOLD START FOR THE NES LOOK shows by turns as it is set up). Its tag under the
-character is C and its level (C8), in its seat's colour, and NE by turns with it for the NES look. Up sets up again the last CPU player picked. The seat's own
-controller takes it over with START or attack. The game starts once everyone in has picked, a player among them, and
-the next choice starts with the same CPU players (`tmnt.ini`: `cpu=seat:level:character,...`, with `:nes`
-after one with the NES look, and `cpu_level=`). Not in
-RONIN or a LAN game.
+in on the first free seat, on a character no one has, at the level the last one was given. That player sets it up: left
+and right its character, up and down its level, attack or START picks it, jump takes it away; START held on a turtle
+picks it with the NES look (HOLD START FOR THE NES LOOK shows by turns as it is set up). Its tag under the character is
+C and its level (C8), in its seat's colour, and NE by turns with it for the NES look. **Up** sets up again the last CPU
+player picked. The seat's own controller takes it over with START or attack. The game starts once everyone in has
+picked, a player among them, and the next choice starts with the same CPU players (`tmnt.ini`:
+`cpu=seat:level:character,...`, with `:nes` after one with the NES look, and `cpu_level=`). The player who opened the
+choice, not picked yet, takes them away with **jump**, the last first, and they stay away from the choices after; with
+none left, jump goes back to the menu as ever. While there are some, JUMP REMOVES A CPU PLAYER (in that player's
+colour) and UP CHANGES A CPU PLAYER show by turns. Not in RONIN or a LAN game.
 
 In a game a CPU player makes its own controls each frame, from the game's memory, as a player's would come: it goes for
 the nearest enemy on the screen within its level's reach (a low level only those near it or a player), comes to it a
@@ -1584,14 +1586,15 @@ mod/tests/check_nes.sh        the turtles' NES look: held START on TMNT's choice
                               playing; the first stage played with and without it, its pictures other, its
                               game the same, and its NES sounds played (skipped without mod/build/nes_turtles)
 mod/tests/check_cpu.sh        the CPU players: one alone at level 1 and at 8, four games each (cpu_alone.txt; 8 scores
-                              more than twice as much and lasts longer), one
-                              out of lives coming back (cpu_beside.txt), two set up on TMNT's choice
-                              (console_cpu.txt) in the game at their levels; level 8's special attacks at bosses, none
-                              at level 1; one teaming up with a player's Marge on Springfield, and none going to team
-                              up as a turtle or with a player's turtle; one in SPLINTER WAY using its three
-                              continues and no more (console_cpu_way.txt, cpu_way_lives.txt); and four as the other
-                              game's characters playing Moe's Tavern to its end (cpu_four.txt), none of them, nor the
-                              level 8 games' ones, going for food with its health full
+                              more than twice as much and lasts longer), one out of lives coming back (cpu_beside.txt),
+                              two set up on TMNT's choice (console_cpu.txt) in the game at their levels; the last
+                              game's one back on the next choice, and taken away there for good by player 1's jump
+                              (console_cpu_remove.txt); level 8's special attacks at bosses, none at level 1; one
+                              teaming up with a player's Marge on Springfield, and none going to team up as a turtle or
+                              with a player's turtle; one in SPLINTER WAY using its three continues and no more
+                              (console_cpu_way.txt, cpu_way_lives.txt); and four as the other game's characters playing
+                              Moe's Tavern to its end (cpu_four.txt), none of them, nor the level 8 games' ones, going
+                              for food with its health full
 mod/tests/check_moves.sh      the extra characters' own moves (TMNT_MOVES_LOG): Lisa's reactions to Springfield's goons
                               (reeling, on her back, the third blow knocking her down, up again), none a turtle's, and a
                               turtle's first blow there a flinch; her full jump and her shortest (moves_jumps.txt: 60
