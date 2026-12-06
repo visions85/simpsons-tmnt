@@ -1,0 +1,9 @@
+# tmnt_console_headless --actions (mod/tests/check_cpu.sh): ARCADE by player 1; down: a CPU player on seat 2, and while
+# player 1 still sets it up, player 2's START takes its seat over; player 2 and player 1 pick
+200 accept
+520 accept
+600 down
+650 start 2
+700 accept 2
+800 accept
+900 accept

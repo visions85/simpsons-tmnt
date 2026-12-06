@@ -10,6 +10,12 @@
 #   remove      TMNT's next choice (console_cpu_remove.txt): the last game's CPU player is back on it, in the game
 #               when player 1 picks; the jump of player 1 (who opened the choice) takes it away, and it stays away
 #               when the choice is left and opened again
+#   join        player 2's START in a game beside six CPU players (console_cpu_join.txt): he comes in on the free
+#               seat, the eighth, the CPU players playing on; beside seven (every seat taken) he takes over his own
+#               seat's CPU player; and on the choice, as player 1 still sets up a CPU player on seat 2, his START takes
+#               that seat (console_cpu_takeover_choice.txt)
+#   hold        player 2 beside one CPU player (seat 2) and free seats (console_cpu_hold.txt): his START held takes
+#               the CPU player over; tapped, he comes in on seat 3 beside it
 #   specials   in the levels' games: level 1 makes no special attack, level 8 as many at a boss as elsewhere or more
 #   team        on Springfield a level-6 CPU player as Homer beside a player's Marge standing still (cpu_alone.txt, its
 #               player 1 standing): it goes to her and they team up
@@ -43,6 +49,21 @@ build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_rem
 	--video-dump 1990 3600 --video-dir "$results/remove_frames" > "$results/remove" 2>&1 &
 build/bin/tmnt_console_headless --assets assets --actions "$results/kept.txt" --frames 3700 \
 	--video-dump 3600 --video-dir "$results/kept_frames" > "$results/kept" 2>&1 &
+mkdir -p "$results/takeover_frames" "$results/join_frames" "$results/full_frames"
+awk '/^1400 accept/ {print "1300 down"; print "1350 accept"; print "1450 accept"; next} {print}' "$here/console_cpu_join.txt" \
+	> "$results/full.txt"
+TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_join.txt" --frames 2700 \
+	--video-dump 2600 --video-dir "$results/join_frames" > "$results/join" 2>&1 &
+TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$results/full.txt" --frames 2700 \
+	--video-dump 2600 --video-dir "$results/full_frames" > "$results/full" 2>&1 &
+sed 's/^1500 start 2 60$/1500 start 2/' "$here/console_cpu_hold.txt" > "$results/tap.txt"
+mkdir -p "$results/hold_frames" "$results/tap_frames"
+TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_hold.txt" --frames 2700 \
+	--video-dump 2600 --video-dir "$results/hold_frames" > "$results/hold" 2>&1 &
+TMNT_CPU_LOG=1 build/bin/tmnt_console_headless --assets assets --actions "$results/tap.txt" --frames 2700 \
+	--video-dump 2600 --video-dir "$results/tap_frames" > "$results/tap" 2>&1 &
+build/bin/tmnt_console_headless --assets assets --actions "$here/console_cpu_takeover_choice.txt" --frames 2100 \
+	--video-dump 2000 --video-dir "$results/takeover_frames" > "$results/takeover_choice" 2>&1 &
 TMNT_STAGE=1 TMNT_CHARACTERS=6,7 TMNT_CPU=2:6 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
 	--frames 9000 2> "$results/team" >/dev/null &
 TMNT_STAGE=1 TMNT_CHARACTERS=6,0 TMNT_CPU=2:8 TMNT_CPU_LOG=1 build/bin/tmnt_game_headless --script "$here/cpu_alone.txt" \
@@ -85,6 +106,25 @@ gone=$(grep -c '^frame 3600: page game.*slots 0 -1 -1 -1,' "$results/remove")
 if [ "$first$kept$gone" = 111 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
 echo "remove: $verdict a CPU player on seat 2 in the first game ($first), back in the next one picked as it was ($kept)," \
 	"out of it once player 1's jump took it away on the choice ($gone)"
+
+eighth=$(grep -c '^frame 2600: page game.*slots 0 7 2 3,.*slots 5-8 4 5 6 -1,' "$results/join")
+in_play=$(awk '/^cpu 8 frame [0-9]*: level 0 at [1-9]/ && $4 + 0 > 2100' "$results/join" | wc -l)
+cpus=$(awk '/^cpu [2-7] frame [0-9]*: level 4 at/ && $4 + 0 > 2100 {print $2}' "$results/join" | sort -u | wc -l)
+own=$(awk '/^cpu 2 frame [0-9]*: level/ && $4 + 0 > 2100' "$results/full" | grep -c ': level 0 at')
+still=$(awk '/^cpu 2 frame [0-9]*: level [1-8] at/ && $4 + 0 > 2100' "$results/full" | wc -l)
+joined=$(grep -c '^frame 2000: page game.*slots 0 1 -1 -1, coins 1 1 ' "$results/takeover_choice")
+if [ "$eighth" = 1 ] && [ "$in_play" -gt 3 ] && [ "$cpus" = 6 ] && [ "$own" -gt 3 ] && [ "$still" = 0 ] && [ "$joined" = 1 ]; then
+	verdict=passed; else verdict=FAILED; bad=1; fi
+echo "join: $verdict beside six CPU players player 2 came in on seat 8 ($eighth, $in_play seconds in play, the $cpus CPU" \
+	"players on); beside seven he took over seat 2 ($own seconds, its CPU player $still after); on the choice ($joined)"
+
+held=$(grep -c '^frame 2600: page game.*slots 0 1 -1 -1,' "$results/hold")
+taken=$(awk '/^cpu 2 frame [0-9]*: level [1-8] at/ && $4 + 0 > 1600' "$results/hold" | wc -l)
+tapped=$(grep -c '^frame 2600: page game.*slots 0 2 -1 -1,' "$results/tap")
+beside=$(awk '/^cpu 2 frame [0-9]*: level 4 at [1-9]/ && $4 + 0 > 1600' "$results/tap" | wc -l)
+if [ "$held" = 1 ] && [ "$taken" = 0 ] && [ "$tapped" = 1 ] && [ "$beside" -gt 3 ]; then verdict=passed; else verdict=FAILED; bad=1; fi
+echo "hold: $verdict player 2's START held took seat 2's CPU player over ($held, the CPU player $taken seconds after);" \
+	"tapped, he came in on seat 3 ($tapped), the CPU player playing on beside him ($beside seconds)"
 
 none=$(cat "$results"/one? | grep -c ': special attack')
 at_boss=$(cat "$results"/eight? | grep -c ': special attack at a boss$')

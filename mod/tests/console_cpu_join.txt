@@ -1,0 +1,21 @@
+# tmnt_console_headless --actions (mod/tests/check_cpu.sh): ARCADE by player 1; down six times: six CPU players (seats 2
+# to 7), each picked as it comes; player 1 picks, the game starts; player 2's START in the game brings him in on
+# the free seat, the eighth (his own a CPU player's); then his attack. With a seventh CPU player (the check adds
+# it: every seat taken) his START takes over his own seat's CPU player
+200 accept
+520 accept
+600 down
+650 accept
+700 down
+750 accept
+800 down
+850 accept
+900 down
+950 accept
+1000 down
+1050 accept
+1100 down
+1150 accept
+1400 accept
+2000 start 2
+2100 accept 2
